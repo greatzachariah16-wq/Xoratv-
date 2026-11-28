@@ -355,27 +355,52 @@ function WatchPage() {
     autoSwitchInFlight.current = false;
   }, [activeId]);
 
+  useEffect(() => {
+    const unlockOrientationWhenFullscreenEnds = () => {
+      if (document.fullscreenElement) return;
+      try {
+        const orientation = typeof screen !== "undefined" ? screen.orientation : undefined;
+        orientation?.unlock?.();
+      } catch {
+        // Orientation unlock is not supported by every browser.
+      }
+    };
+    document.addEventListener("fullscreenchange", unlockOrientationWhenFullscreenEnds);
+    return () => document.removeEventListener("fullscreenchange", unlockOrientationWhenFullscreenEnds);
+  }, []);
+
   const requestLandscapeMode = async (playerElement: HTMLElement): Promise<boolean> => {
-    // First poster tap is reserved for browser fullscreen + landscape only.
-    // requestFullscreen is invoked synchronously inside the user's click gesture.
-    try {
-      if (!document.fullscreenElement && playerElement.requestFullscreen) {
-        await playerElement.requestFullscreen();
+    // Fullscreen the complete Watch player frame, not only the nested iframe wrapper.
+    const fullscreenTarget = playerElement.closest<HTMLElement>(".xora-watch-player") ?? playerElement;
+    if (!document.fullscreenElement && fullscreenTarget.requestFullscreen) {
+      try {
+        await fullscreenTarget.requestFullscreen();
+      } catch (error) {
+        console.info("[Xora Watch] Browser fullscreen request was rejected:", error);
       }
-      const orientation = typeof screen !== "undefined" ? screen.orientation : undefined;
-      if (!orientation || typeof orientation.lock !== "function") {
-        setLandscapeMessage("Rotate your device to landscape, then tap Play again.");
-        setLandscapeReady(true);
-        return true;
-      }
-      await orientation.lock("landscape");
-      setLandscapeReady(true);
-      setLandscapeMessage("Landscape is ready. Tap Play again to start the video.");
-    } catch (error) {
-      console.info("[Xora Watch] Browser landscape request was rejected:", error);
-      setLandscapeReady(true);
-      setLandscapeMessage("Rotate your device to landscape, then tap Play again.");
     }
+
+    const orientation = typeof screen !== "undefined" ? screen.orientation : undefined;
+    if (!orientation || typeof orientation.lock !== "function") {
+      setLandscapeMessage("Rotate your device to landscape, then tap Play again.");
+      setLandscapeReady(true);
+      return true;
+    }
+
+    try {
+      await orientation.lock("landscape");
+      setLandscapeMessage("Landscape is ready. Tap Play again to start the video.");
+    } catch (landscapeError) {
+      // Older Android browsers may expose only the landscape-primary lock.
+      try {
+        await orientation.lock("landscape-primary");
+        setLandscapeMessage("Landscape is ready. Tap Play again to start the video.");
+      } catch (fallbackError) {
+        console.info("[Xora Watch] Browser landscape lock was rejected:", landscapeError, fallbackError);
+        setLandscapeMessage("Rotate your device to landscape, then tap Play again.");
+      }
+    }
+    setLandscapeReady(true);
     return true;
   };
 
