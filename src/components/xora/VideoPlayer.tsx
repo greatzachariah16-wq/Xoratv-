@@ -1073,7 +1073,11 @@ function NativeVideoPlayerCore({
       {/* Xora Cinema branded preparation / buffering state. Other player surfaces keep their existing loader. */}
       {waiting && !failed ? (
         cinemaMode ? (
-          <CinemaLoader stage={cinemaPlaybackRequested ? "starting" : "resolving"} title={title} variant="overlay" />
+          <CinemaLoader
+            stage={cinemaPlaybackRequested ? "starting" : "resolving"}
+            title={title}
+            variant="overlay"
+          />
         ) : (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
             <Loader2 className="size-8 animate-spin text-background" aria-hidden="true" />
