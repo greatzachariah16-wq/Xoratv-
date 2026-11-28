@@ -113,6 +113,10 @@ export function ProviderEmbedPlayer({
     cinemaPhaseRef.current = phase;
     setCinemaPhase(phase);
   }, []);
+  const clearProviderPlayRetries = useCallback(() => {
+    playCommandTimersRef.current.forEach((timer) => clearTimeout(timer));
+    playCommandTimersRef.current = [];
+  }, []);
   const { user } = useAuth();
 
   const embedSessionRef = useRef<{ sessionId: string; nonce: string; devId: string } | null>(null);
@@ -173,6 +177,7 @@ export function ProviderEmbedPlayer({
         nested?.player_status ?? data.player_status ?? nested?.status ?? data.status ?? "",
       ).toLowerCase();
       const normalized = nestedEvent || eventName;
+      const provider = getCinemaProvider(iframe.src);
       const isPlayingEvent =
         (normalized.includes("play") && !normalized.includes("pause")) ||
         playerStatus === "playing" || data.info === 1;
@@ -194,8 +199,7 @@ export function ProviderEmbedPlayer({
         (normalized.includes("player_event") || providerSource.includes("vidsrc")) &&
         playerStatus === "playing";
       const isYoutubeReady =
-        (normalized.includes("onstatechange") && Number(data.info) === 1) ||
-        normalized === "onready";
+        normalized.includes("onstatechange") && Number(data.info) === 1;
       const isVimeoReady = normalized === "play" || normalized === "loaded";
       const providerReady =
         (provider === "cinesrc" && isCineSrcReady) ||
@@ -472,11 +476,6 @@ export function ProviderEmbedPlayer({
     },
     [isPlaying],
   );
-
-  const clearProviderPlayRetries = useCallback(() => {
-    playCommandTimersRef.current.forEach((timer) => clearTimeout(timer));
-    playCommandTimersRef.current = [];
-  }, []);
 
   const sendAutomaticProviderPlay = useCallback(() => {
     const iframe = iframeRef.current;
