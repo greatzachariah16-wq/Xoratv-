@@ -230,7 +230,6 @@ function WatchPage() {
     ? streamUrl
     : isDirectMediaUrl(originalUrl) ? originalUrl : "";
   const isVimeoSource = /(?:player\.)?vimeo\.com\//i.test(originalUrl || streamUrl);
-  const supportsExternalPlaybackControl = Boolean(nativeCinemaDirectUrl || isDirectMediaUrl(playerStreamUrl) || isYouTubeSource || isVimeoSource);
   const title = activeMovie?.title || activeStreamData?.title || "Now Playing";
   const displayTitle = cleanTitle(title);
   const description = activeMovie?.description?.trim() || "";
