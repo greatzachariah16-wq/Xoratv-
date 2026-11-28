@@ -47,7 +47,7 @@ function postCinemaPlaybackCommand(
   target: Window,
   targetOrigin: string,
   provider: CinemaProvider,
-  action: "play" | "pause",
+  action: "play" | "pause" | "mute" | "unmute",
 ) {
   if (!targetOrigin || targetOrigin === "null") return;
   const send = (message: unknown) => target.postMessage(message, targetOrigin);
@@ -57,16 +57,28 @@ function postCinemaPlaybackCommand(
       send({ player: true, action });
       break;
     case "cinesrc":
-      send({ type: "cinesrc:command", command: action, args: [] });
+      send({
+        type: "cinesrc:command",
+        command: action === "mute" || action === "unmute" ? "setMuted" : action,
+        args: action === "mute" || action === "unmute" ? [action === "mute"] : [],
+      });
       break;
     case "bingeapi":
       send({ source: "bingeapi_player_command", command: action });
       break;
     case "youtube":
-      send(JSON.stringify({ event: "command", func: action === "play" ? "playVideo" : "pauseVideo", args: [] }));
+      send(JSON.stringify({
+        event: "command",
+        func: action === "play" ? "playVideo" : action === "pause" ? "pauseVideo" : action === "mute" ? "mute" : "unMute",
+        args: [],
+      }));
       break;
     case "vimeo":
-      send(JSON.stringify({ method: action }));
+      send(JSON.stringify(
+        action === "mute" || action === "unmute"
+          ? { method: "setVolume", value: action === "mute" ? 0 : 1 }
+          : { method: action },
+      ));
       break;
     default:
       // TwoEmbed and unknown embeds receive autoplay through their URL only.
@@ -188,10 +200,7 @@ export function ProviderEmbedPlayer({
       // iframe load is not readiness. Only provider-originated player/media
       // events can advance the XoraTV handshake.
       const isCinemaPreparation = cinemaMode && cinemaPhaseRef.current === "preparing";
-      const isCineSrcReady =
-        normalized.includes("cinesrc:ready") ||
-        normalized.includes("loadedmetadata") ||
-        normalized.includes("sourceused");
+      const isCineSrcReady = normalized.includes("loadedmetadata");
       const isBingeReady =
         providerSource === "bingeapi_player" &&
         (["ready", "play", "time", "duration"].includes(normalized));
@@ -492,6 +501,8 @@ export function ProviderEmbedPlayer({
     }
     const provider = getCinemaProvider(iframe.src);
     if (provider === "twoembed" || provider === "other") return;
+    // Keep the stage-two probe silent while XoraTV waits for the media-ready event.
+    postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "mute");
     postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "play");
   }, [cinemaMode]);
 
@@ -704,7 +715,9 @@ export function ProviderEmbedPlayer({
                 if (!iframe?.contentWindow) return;
                 try {
                   const targetOrigin = new URL(iframe.src).origin;
-                  postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, getCinemaProvider(iframe.src), "play");
+                  const provider = getCinemaProvider(iframe.src);
+                  postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "unmute");
+                  postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "play");
                   setIsPlaying(true);
                   setEmbedLoading(false);
                   updateCinemaPhase("playing");
