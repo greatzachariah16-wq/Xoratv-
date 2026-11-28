@@ -10,7 +10,6 @@ import {
   ChevronUp,
   Film,
   Play,
-  RotateCw,
   Share2,
 } from "lucide-react";
 import { VideoPlayer } from "@/components/xora/VideoPlayer";
@@ -531,21 +530,6 @@ function WatchPage() {
               </p>
             ) : null}
           </section>
-        ) : null}
-
-        {!isNativeVlcPlatform() ? (
-          <div className="xora-watch-control-row" aria-label="Screen orientation">
-            <button
-              type="button"
-              className="xora-watch-play-toggle"
-              onClick={() => void requestLandscapeMode()}
-              aria-label="Rotate screen to landscape"
-            >
-              <RotateCw size={18} />
-              <span>Rotate</span>
-            </button>
-            <span className="xora-watch-control-hint">{landscapeMessage || (landscapeReady ? "Landscape mode requested" : "Tap to rotate screen")}</span>
-          </div>
         ) : null}
 
         <section className="xora-watch-details" aria-label="Movie details">
