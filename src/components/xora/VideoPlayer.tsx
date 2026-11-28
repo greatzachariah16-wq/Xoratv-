@@ -1073,18 +1073,22 @@ function NativeVideoPlayerCore({
       {waiting && !failed ? (
         cinemaMode ? (
           <div
-            className="xora-cinema-buffering xora-cinema-playback-loading"
+            className="xora-cinema-dot-loader"
             role="status"
             aria-label={cinemaPlaybackRequested ? "Starting video" : "Preparing video"}
           >
-            <div className="xora-cinema-loader-emblem" aria-hidden="true"><span>x</span><i /></div>
-            <div className="xora-cinema-loader-wordmark">XORA <span>CINEMA</span></div>
-            <p className="xora-cinema-loader-title">
-              {cinemaPlaybackRequested ? `Starting ${title}` : `Preparing ${title}`}
-            </p>
-            <p className="xora-cinema-loader-caption">
-              {cinemaPlaybackRequested ? "Getting your video ready" : "Connecting to your stream"}
-            </p>
+            <div className="xora-loading-card">
+              <div className="xora-loading-mark" aria-hidden="true">
+                <span className="xora-loading-mark-letter">x</span><span className="xora-loading-orbit" />
+              </div>
+              <div className="xora-loading-dots" aria-hidden="true"><span /><span /><span /></div>
+              <p className="xora-loading-title">
+                {cinemaPlaybackRequested ? `Starting ${title}` : `Preparing ${title}`}
+              </p>
+              <p className="xora-loading-subtitle">
+                {cinemaPlaybackRequested ? "Getting your video ready" : "Connecting to your stream"}
+              </p>
+            </div>
           </div>
         ) : (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
