@@ -4368,14 +4368,14 @@ html[data-theme="dark"] {
   transform: translateY(-2px);
 }
 .xora-cinema-loader-wordmark {
-  color: #f0a08c;
+  color: #fff8f2;
   font-size: clamp(11px, 2.2vmin, 18px);
   font-weight: 850;
   letter-spacing: .22em;
   line-height: 1.25;
 }
 .xora-cinema-loader-wordmark span {
-  color: #f0a08c;
+  color: #d98b68;
   font-weight: 700;
 }
 .xora-cinema-loader-title {
