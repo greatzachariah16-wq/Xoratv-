@@ -121,9 +121,8 @@ function channelName(item: XTvSeriesItem): string {
   return item.tag || "Xora Cinema";
 }
 
-function SeriesThumbnail({ item, artworkUrl, eager = false }: { item: XTvSeriesItem; artworkUrl?: string; eager?: boolean }) {
+function SeriesThumbnail({ artworkUrl, eager = false }: { artworkUrl?: string; eager?: boolean }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [artworkUrl]);
   if (failed || !artworkUrl) return <div className="xsp-thumb-fallback" aria-hidden="true"><Film size={22} /><span>XORA CINEMA</span></div>;
   return (
     <img className="xsp-thumb-image" src={artworkUrl} alt=""
@@ -140,7 +139,7 @@ function SeriesCard({ item, artworkUrl, grid = false, onSelect }: { item: XTvSer
       {onSelect ? (
         <button type="button" className="xsp-card-link" onClick={() => onSelect(item)} aria-label={"Play " + title} title={"Play " + title}>
           <div className="xsp-card-image">
-            <SeriesThumbnail item={item} artworkUrl={artworkUrl} />
+            <SeriesThumbnail artworkUrl={artworkUrl} />
             <span className="xsp-card-play-overlay"><Play size={18} fill="currentColor" /></span>
             {minutes ? <span className="xsp-duration">{minutes} min</span> : null}
           </div>
@@ -152,7 +151,7 @@ function SeriesCard({ item, artworkUrl, grid = false, onSelect }: { item: XTvSer
       ) : (
         <Link to="/watch" search={{ id: item.id }} className="xsp-card-link" aria-label={"Open " + title} title={title}>
           <div className="xsp-card-image">
-            <SeriesThumbnail item={item} artworkUrl={artworkUrl} />
+            <SeriesThumbnail artworkUrl={artworkUrl} />
             {minutes ? <span className="xsp-duration">{minutes} min</span> : null}
           </div>
           <div className="xsp-card-copy">
@@ -372,7 +371,7 @@ function XTvSeriesPage() {
                       aria-label={"Play " + (cleanTitle(featured.title) || "featured movie")}
                       title={cleanTitle(featured.title) || "Play featured movie"}
                     >
-                      <SeriesThumbnail key={featured.id} item={featured} artworkUrl={heroArtwork(featured, genericArtworks)} eager />
+                      <SeriesThumbnail key={featured.id} artworkUrl={heroArtwork(featured, genericArtworks)} eager />
                     </Link>
                   </section>
                 ) : seriesError ? (
