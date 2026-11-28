@@ -465,15 +465,11 @@ function WatchPage() {
         <div className="xora-watch-player-sticky">
           <div className="xora-watch-player">
             {isStreamLoading && !streamUrl ? (
-              <div className="xora-cinema-dot-loader" role="status" aria-label="Preparing playback">
-                <div className="xora-loading-card">
-                  <div className="xora-loading-mark" aria-hidden="true">
-                    <span className="xora-loading-mark-letter">x</span><span className="xora-loading-orbit" />
-                  </div>
-                  <div className="xora-loading-dots" aria-hidden="true"><span /><span /><span /></div>
-                  <p className="xora-loading-title">Preparing {displayTitle}</p>
-                  <p className="xora-loading-subtitle">Finding the best available stream</p>
-                </div>
+              <div className="xora-watch-player-loading xora-cinema-screen-loader" role="status" aria-label="Preparing your video">
+                <div className="xora-cinema-screen-mark" aria-hidden="true"><span>x</span></div>
+                <div className="xora-cinema-screen-spinner" aria-hidden="true" />
+                <div className="xora-cinema-screen-wordmark">XORATV <span>CINEMA</span></div>
+                <p className="xora-cinema-screen-message">Preparing your video...</p>
               </div>
             ) : streamError && !streamUrl ? (
               <div className="xora-watch-player-message">
