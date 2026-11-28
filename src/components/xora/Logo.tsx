@@ -4,11 +4,15 @@ export function Logo({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "font-display text-[1.35rem] font-bold leading-none tracking-tight text-foreground",
+        "inline-flex items-center gap-1.5 font-display text-[1.35rem] font-semibold leading-none tracking-tight text-foreground",
         className,
       )}
+      aria-label="Xora"
     >
-      <span className="text-primary">x</span>ora
+      <span className="xora-brand-mark" aria-hidden="true">
+        <span>x</span>
+      </span>
+      <span>ora</span>
     </span>
   );
 }
