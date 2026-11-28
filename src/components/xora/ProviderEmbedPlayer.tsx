@@ -652,6 +652,7 @@ export function ProviderEmbedPlayer({
           src={embedSrc}
           title={title}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          sandbox={cinemaMode ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
           allowFullScreen
           loading="eager"
           referrerPolicy="strict-origin-when-cross-origin"
