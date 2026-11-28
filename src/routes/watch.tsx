@@ -466,7 +466,11 @@ function WatchPage() {
         <div className="xora-watch-player-sticky">
           <div className="xora-watch-player">
             {isStreamLoading && !streamUrl ? (
-              <CinemaLoader stage="resolving" title={displayTitle} variant="stage" />
+              <CinemaLoader
+                stage="resolving"
+                title={displayTitle}
+                variant="stage"
+              />
             ) : streamError && !streamUrl ? (
               <div className="xora-watch-player-message">
                 <Film size={30} aria-hidden="true" />
