@@ -562,7 +562,16 @@ export function ProviderEmbedPlayer({
             if (cinemaMode) {
               setEmbedLoading(false);
               iframeLoadedRef.current = true;
+              // Start the provider command as soon as its frame loads, then
+              // retry briefly while the provider's internal player boots.
+              clearProviderPlayRetries();
               sendAutomaticProviderPlay();
+              const providerReadyRetries = [250, 700, 1400, 2500];
+              playCommandTimersRef.current = providerReadyRetries.map((delay) =>
+                setTimeout(() => {
+                  if (iframeLoadedRef.current) sendAutomaticProviderPlay();
+                }, delay),
+              );
             }
             const target = iframeRef.current?.contentWindow;
             if (target && cinemaMode && youtubeVideoId) {
