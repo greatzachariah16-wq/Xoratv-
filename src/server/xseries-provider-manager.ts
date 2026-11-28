@@ -177,7 +177,14 @@ const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
           return null;
         })
         .filter((item): item is NonNullable<typeof item> => Boolean(item));
-      const source = candidates[0];
+      // Prefer a real media URL over an iframe when CinePro returns both.
+      // Direct HLS/DASH/files are handed to XoraTV's own player, so the Play
+      // gesture starts the media request itself instead of waiting for an
+      // embedded provider UI to initialize.
+      const rankedCandidates = [...candidates].sort((left, right) =>
+        Number(left.kind === "embed") - Number(right.kind === "embed"),
+      );
+      const source = rankedCandidates[0];
       return source
         ? { status: "available", source }
         : { status: "unavailable", reason: "not-found" };
