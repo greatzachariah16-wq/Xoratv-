@@ -1065,11 +1065,20 @@ function NativeVideoPlayerCore({
         </button>
       ) : null}
 
-      {/* Buffering indicator */}
+      {/* Xora Cinema branded preparation / buffering state. Other player surfaces keep their existing loader. */}
       {waiting && !failed ? (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
-          <Loader2 className="size-8 animate-spin text-background" aria-hidden="true" />
-        </div>
+        cinemaMode ? (
+          <div className="xora-cinema-buffering" role="status" aria-label="Preparing video">
+            <div className="xora-cinema-loader-emblem" aria-hidden="true"><span>x</span><i /></div>
+            <div className="xora-cinema-loader-wordmark">XORA <span>CINEMA</span></div>
+            <p className="xora-cinema-loader-title">Preparing {title}</p>
+            <p className="xora-cinema-loader-caption">Connecting to your stream</p>
+          </div>
+        ) : (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
+            <Loader2 className="size-8 animate-spin text-background" aria-hidden="true" />
+          </div>
+        )
       ) : null}
 
       {/* Error overlay */}

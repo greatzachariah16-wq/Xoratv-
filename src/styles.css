@@ -4307,3 +4307,126 @@ html[data-theme="dark"] {
 @media (prefers-reduced-motion: reduce) {
   .xora-loading-orbit { animation: none; }
 }
+
+
+/* Xora Cinema branded loading screen — scoped to the Xseris Watch player. */
+.xora-watch-player-loading.xora-cinema-loading,
+.xora-cinema-buffering {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  overflow: hidden;
+  padding: 22px;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(183, 91, 57, .20) 0%, rgba(75, 43, 30, .10) 32%, transparent 66%),
+    linear-gradient(145deg, #211711 0%, #130e0b 58%, #0d0907 100%);
+  color: #fff8f2;
+  text-align: center;
+}
+.xora-cinema-loader-emblem {
+  position: relative;
+  display: grid;
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  place-items: center;
+  margin-bottom: 3px;
+  border: 1px solid rgba(255, 232, 217, .24);
+  border-radius: 20px;
+  background: linear-gradient(145deg, #d27a54 0%, #b65031 58%, #873b26 100%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -5px 12px rgba(83, 30, 17, .22);
+}
+.xora-cinema-loader-emblem::before {
+  position: absolute;
+  inset: -7px;
+  border: 1.5px solid rgba(226, 151, 115, .18);
+  border-top-color: #e5a17f;
+  border-right-color: rgba(229, 161, 127, .65);
+  border-radius: 24px;
+  content: "";
+  animation: xora-cinema-orbit 1.5s linear infinite;
+}
+.xora-cinema-loader-emblem span {
+  color: #fff8f2;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -.09em;
+  line-height: 1;
+  transform: translateY(-2px);
+}
+.xora-cinema-loader-emblem i { display: none; }
+.xora-cinema-loader-wordmark {
+  color: #fff8f2;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: .22em;
+}
+.xora-cinema-loader-wordmark span {
+  color: #d98b68;
+  font-weight: 700;
+}
+.xora-cinema-loader-title {
+  max-width: min(86%, 360px);
+  overflow: hidden;
+  margin: 1px 0 0;
+  color: rgba(255, 247, 240, .92);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xora-cinema-loader-track {
+  width: min(150px, 42%);
+  height: 3px;
+  overflow: hidden;
+  margin-top: 3px;
+  border-radius: 99px;
+  background: rgba(255, 246, 238, .13);
+}
+.xora-cinema-loader-track span {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #a84b30, #f0b08e);
+  box-shadow: 0 0 12px rgba(218, 126, 86, .5);
+  animation: xora-cinema-progress 1.55s ease-in-out infinite;
+}
+.xora-cinema-loader-caption {
+  margin: 0;
+  color: rgba(235, 211, 197, .65);
+  font-size: 10px;
+  font-weight: 560;
+  letter-spacing: .035em;
+}
+.xora-cinema-buffering {
+  pointer-events: none;
+  background: rgba(17, 11, 8, .91);
+  backdrop-filter: blur(8px);
+}
+.xora-cinema-buffering .xora-cinema-loader-emblem {
+  width: 50px;
+  height: 50px;
+  flex-basis: 50px;
+  border-radius: 17px;
+}
+.xora-cinema-buffering .xora-cinema-loader-emblem span { font-size: 31px; }
+@keyframes xora-cinema-orbit { to { transform: rotate(360deg); } }
+@keyframes xora-cinema-progress {
+  0% { transform: translateX(-110%); }
+  55% { transform: translateX(165%); }
+  100% { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xora-cinema-loader-emblem::before,
+  .xora-cinema-loader-track span { animation-duration: 4s; }
+}
