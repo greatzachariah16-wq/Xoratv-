@@ -141,19 +141,23 @@ export function ProviderEmbedPlayer({
       // Ignore messages from unrelated frames and unexpected origins.
       if (event.origin !== expectedOrigin) return;
 
-      let data: any = event.data;
-      if (typeof data === "string") {
-        try { data = JSON.parse(data); } catch { return; }
+      let parsed: unknown = event.data;
+      if (typeof parsed === "string") {
+        try { parsed = JSON.parse(parsed); } catch { return; }
       }
-      if (!data || typeof data !== "object") return;
+      if (!parsed || typeof parsed !== "object") return;
+      const data = parsed as Record<string, unknown>;
+      const nested = data.data && typeof data.data === "object"
+        ? data.data as Record<string, unknown>
+        : undefined;
 
       const eventName = String(
         data.event ?? data.type ?? data.action ?? data.name ?? data.status ?? "",
       ).toLowerCase();
-      const nestedEvent = String(data.data?.event ?? data.data?.type ?? "").toLowerCase();
+      const nestedEvent = String(nested?.event ?? nested?.type ?? "").toLowerCase();
       const normalized = nestedEvent || eventName;
       const isPlayingEvent =
-        normalized.includes("play") && !normalized.includes("pause") ||
+        (normalized.includes("play") && !normalized.includes("pause")) ||
         data.info === 1;
       const isPausedEvent =
         normalized.includes("pause") || normalized.includes("ended") ||
