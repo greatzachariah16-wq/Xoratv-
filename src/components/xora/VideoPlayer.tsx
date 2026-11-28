@@ -136,6 +136,8 @@ function NativeVideoPlayerCore({
   const [playerClosed, setPlayerClosed] = useState(false);
   const [muted, setMuted] = useState(feed === "shorts" ? true : false);
   const [waiting, setWaiting] = useState(false);
+  // Keep the premium cinema loader reserved for the final, user-initiated Play tap.
+  const [cinemaPlaybackRequested, setCinemaPlaybackRequested] = useState(false);
   const [failed, setFailed] = useState(false);
   const [nativeVlcActive, setNativeVlcActive] = useState(false);
   const [cinemaFullscreen, setCinemaFullscreen] = useState(false);
@@ -180,6 +182,7 @@ function NativeVideoPlayerCore({
     }
     setPlaying(false);
     setWaiting(false);
+    setCinemaPlaybackRequested(false);
     setFailed(false);
     setCurrent(0);
     setTotal(0);
@@ -738,6 +741,7 @@ function NativeVideoPlayerCore({
       const handled = await onBeforeFirstPlay(nativeStageRef.current);
       if (handled) return;
     }
+    if (cinemaMode && isStartingPlayback) setCinemaPlaybackRequested(true);
     if (nativeVlcOnly) {
       if (nativeVlcActiveRef.current) {
         void toggleNativeVlcPlayback();
@@ -1049,7 +1053,7 @@ function NativeVideoPlayerCore({
 
       {/* Cinema's first Play tap requests landscape; the next tap starts the
           direct provider stream through the native video engine. */}
-      {cinemaMode && !playing && !waiting && !failed && !nativeVlcActive ? (
+      {cinemaMode && !playing && (!waiting || !cinemaPlaybackRequested) && !failed && !nativeVlcActive ? (
         <button
           type="button"
           onClick={(event) => {
@@ -1066,13 +1070,13 @@ function NativeVideoPlayerCore({
       ) : null}
 
       {/* Xora Cinema branded preparation / buffering state. Other player surfaces keep their existing loader. */}
-      {waiting && !failed ? (
+      {waiting && !failed && (!cinemaMode || cinemaPlaybackRequested) ? (
         cinemaMode ? (
-          <div className="xora-cinema-buffering" role="status" aria-label="Preparing video">
+          <div className="xora-cinema-buffering xora-cinema-playback-loading" role="status" aria-label="Starting video">
             <div className="xora-cinema-loader-emblem" aria-hidden="true"><span>x</span><i /></div>
             <div className="xora-cinema-loader-wordmark">XORA <span>CINEMA</span></div>
-            <p className="xora-cinema-loader-title">Preparing {title}</p>
-            <p className="xora-cinema-loader-caption">Connecting to your stream</p>
+            <p className="xora-cinema-loader-title">Starting {title}</p>
+            <p className="xora-cinema-loader-caption">Getting your video ready</p>
           </div>
         ) : (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
