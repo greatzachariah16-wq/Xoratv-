@@ -469,7 +469,6 @@ function WatchPage() {
                 <div className="xora-cinema-loader-emblem" aria-hidden="true"><span>x</span><i /></div>
                 <div className="xora-cinema-loader-wordmark">XORA <span>CINEMA</span></div>
                 <p className="xora-cinema-loader-title">Preparing {displayTitle}</p>
-                <div className="xora-cinema-loader-track" aria-hidden="true"><span /></div>
                 <p className="xora-cinema-loader-caption">Finding the best available stream</p>
               </div>
             ) : streamError && !streamUrl ? (
