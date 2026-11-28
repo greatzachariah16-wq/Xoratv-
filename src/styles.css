@@ -4467,8 +4467,8 @@ html[data-theme="dark"] {
 }
 
 
-/* Premium Xora mark is reserved for the final user-initiated cinema playback state. */
-.xora-cinema-playback-loading .xora-cinema-loader-emblem {
+/* Reuse the same premium Xora mark in both provider preparation and final playback loading states. */
+.xora-cinema-buffering .xora-cinema-loader-emblem {
   width: 68px;
   height: 68px;
   flex: 0 0 68px;
@@ -4482,14 +4482,14 @@ html[data-theme="dark"] {
     0 9px 26px rgba(0, 0, 0, .30),
     0 0 0 7px rgba(232, 169, 137, .07);
 }
-.xora-cinema-playback-loading .xora-cinema-loader-emblem::before {
+.xora-cinema-buffering .xora-cinema-loader-emblem::before {
   inset: -7px;
   border: 1.5px solid rgba(226, 151, 115, .25);
   border-top-color: #e9ad8d;
   border-right-color: rgba(229, 161, 127, .7);
   border-radius: 50%;
 }
-.xora-cinema-playback-loading .xora-cinema-loader-emblem span {
+.xora-cinema-buffering .xora-cinema-loader-emblem span {
   color: #a94d2d;
   font-family: var(--font-display);
   font-size: 39px;

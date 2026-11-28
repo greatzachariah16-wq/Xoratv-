@@ -1070,13 +1070,21 @@ function NativeVideoPlayerCore({
       ) : null}
 
       {/* Xora Cinema branded preparation / buffering state. Other player surfaces keep their existing loader. */}
-      {waiting && !failed && (!cinemaMode || cinemaPlaybackRequested) ? (
+      {waiting && !failed ? (
         cinemaMode ? (
-          <div className="xora-cinema-buffering xora-cinema-playback-loading" role="status" aria-label="Starting video">
+          <div
+            className="xora-cinema-buffering xora-cinema-playback-loading"
+            role="status"
+            aria-label={cinemaPlaybackRequested ? "Starting video" : "Preparing video"}
+          >
             <div className="xora-cinema-loader-emblem" aria-hidden="true"><span>x</span><i /></div>
             <div className="xora-cinema-loader-wordmark">XORA <span>CINEMA</span></div>
-            <p className="xora-cinema-loader-title">Starting {title}</p>
-            <p className="xora-cinema-loader-caption">Getting your video ready</p>
+            <p className="xora-cinema-loader-title">
+              {cinemaPlaybackRequested ? `Starting ${title}` : `Preparing ${title}`}
+            </p>
+            <p className="xora-cinema-loader-caption">
+              {cinemaPlaybackRequested ? "Getting your video ready" : "Connecting to your stream"}
+            </p>
           </div>
         ) : (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
