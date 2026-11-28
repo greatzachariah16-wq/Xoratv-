@@ -200,7 +200,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       };
       const sourceSlotRaw = url.searchParams.get("source");
       const sourceSlot = sourceSlotRaw === null ? null : Number(sourceSlotRaw);
-      const providerOrder = ["cinepro", "vidsrc", "twoembed", "cinesrc", "bingeapi"] as const;
+      const providerOrder = ["vidsrc", "twoembed", "cinesrc", "bingeapi", "cinepro"] as const;
       if (sourceSlot !== null && (!Number.isInteger(sourceSlot) || sourceSlot < 0 || sourceSlot >= providerOrder.length)) {
         return json({ ok: false, error: "Invalid playback source selection." }, 400);
       }
