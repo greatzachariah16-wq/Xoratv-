@@ -48,6 +48,38 @@ interface TmdbSearchResponse {
   totalPages: number;
   totalResults: number;
 }
+
+interface XSeriesArtwork {
+  id: string;
+  posterUrl?: string;
+  backdropUrl?: string;
+}
+
+async function fetchXSeriesArtwork(): Promise<XSeriesArtwork[]> {
+  const response = await fetch("/api/xtv-series/artwork", { cache: "force-cache" });
+  if (!response.ok) return [];
+  const data = await response.json() as { ok?: boolean; artworks?: XSeriesArtwork[] };
+  return data.ok && Array.isArray(data.artworks) ? data.artworks : [];
+}
+
+function artworkForItem(item: XTvSeriesItem, artworks: XSeriesArtwork[]): XSeriesArtwork | undefined {
+  if (!artworks.length) return undefined;
+  let hash = 0;
+  for (let index = 0; index < item.id.length; index += 1) {
+    hash = (Math.imul(hash, 31) + item.id.charCodeAt(index)) | 0;
+  }
+  return artworks[Math.abs(hash) % artworks.length];
+}
+
+function posterArtwork(item: XTvSeriesItem, artworks: XSeriesArtwork[]): string | undefined {
+  const artwork = artworkForItem(item, artworks);
+  return artwork?.posterUrl || artwork?.backdropUrl;
+}
+
+function heroArtwork(item: XTvSeriesItem, artworks: XSeriesArtwork[]): string | undefined {
+  const artwork = artworkForItem(item, artworks);
+  return artwork?.backdropUrl || artwork?.posterUrl;
+}
 async function searchTmdbTitles(query: string, page: number): Promise<TmdbSearchResponse> {
   const params = new URLSearchParams({ q: query, page: String(page) });
   const response = await fetch("/api/xtv-series/search?" + params.toString());
@@ -89,17 +121,18 @@ function channelName(item: XTvSeriesItem): string {
   return item.tag || "Xora Cinema";
 }
 
-function SeriesThumbnail({ item, eager = false }: { item: XTvSeriesItem; eager?: boolean }) {
+function SeriesThumbnail({ item, artworkUrl, eager = false }: { item: XTvSeriesItem; artworkUrl?: string; eager?: boolean }) {
   const [failed, setFailed] = useState(false);
-  if (failed || !item.thumbnailUrl) return <div className="xsp-thumb-fallback" aria-hidden="true"><Film size={22} /></div>;
+  useEffect(() => setFailed(false), [artworkUrl]);
+  if (failed || !artworkUrl) return <div className="xsp-thumb-fallback" aria-hidden="true"><Film size={22} /><span>XORA CINEMA</span></div>;
   return (
-    <img className="xsp-thumb-image" src={item.thumbnailUrl} alt=""
+    <img className="xsp-thumb-image" src={artworkUrl} alt=""
       loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"}
       decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
   );
 }
 
-function SeriesCard({ item, grid = false, onSelect }: { item: XTvSeriesItem; grid?: boolean; onSelect?: (item: XTvSeriesItem) => void }) {
+function SeriesCard({ item, artworkUrl, grid = false, onSelect }: { item: XTvSeriesItem; artworkUrl?: string; grid?: boolean; onSelect?: (item: XTvSeriesItem) => void }) {
   const title = cleanTitle(item.title) || "Untitled";
   const minutes = item.durationSeconds ? Math.max(1, Math.round(item.durationSeconds / 60)) : null;
   return (
@@ -107,7 +140,7 @@ function SeriesCard({ item, grid = false, onSelect }: { item: XTvSeriesItem; gri
       {onSelect ? (
         <button type="button" className="xsp-card-link" onClick={() => onSelect(item)} aria-label={"Play " + title} title={"Play " + title}>
           <div className="xsp-card-image">
-            <SeriesThumbnail item={item} />
+            <SeriesThumbnail item={item} artworkUrl={artworkUrl} />
             <span className="xsp-card-play-overlay"><Play size={18} fill="currentColor" /></span>
             {minutes ? <span className="xsp-duration">{minutes} min</span> : null}
           </div>
@@ -119,7 +152,7 @@ function SeriesCard({ item, grid = false, onSelect }: { item: XTvSeriesItem; gri
       ) : (
         <Link to="/watch" search={{ id: item.id }} className="xsp-card-link" aria-label={"Open " + title} title={title}>
           <div className="xsp-card-image">
-            <SeriesThumbnail item={item} />
+            <SeriesThumbnail item={item} artworkUrl={artworkUrl} />
             {minutes ? <span className="xsp-duration">{minutes} min</span> : null}
           </div>
           <div className="xsp-card-copy">
@@ -158,6 +191,14 @@ function XTvSeriesPage() {
     },
   });
   const rawAllItems = catalogueData?.items || [];
+  const { data: genericArtworks = [] } = useQuery({
+    queryKey: ["xtv-series-generic-artwork"],
+    queryFn: fetchXSeriesArtwork,
+    staleTime: 24 * 60 * 60_000,
+    gcTime: 48 * 60 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
 
   const { data: tmdbSearchData, isFetching: isSearching, error: searchError } = useQuery({
     queryKey: ["xtv-tmdb-search", debouncedSearch, searchPage],
@@ -303,7 +344,7 @@ function XTvSeriesPage() {
                 {selectingMovieId ? <p className="xsp-muted" role="status">Saving movie to XSeries…</p> : null}
                 {searchResults.length ? (
                   <>
-                    <div className="xsp-grid">{searchResults.map((item) => <SeriesCard key={item.id} item={item} grid onSelect={selectSearchMovie} />)}</div>
+                    <div className="xsp-grid">{searchResults.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={posterArtwork(item, genericArtworks)} grid onSelect={selectSearchMovie} />)}</div>
                     {hasMoreSearchResults ? (
                       <button type="button" className="xsp-load-more" disabled={isSearchPending} onClick={() => setSearchPage((value) => value + 1)}>Load more results</button>
                     ) : <p className="xsp-muted">You’re all caught up with TMDB results.</p>}
@@ -317,7 +358,7 @@ function XTvSeriesPage() {
                   <span>{gridItems.length} titles</span>
                 </div>
                 <h2>{activeGridCategory}</h2>
-                <div className="xsp-grid">{gridItems.map((item) => <SeriesCard key={item.id} item={item} grid />)}</div>
+                <div className="xsp-grid">{gridItems.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={posterArtwork(item, genericArtworks)} grid />)}</div>
               </section>
             ) : (
               <>
@@ -331,7 +372,7 @@ function XTvSeriesPage() {
                       aria-label={"Play " + (cleanTitle(featured.title) || "featured movie")}
                       title={cleanTitle(featured.title) || "Play featured movie"}
                     >
-                      <SeriesThumbnail key={featured.id} item={featured} eager />
+                      <SeriesThumbnail key={featured.id} item={featured} artworkUrl={heroArtwork(featured, genericArtworks)} eager />
                     </Link>
                   </section>
                 ) : seriesError ? (
@@ -360,7 +401,7 @@ function XTvSeriesPage() {
                           <h2>{category}</h2>
                           <button type="button" onClick={() => setActiveGridCategory(category)}>See all <ChevronRight size={15} /></button>
                         </div>
-                        <div className="xsp-card-rail">{items.slice(0, 10).map((item) => <SeriesCard key={item.id} item={item} />)}</div>
+                        <div className="xsp-card-rail">{items.slice(0, 10).map((item) => <SeriesCard key={item.id} item={item} artworkUrl={posterArtwork(item, genericArtworks)} />)}</div>
                       </section>
                     ))}
                   </section>

@@ -43,7 +43,8 @@
 .xsp-watch-button{display:inline-flex;min-width:128px;min-height:48px;align-items:center;justify-content:center;gap:8px;padding:0 17px;border:0;border-radius:999px;background:linear-gradient(135deg,#c46a45 0%,#b5502e 58%,#984326 100%);color:#fffaf6;box-shadow:0 5px 13px rgba(165,71,42,.25),inset 0 1px 0 rgba(255,255,255,.22);font-size:12px;font-weight:800;text-decoration:none;transition:transform 180ms ease-out,opacity 180ms ease-out}
 .xsp-detail-button{display:grid;width:48px;height:48px;flex:0 0 48px;place-items:center;border:1px solid rgba(255,255,255,.24);border-radius:50%;background:rgba(255,250,246,.14);color:#fffaf6;text-decoration:none;transition:transform 180ms ease-out,opacity 180ms ease-out}
 .xsp-thumb-image{display:block;width:100%;height:100%;object-fit:cover}
-.xsp-thumb-fallback{display:grid;place-items:center;background:radial-gradient(75% 90% at 50% 15%,#705044 0%,#392820 56%,#211713 100%);color:rgba(255,250,246,.52)}
+.xsp-thumb-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:radial-gradient(75% 90% at 50% 15%,#705044 0%,#392820 56%,#211713 100%);color:rgba(255,250,246,.68)}
+.xsp-thumb-fallback span{color:#f0d3c2;font-size:9px;font-weight:850;letter-spacing:.18em}
 .xsp-hero-skeleton{display:flex;width:100%;aspect-ratio:16/9;align-items:flex-end;overflow:hidden;padding:16px;border-radius:28px;background:linear-gradient(110deg,#e8d9ce 8%,#f7eee7 18%,#e8d9ce 33%);background-size:200% 100%;animation:xsp-shimmer 1.4s linear infinite}
 .xsp-skeleton-copy{display:grid;width:70%;gap:9px}
 .xsp-skeleton-copy span{height:12px;border-radius:99px;background:rgba(126,91,72,.18)}
