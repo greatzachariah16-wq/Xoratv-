@@ -111,6 +111,7 @@ function NativeVideoPlayerCore({
   onClose,
   cinemaMode = false,
   onPlaybackError,
+  onBeforeFirstPlay,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const nativeStageRef = useRef<HTMLDivElement | null>(null);
@@ -730,6 +731,13 @@ function NativeVideoPlayerCore({
   }, [activeSrc, nativeDirectOnly, nativeHeaders, nativeCandidates, nativeStreamUrl, nativeVlcOnly, syncNativeStageBounds, title]);
 
   const toggle = useCallback(async () => {
+    const isStartingPlayback = nativeVlcOnly
+      ? !nativeVlcActiveRef.current
+      : Boolean(videoRef.current?.paused || videoRef.current?.ended);
+    if (cinemaMode && isStartingPlayback && onBeforeFirstPlay && nativeStageRef.current) {
+      const handled = await onBeforeFirstPlay(nativeStageRef.current);
+      if (handled) return;
+    }
     if (nativeVlcOnly) {
       if (nativeVlcActiveRef.current) {
         void toggleNativeVlcPlayback();
@@ -755,7 +763,7 @@ function NativeVideoPlayerCore({
     } else {
       video.pause();
     }
-  }, [activeSrc, cinemaMode, nativeVlcOnly, startNativePlayback]);
+  }, [activeSrc, cinemaMode, nativeVlcOnly, onBeforeFirstPlay, startNativePlayback]);
 
   useEffect(() => {
     if (!cinemaMode || nativeVlcOnly) return;
@@ -1037,6 +1045,24 @@ function NativeVideoPlayerCore({
           onTimeUpdate={handleTimeUpdate}
           onEnded={handleEnded}
         />
+      ) : null}
+
+      {/* Cinema's first Play tap requests landscape; the next tap starts the
+          direct provider stream through the native video engine. */}
+      {cinemaMode && !playing && !waiting && !failed && !nativeVlcActive ? (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            void toggle();
+          }}
+          aria-label="Play video"
+          className="absolute inset-0 z-20 grid place-items-center bg-black/10"
+        >
+          <span className="grid size-[76px] place-items-center rounded-full bg-gradient-to-br from-[#C0583A] to-[#9C3F27] text-white shadow-[0_12px_34px_rgba(0,0,0,.45)]">
+            <Play className="ml-1 size-7 fill-current" aria-hidden="true" />
+          </span>
+        </button>
       ) : null}
 
       {/* Buffering indicator */}
