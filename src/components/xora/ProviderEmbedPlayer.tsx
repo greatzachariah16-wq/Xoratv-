@@ -103,7 +103,16 @@ export function ProviderEmbedPlayer({
   const [playerClosed, setPlayerClosed] = useState(false);
   const [embedError, setEmbedError] = useState<number | null>(null);
   const [embedLoading, setEmbedLoading] = useState(false);
+  const [cinemaPhase, setCinemaPhase] = useState<"poster" | "preparing" | "ready" | "playing">(autoPlay ? "playing" : "poster");
   const [thumbnailIndex, setThumbnailIndex] = useState(0);
+  const cinemaPhaseRef = useRef<"poster" | "preparing" | "ready" | "playing">(autoPlay ? "playing" : "poster");
+  const preparationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preparationStartedRef = useRef(false);
+
+  const updateCinemaPhase = useCallback((phase: "poster" | "preparing" | "ready" | "playing") => {
+    cinemaPhaseRef.current = phase;
+    setCinemaPhase(phase);
+  }, []);
   const { user } = useAuth();
 
   const embedSessionRef = useRef<{ sessionId: string; nonce: string; devId: string } | null>(null);
@@ -122,8 +131,12 @@ export function ProviderEmbedPlayer({
     setThumbnailFailed(false);
     setEmbedError(null);
     setEmbedLoading(false);
+    updateCinemaPhase(autoPlay ? "playing" : "poster");
+    preparationStartedRef.current = false;
+    if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
+    preparationTimeoutRef.current = null;
     setThumbnailIndex(0);
-  }, [embedUrl, autoPlay]);
+  }, [embedUrl, autoPlay, updateCinemaPhase]);
 
   useEffect(() => {
     if (!isClient) return;
@@ -155,15 +168,73 @@ export function ProviderEmbedPlayer({
         data.event ?? data.type ?? data.action ?? data.name ?? data.status ?? "",
       ).toLowerCase();
       const nestedEvent = String(nested?.event ?? nested?.type ?? "").toLowerCase();
+      const providerSource = String(data.source ?? nested?.source ?? "").toLowerCase();
+      const playerStatus = String(
+        nested?.player_status ?? data.player_status ?? nested?.status ?? data.status ?? "",
+      ).toLowerCase();
       const normalized = nestedEvent || eventName;
       const isPlayingEvent =
         (normalized.includes("play") && !normalized.includes("pause")) ||
-        data.info === 1;
+        playerStatus === "playing" || data.info === 1;
       const isPausedEvent =
         normalized.includes("pause") || normalized.includes("ended") ||
-        data.info === 0 || data.info === 2;
+        playerStatus === "paused" || data.info === 0 || data.info === 2;
 
-      if (isPlayingEvent) {
+      // iframe load is not readiness. Only provider-originated player/media
+      // events can advance the XoraTV handshake.
+      const isCinemaPreparation = cinemaMode && cinemaPhaseRef.current === "preparing";
+      const isCineSrcReady =
+        normalized.includes("cinesrc:ready") ||
+        normalized.includes("loadedmetadata") ||
+        normalized.includes("sourceused");
+      const isBingeReady =
+        providerSource === "bingeapi_player" &&
+        (["ready", "play", "time", "duration"].includes(normalized));
+      const isVidSrcReady =
+        (normalized.includes("player_event") || providerSource.includes("vidsrc")) &&
+        playerStatus === "playing";
+      const isYoutubeReady =
+        (normalized.includes("onstatechange") && Number(data.info) === 1) ||
+        normalized === "onready";
+      const isVimeoReady = normalized === "play" || normalized === "loaded";
+      const providerReady =
+        (provider === "cinesrc" && isCineSrcReady) ||
+        (provider === "bingeapi" && isBingeReady) ||
+        (provider === "vidsrc" && isVidSrcReady) ||
+        (provider === "youtube" && isYoutubeReady) ||
+        (provider === "vimeo" && isVimeoReady);
+
+      if (isCinemaPreparation && providerReady) {
+        clearProviderPlayRetries();
+        if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
+        preparationTimeoutRef.current = null;
+        // Stage-two Play is only a probe. Stop it as soon as the provider
+        // confirms readiness; the third XoraTV tap is the actual Play action.
+        try {
+          const targetOrigin = new URL(iframe.src).origin;
+          postCinemaPlaybackCommand(iframe.contentWindow!, targetOrigin, provider, "pause");
+        } catch {
+          // The branded ready state remains available; the final Play tap retries.
+        }
+        setIsPlaying(false);
+        setEmbedLoading(false);
+        updateCinemaPhase("ready");
+      } else if (isCinemaPreparation && isPlayingEvent) {
+        // Some providers report "playing" rather than a distinct ready event.
+        // Pause immediately and keep the provider UI covered by XoraTV.
+        try {
+          const targetOrigin = new URL(iframe.src).origin;
+          postCinemaPlaybackCommand(iframe.contentWindow!, targetOrigin, provider, "pause");
+        } catch {
+          // Ignore a transient cross-frame dispatch failure.
+        }
+        clearProviderPlayRetries();
+        if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
+        preparationTimeoutRef.current = null;
+        setIsPlaying(false);
+        setEmbedLoading(false);
+        updateCinemaPhase("ready");
+      } else if (isPlayingEvent && (!cinemaMode || cinemaPhaseRef.current === "playing")) {
         setIsPlaying(true);
         setEmbedLoading(false);
       } else if (isPausedEvent) {
@@ -182,7 +253,7 @@ export function ProviderEmbedPlayer({
     };
     window.addEventListener("message", handleEmbedMessage);
     return () => window.removeEventListener("message", handleEmbedMessage);
-  }, [isClient, cinemaMode, onPlaybackError]);
+  }, [isClient, cinemaMode, onPlaybackError, clearProviderPlayRetries, updateCinemaPhase]);
 
   useEffect(() => {
     if (postId && isClient) {
@@ -361,18 +432,21 @@ export function ProviderEmbedPlayer({
         embedSrc += (embedSrc.includes("?") ? "&" : "?") + "quality=360p&dnt=1";
     }
   }
-  if (hasStarted && !(cinemaMode && youtubeVideoId)) {
-    if (embedSrc.includes("autoplay=0")) {
-      embedSrc = embedSrc.replace("autoplay=0", "autoplay=1");
-    } else if (!embedSrc.includes("autoplay=1")) {
-      embedSrc += (embedSrc.includes("?") ? "&" : "?") + "autoplay=1";
-    }
-  } else if (!(cinemaMode && youtubeVideoId)) {
-    if (embedSrc.includes("autoplay=1")) {
+  if (!cinemaMode) {
+    if (hasStarted) {
+      if (embedSrc.includes("autoplay=0")) {
+        embedSrc = embedSrc.replace("autoplay=0", "autoplay=1");
+      } else if (!embedSrc.includes("autoplay=1")) {
+        embedSrc += (embedSrc.includes("?") ? "&" : "?") + "autoplay=1";
+      }
+    } else if (embedSrc.includes("autoplay=1")) {
       embedSrc = embedSrc.replace("autoplay=1", "autoplay=0");
     } else if (!embedSrc.includes("autoplay=0")) {
       embedSrc += (embedSrc.includes("?") ? "&" : "?") + "autoplay=0";
     }
+  } else if (!embedSrc.includes("autoplay=0")) {
+    // Keep all cinematic providers paused until XoraTV's third tap.
+    embedSrc += (embedSrc.includes("?") ? "&" : "?") + "autoplay=0";
   }
 
   const togglePlayState = useCallback(
@@ -406,7 +480,7 @@ export function ProviderEmbedPlayer({
 
   const sendAutomaticProviderPlay = useCallback(() => {
     const iframe = iframeRef.current;
-    if (!cinemaMode || !hasStarted || !iframe?.contentWindow) return;
+    if (!cinemaMode || cinemaPhaseRef.current !== "preparing" || !iframe?.contentWindow) return;
     let targetOrigin = "";
     try {
       targetOrigin = new URL(iframe.src).origin;
@@ -414,25 +488,39 @@ export function ProviderEmbedPlayer({
       return;
     }
     const provider = getCinemaProvider(iframe.src);
+    if (provider === "twoembed" || provider === "other") return;
     postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "play");
-  }, [cinemaMode, hasStarted]);
+  }, [cinemaMode]);
 
   useEffect(() => {
     clearProviderPlayRetries();
     iframeLoadedRef.current = false;
-    if (!cinemaMode || !hasStarted) return;
-
-    // The iframe is mounted after the user's first XoraTV Play gesture.
-    // Retry only the provider's documented play command while it initializes;
-    // never reload/navigate the iframe to start playback.
+    if (!cinemaMode || cinemaPhase !== "preparing" || !hasStarted) return;
+    preparationStartedRef.current = false;
+    // Retry the provider's documented Play command only while XoraTV's
+    // branded preparation screen remains in front of the iframe.
     const retryDelays = [0, 350, 900, 1800, 3000];
     playCommandTimersRef.current = retryDelays.map((delay) =>
       setTimeout(() => {
-        if (iframeLoadedRef.current) sendAutomaticProviderPlay();
+        if (iframeLoadedRef.current && cinemaPhaseRef.current === "preparing") {
+          preparationStartedRef.current = true;
+          sendAutomaticProviderPlay();
+        }
       }, delay),
     );
-    return clearProviderPlayRetries;
-  }, [cinemaMode, hasStarted, embedUrl, clearProviderPlayRetries, sendAutomaticProviderPlay]);
+    preparationTimeoutRef.current = setTimeout(() => {
+      if (cinemaPhaseRef.current !== "preparing") return;
+      clearProviderPlayRetries();
+      setEmbedLoading(false);
+      setEmbedError(2);
+      onPlaybackError?.();
+    }, 22000);
+    return () => {
+      clearProviderPlayRetries();
+      if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
+      preparationTimeoutRef.current = null;
+    };
+  }, [cinemaMode, cinemaPhase, hasStarted, embedUrl, clearProviderPlayRetries, sendAutomaticProviderPlay, onPlaybackError]);
 
   useEffect(() => {
     if (!cinemaMode) return;
@@ -533,6 +621,8 @@ export function ProviderEmbedPlayer({
               setHasStarted(true);
               setIsPlaying(false);
               iframeLoadedRef.current = false;
+              preparationStartedRef.current = false;
+              if (cinemaMode) updateCinemaPhase("preparing");
             }}
             aria-label="Play video"
             className="press absolute inset-0 grid place-items-center"
@@ -551,7 +641,11 @@ export function ProviderEmbedPlayer({
           allowFullScreen
           loading="eager"
           referrerPolicy="strict-origin-when-cross-origin"
-          className={cn("h-full w-full border-0 pointer-events-auto", cinemaMode ? "rounded-none" : "rounded-2xl", cinemaMode && embedLoading && "opacity-0")}
+          className={cn(
+            "h-full w-full border-0 pointer-events-auto",
+            cinemaMode ? "rounded-none" : "rounded-2xl",
+            cinemaMode && cinemaPhase !== "playing" && "opacity-0",
+          )}
           onError={() => {
             if (cinemaMode) {
               setEmbedLoading(false);
@@ -560,18 +654,13 @@ export function ProviderEmbedPlayer({
           }}
           onLoad={() => {
             if (cinemaMode) {
-              setEmbedLoading(false);
+              // A frame load only means the document arrived. Keep the
+              // branded cover in place until a provider event confirms ready.
               iframeLoadedRef.current = true;
-              // Start the provider command as soon as its frame loads, then
-              // retry briefly while the provider's internal player boots.
-              clearProviderPlayRetries();
-              sendAutomaticProviderPlay();
-              const providerReadyRetries = [250, 700, 1400, 2500];
-              playCommandTimersRef.current = providerReadyRetries.map((delay) =>
-                setTimeout(() => {
-                  if (iframeLoadedRef.current) sendAutomaticProviderPlay();
-                }, delay),
-              );
+              if (cinemaPhaseRef.current === "preparing" && !preparationStartedRef.current) {
+                preparationStartedRef.current = true;
+                sendAutomaticProviderPlay();
+              }
             }
             const target = iframeRef.current?.contentWindow;
             if (target && cinemaMode && youtubeVideoId) {
@@ -587,9 +676,45 @@ export function ProviderEmbedPlayer({
         </div>
       )}
 
-      {cinemaMode && hasStarted && embedLoading && !embedError ? (
-        <div className="absolute inset-0 grid place-items-center bg-black" role="status" aria-label="Loading video">
-          <span className="size-9 animate-spin rounded-full border-[3px] border-white/20 border-t-[#C0583A]" />
+      {cinemaMode && hasStarted && cinemaPhase === "preparing" && !embedError ? (
+        <div className="absolute inset-0 z-30 grid place-items-center bg-[#17120F] px-6 text-center text-white" role="status" aria-label="Preparing video">
+          <div className="flex max-w-sm flex-col items-center">
+            <span className="mb-5 grid size-14 place-items-center rounded-2xl border border-white/15 bg-white/[0.06] text-sm font-black tracking-[0.18em] text-[#F1B19B]">X</span>
+            <span className="mb-3 size-8 animate-spin rounded-full border-[3px] border-white/15 border-t-[#C0583A]" />
+            <p className="text-xs font-extrabold tracking-[0.28em] text-[#E7A18A]">XORATV CINEMA</p>
+            <p className="mt-2 text-sm text-white/70">Preparing your video…</p>
+          </div>
+        </div>
+      ) : null}
+
+      {cinemaMode && hasStarted && cinemaPhase === "ready" && !embedError ? (
+        <div className="absolute inset-0 z-30 grid place-items-center bg-[#17120F] px-6 text-center text-white">
+          <div className="flex max-w-sm flex-col items-center">
+            <span className="mb-5 grid size-14 place-items-center rounded-2xl border border-[#C0583A]/50 bg-[#C0583A]/15 text-sm font-black tracking-[0.18em] text-[#F1B19B]">X</span>
+            <p className="text-xs font-extrabold tracking-[0.28em] text-[#E7A18A]">XORATV CINEMA</p>
+            <h3 className="mt-3 text-xl font-semibold">Your video is ready</h3>
+            <p className="mt-2 text-sm text-white/65">Tap Play to begin watching.</p>
+            <button
+              type="button"
+              onClick={() => {
+                const iframe = iframeRef.current;
+                if (!iframe?.contentWindow) return;
+                try {
+                  const targetOrigin = new URL(iframe.src).origin;
+                  postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, getCinemaProvider(iframe.src), "play");
+                  setIsPlaying(true);
+                  setEmbedLoading(false);
+                  updateCinemaPhase("playing");
+                } catch {
+                  setEmbedError(2);
+                  onPlaybackError?.();
+                }
+              }}
+              className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#C0583A] to-[#9C3F27] px-7 text-sm font-bold text-white shadow-[0_10px_28px_rgba(156,63,39,.3)] transition active:scale-[.98]"
+            >
+              <Play className="size-4 fill-current" /> Play
+            </button>
+          </div>
         </div>
       ) : null}
 
