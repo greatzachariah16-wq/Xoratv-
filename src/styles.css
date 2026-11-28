@@ -4309,7 +4309,7 @@ html[data-theme="dark"] {
 }
 
 
-/* Shared Xseris Cinema loader — original a670a03 dark and terracotta design. */
+/* Shared Xseris Cinema loader — original a670a03 dark and terracotta design; Cloudflare release. */
 .xora-cinema-loader {
   --cl-emblem: clamp(58px, 11vmin, 96px);
   position: absolute;
