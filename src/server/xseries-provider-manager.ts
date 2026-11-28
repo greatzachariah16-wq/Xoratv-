@@ -58,7 +58,7 @@ type ProviderEnv = {
 const timeoutSignal = (milliseconds = 9000) => AbortSignal.timeout(milliseconds);
 // Render may have suspended CinePro Core between requests. Give its first
 // cold-start resolution enough time to boot before treating it as unavailable.
-const CINEPRO_RESOLVE_TIMEOUT_MS = 120000;
+const CINEPRO_RESOLVE_TIMEOUT_MS = 8000;
 
 function secureUrl(value: unknown, base?: string): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -135,7 +135,7 @@ const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
       // Render can return a transient gateway error while a suspended service wakes.
       // Keep the request alive for a full cold start, then retry one transient failure.
       let response: Response | null = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+      for (let attempt = 0; attempt < 1; attempt += 1) {
         try {
           response = await fetch(requestUrl, {
             headers: { Accept: "application/json", "Cache-Control": "no-cache" },
@@ -177,14 +177,7 @@ const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
           return null;
         })
         .filter((item): item is NonNullable<typeof item> => Boolean(item));
-      // Prefer a real media URL over an iframe when CinePro returns both.
-      // Direct HLS/DASH/files are handed to XoraTV's own player, so the Play
-      // gesture starts the media request itself instead of waiting for an
-      // embedded provider UI to initialize.
-      const rankedCandidates = [...candidates].sort((left, right) =>
-        Number(left.kind === "embed") - Number(right.kind === "embed"),
-      );
-      const source = rankedCandidates[0];
+      const source = candidates[0];
       return source
         ? { status: "available", source }
         : { status: "unavailable", reason: "not-found" };
