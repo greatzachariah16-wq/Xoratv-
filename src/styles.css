@@ -4236,3 +4236,74 @@ html[data-theme="dark"] {
   max-width: none !important;
   max-height: 100% !important;
 }
+
+/* Soft Xora identity: the chat-inspired clay mark and a quiet orbiting loader. */
+.xora-brand-mark {
+  position: relative;
+  display: inline-grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklch, var(--primary) 17%, white);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fffaf5 0%, #f5e5db 100%);
+  color: #a94d2d;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.95), 0 3px 9px rgba(116,65,43,.12);
+}
+.xora-brand-mark::after {
+  position: absolute;
+  inset: 3px;
+  border: 1px solid color-mix(in oklch, var(--primary) 15%, transparent);
+  border-radius: inherit;
+  content: "";
+}
+.xora-brand-mark > span {
+  position: relative;
+  z-index: 1;
+  margin: -2px 1px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.12em;
+}
+.xora-loading-mark {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  border: 1px solid color-mix(in oklch, var(--primary) 13%, var(--border));
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fffaf5, #f2e2d8);
+  color: #a94d2d;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.95), 0 8px 22px rgba(116,65,43,.10);
+}
+.xora-loading-mark-letter {
+  font-family: var(--font-display);
+  font-size: 31px;
+  font-weight: 600;
+  letter-spacing: -.12em;
+  transform: translateX(-2px);
+}
+.xora-loading-orbit {
+  position: absolute;
+  inset: -5px;
+  border: 2px solid color-mix(in oklch, var(--primary) 12%, transparent);
+  border-top-color: color-mix(in oklch, var(--primary) 78%, white);
+  border-right-color: color-mix(in oklch, var(--primary) 36%, transparent);
+  border-radius: 50%;
+  animation: xora-soft-orbit 1.35s cubic-bezier(.55,.15,.35,.85) infinite;
+}
+.xora-loading-caption {
+  margin-top: 25px;
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+  letter-spacing: .01em;
+}
+@keyframes xora-soft-orbit {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xora-loading-orbit { animation: none; }
+}
