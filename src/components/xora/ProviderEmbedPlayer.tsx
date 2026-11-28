@@ -26,6 +26,55 @@ export interface ProviderEmbedPlayerProps {
   onBeforeFirstPlay?: (playerElement: HTMLElement) => Promise<boolean>;
 }
 
+type CinemaProvider = "vidsrc" | "cinesrc" | "bingeapi" | "twoembed" | "youtube" | "vimeo" | "other";
+
+function getCinemaProvider(value: string): CinemaProvider {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    if (host.includes("vidsrc")) return "vidsrc";
+    if (host.includes("cinesrc")) return "cinesrc";
+    if (host.includes("bingeapi")) return "bingeapi";
+    if (host.includes("2embed")) return "twoembed";
+    if (host.includes("youtube") || host.includes("youtu.be")) return "youtube";
+    if (host.includes("vimeo")) return "vimeo";
+  } catch {
+    // Invalid or relative iframe URLs use the generic fallback.
+  }
+  return "other";
+}
+
+function postCinemaPlaybackCommand(
+  target: Window,
+  targetOrigin: string,
+  provider: CinemaProvider,
+  action: "play" | "pause",
+) {
+  if (!targetOrigin || targetOrigin === "null") return;
+  const send = (message: unknown) => target.postMessage(message, targetOrigin);
+
+  switch (provider) {
+    case "vidsrc":
+      send({ player: true, action });
+      break;
+    case "cinesrc":
+      send({ type: "cinesrc:command", command: action, args: [] });
+      break;
+    case "bingeapi":
+      send({ source: "bingeapi_player_command", command: action });
+      break;
+    case "youtube":
+      send(JSON.stringify({ event: "command", func: action === "play" ? "playVideo" : "pauseVideo", args: [] }));
+      break;
+    case "vimeo":
+      send(JSON.stringify({ method: action }));
+      break;
+    default:
+      // TwoEmbed and unknown embeds receive autoplay through their URL only.
+      // Do not send undocumented commands to providers that have no verified API.
+      break;
+  }
+}
+
 export function ProviderEmbedPlayer({
   embedUrl,
   title,
@@ -43,6 +92,8 @@ export function ProviderEmbedPlayer({
   onBeforeFirstPlay,
 }: ProviderEmbedPlayerProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const playCommandTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const iframeLoadedRef = useRef(false);
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(Boolean(autoPlay));
   const [hasStarted, setHasStarted] = useState<boolean>(Boolean(autoPlay));
@@ -78,25 +129,51 @@ export function ProviderEmbedPlayer({
     if (!isClient) return;
 
     const handleEmbedMessage = (event: MessageEvent) => {
+      const iframe = iframeRef.current;
+      if (!iframe || event.source !== iframe.contentWindow) return;
+
+      let expectedOrigin = "";
       try {
-        const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-        if (event.source !== iframeRef.current?.contentWindow) return;
-        if (data && data.event === "onStateChange") {
-          if (data.info === 1) {
-            setIsPlaying(true);
-            setEmbedLoading(false);
-          } else if (data.info === 2 || data.info === 0) {
-            setIsPlaying(false);
-          }
-        }
-        if (data && data.event === "onError" && [101, 150].includes(Number(data.info))) {
-          setEmbedError(Number(data.info));
-          setEmbedLoading(false);
-          setIsPlaying(false);
-          if (cinemaMode) onPlaybackError?.();
-        }
+        expectedOrigin = new URL(iframe.src).origin;
       } catch {
-        // ignore non-json messages from other extensions or iframes
+        return;
+      }
+      // Ignore messages from unrelated frames and unexpected origins.
+      if (event.origin !== expectedOrigin) return;
+
+      let data: any = event.data;
+      if (typeof data === "string") {
+        try { data = JSON.parse(data); } catch { return; }
+      }
+      if (!data || typeof data !== "object") return;
+
+      const eventName = String(
+        data.event ?? data.type ?? data.action ?? data.name ?? data.status ?? "",
+      ).toLowerCase();
+      const nestedEvent = String(data.data?.event ?? data.data?.type ?? "").toLowerCase();
+      const normalized = nestedEvent || eventName;
+      const isPlayingEvent =
+        normalized.includes("play") && !normalized.includes("pause") ||
+        data.info === 1;
+      const isPausedEvent =
+        normalized.includes("pause") || normalized.includes("ended") ||
+        data.info === 0 || data.info === 2;
+
+      if (isPlayingEvent) {
+        setIsPlaying(true);
+        setEmbedLoading(false);
+      } else if (isPausedEvent) {
+        setIsPlaying(false);
+      }
+
+      if (
+        (data.event === "onError" && [101, 150].includes(Number(data.info))) ||
+        normalized.includes("error")
+      ) {
+        setEmbedError(Number(data.info) || 1);
+        setEmbedLoading(false);
+        setIsPlaying(false);
+        if (cinemaMode) onPlaybackError?.();
       }
     };
     window.addEventListener("message", handleEmbedMessage);
@@ -304,23 +381,54 @@ export function ProviderEmbedPlayer({
 
       try {
         const targetWindow = iframe.contentWindow;
-        const ytCommand = nextPlaying ? "playVideo" : "pauseVideo";
-        targetWindow.postMessage(
-          JSON.stringify({ event: "command", func: ytCommand, args: [] }),
-          "*",
+        const targetOrigin = new URL(iframe.src).origin;
+        postCinemaPlaybackCommand(
+          targetWindow,
+          targetOrigin,
+          getCinemaProvider(iframe.src),
+          nextPlaying ? "play" : "pause",
         );
-        targetWindow.postMessage(
-          JSON.stringify({ type: "xora_player_cmd", action: nextPlaying ? "play" : "pause" }),
-          "*",
-        );
-        const vimeoAction = nextPlaying ? "play" : "pause";
-        targetWindow.postMessage(JSON.stringify({ method: vimeoAction }), "*");
       } catch (err) {
-        console.warn("[EmbedPlayer] PostMessage playback dispatch notice:", err);
+        console.warn("[EmbedPlayer] Provider playback dispatch notice:", err);
       }
     },
     [isPlaying],
   );
+
+  const clearProviderPlayRetries = useCallback(() => {
+    playCommandTimersRef.current.forEach((timer) => clearTimeout(timer));
+    playCommandTimersRef.current = [];
+  }, []);
+
+  const sendAutomaticProviderPlay = useCallback(() => {
+    const iframe = iframeRef.current;
+    if (!cinemaMode || !hasStarted || !iframe?.contentWindow) return;
+    let targetOrigin = "";
+    try {
+      targetOrigin = new URL(iframe.src).origin;
+    } catch {
+      return;
+    }
+    const provider = getCinemaProvider(iframe.src);
+    postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "play");
+  }, [cinemaMode, hasStarted]);
+
+  useEffect(() => {
+    clearProviderPlayRetries();
+    iframeLoadedRef.current = false;
+    if (!cinemaMode || !hasStarted) return;
+
+    // The iframe is mounted after the user's first XoraTV Play gesture.
+    // Retry only the provider's documented play command while it initializes;
+    // never reload/navigate the iframe to start playback.
+    const retryDelays = [0, 350, 900, 1800, 3000];
+    playCommandTimersRef.current = retryDelays.map((delay) =>
+      setTimeout(() => {
+        if (iframeLoadedRef.current) sendAutomaticProviderPlay();
+      }, delay),
+    );
+    return clearProviderPlayRetries;
+  }, [cinemaMode, hasStarted, embedUrl, clearProviderPlayRetries, sendAutomaticProviderPlay]);
 
   useEffect(() => {
     if (!cinemaMode) return;
@@ -420,6 +528,7 @@ export function ProviderEmbedPlayer({
               setEmbedLoading(true);
               setHasStarted(true);
               setIsPlaying(false);
+              iframeLoadedRef.current = false;
             }}
             aria-label="Play video"
             className="press absolute inset-0 grid place-items-center"
@@ -446,11 +555,16 @@ export function ProviderEmbedPlayer({
             }
           }}
           onLoad={() => {
-            if (cinemaMode) setEmbedLoading(false);
+            if (cinemaMode) {
+              setEmbedLoading(false);
+              iframeLoadedRef.current = true;
+              sendAutomaticProviderPlay();
+            }
             const target = iframeRef.current?.contentWindow;
             if (target && cinemaMode && youtubeVideoId) {
-              target.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onStateChange"] }), "*");
-              target.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onError"] }), "*");
+              const targetOrigin = new URL(iframeRef.current!.src).origin;
+              target.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onStateChange"] }), targetOrigin);
+              target.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onError"] }), targetOrigin);
             }
           }}
         />
