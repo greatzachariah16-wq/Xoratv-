@@ -591,9 +591,8 @@ export function ProviderEmbedPlayer({
       ) : embedError && cinemaMode ? (
         <div className="absolute inset-0 grid place-items-center bg-[#1E1713] p-5 text-center text-white">
           <div className="max-w-xs">
-            <p className="text-base font-semibold">This video can’t play here</p>
-            <p className="mt-2 text-sm leading-6 text-white/70">The video owner has disabled playback on other websites. You can continue on YouTube.</p>
-            {youtubeWatchUrl ? <a href={youtubeWatchUrl} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#C0583A] to-[#9C3F27] px-5 text-sm font-semibold text-white">Open on YouTube</a> : null}
+            <p className="text-base font-semibold">This stream couldn’t load</p>
+            <p className="mt-2 text-sm leading-6 text-white/70">Please hold on while we try the next stream.</p>
           </div>
         </div>
       ) : !hasStarted ? (
