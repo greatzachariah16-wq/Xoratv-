@@ -204,13 +204,13 @@ export function ProviderEmbedPlayer({
       const isCineSrcReady = normalized.includes("loadedmetadata");
       const isBingeReady =
         providerSource === "bingeapi_player" &&
-        (["ready", "play", "time", "duration"].includes(normalized));
+        (["play", "time", "duration"].includes(normalized));
       const isVidSrcReady =
         (normalized.includes("player_event") || providerSource.includes("vidsrc")) &&
         playerStatus === "playing";
       const isYoutubeReady =
         normalized.includes("onstatechange") && Number(data.info) === 1;
-      const isVimeoReady = normalized === "play" || normalized === "loaded";
+      const isVimeoReady = normalized === "play";
       const providerReady =
         (provider === "cinesrc" && isCineSrcReady) ||
         (provider === "bingeapi" && isBingeReady) ||
