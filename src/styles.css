@@ -4465,3 +4465,36 @@ html[data-theme="dark"] {
   .xora-cinema-loader-emblem::before,
   .xora-cinema-loader-track span { animation-duration: 4s; }
 }
+
+
+/* Match the second-tap provider-wait overlay to the premium soft Xora Chat mark. */
+.xora-cinema-buffering .xora-cinema-loader-emblem {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 68px;
+  border: 1px solid rgba(255, 235, 222, .72);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fffaf5 0%, #f5e5db 58%, #ead0c1 100%);
+  color: #a94d2d;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, .98),
+    inset 0 -4px 10px rgba(164, 91, 62, .08),
+    0 9px 26px rgba(0, 0, 0, .30),
+    0 0 0 7px rgba(232, 169, 137, .07);
+}
+.xora-cinema-buffering .xora-cinema-loader-emblem::before {
+  inset: -7px;
+  border: 1.5px solid rgba(226, 151, 115, .25);
+  border-top-color: #e9ad8d;
+  border-right-color: rgba(229, 161, 127, .7);
+  border-radius: 50%;
+}
+.xora-cinema-buffering .xora-cinema-loader-emblem span {
+  color: #a94d2d;
+  font-family: var(--font-display);
+  font-size: 39px;
+  font-weight: 600;
+  letter-spacing: -.12em;
+  line-height: 1;
+  transform: translate(-2px, -2px);
+}
