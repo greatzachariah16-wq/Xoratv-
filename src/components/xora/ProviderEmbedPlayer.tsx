@@ -147,6 +147,7 @@ export function ProviderEmbedPlayer({
     setThumbnailFailed(false);
     setEmbedError(null);
     setEmbedLoading(false);
+    iframeLoadedRef.current = false;
     updateCinemaPhase(autoPlay ? "playing" : "poster");
     preparationStartedRef.current = false;
     if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
@@ -508,7 +509,6 @@ export function ProviderEmbedPlayer({
 
   useEffect(() => {
     clearProviderPlayRetries();
-    iframeLoadedRef.current = false;
     if (!cinemaMode || cinemaPhase !== "preparing" || !hasStarted) return;
     preparationStartedRef.current = false;
     // Retry the provider's documented Play command only while XoraTV's
