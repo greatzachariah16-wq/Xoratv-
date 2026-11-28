@@ -38,6 +38,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { generateDeviceFingerprint } from "@/lib/fraud/fingerprint";
 import { useOrientation } from "@/hooks/useOrientation";
 import { ProviderEmbedPlayer } from "./ProviderEmbedPlayer";
+import { CinemaLoader } from "./CinemaLoader";
 import { markPlaybackStartup, recordPlaybackTelemetry, startPlaybackTelemetry } from "@/lib/playback-telemetry";
 
 const CINEMA_STARTUP_CONFIRMATION_MS = 120_000;
@@ -1072,12 +1073,7 @@ function NativeVideoPlayerCore({
       {/* Xora Cinema branded preparation / buffering state. Other player surfaces keep their existing loader. */}
       {waiting && !failed ? (
         cinemaMode ? (
-          <div className="xora-cinema-screen-loader" role="status" aria-label="Preparing your video">
-            <div className="xora-cinema-screen-mark" aria-hidden="true"><span>x</span></div>
-            <div className="xora-cinema-screen-spinner" aria-hidden="true" />
-            <div className="xora-cinema-screen-wordmark">XORATV <span>CINEMA</span></div>
-            <p className="xora-cinema-screen-message">Preparing your video...</p>
-          </div>
+          <CinemaLoader stage={cinemaPlaybackRequested ? "starting" : "resolving"} title={title} variant="overlay" />
         ) : (
           <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
             <Loader2 className="size-8 animate-spin text-background" aria-hidden="true" />
