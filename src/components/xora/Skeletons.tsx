@@ -9,7 +9,7 @@ export function XoraLoading({
     <div className="xora-loading-screen" role="status" aria-live="polite" aria-label={title}>
       <div className="xora-loading-card">
         <div className="xora-loading-mark" aria-hidden="true">
-          <span className="xora-loading-mark-letter">X</span>
+          <span className="xora-loading-mark-letter">x</span><span className="xora-loading-orbit" />
         </div>
         <div className="xora-loading-dots" aria-hidden="true">
           <span />
