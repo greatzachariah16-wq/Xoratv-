@@ -223,7 +223,11 @@ export function ProviderEmbedPlayer({
         setIsPlaying(false);
         setEmbedLoading(false);
         updateCinemaPhase("ready");
-      } else if (isCinemaPreparation && isPlayingEvent) {
+      } else if (
+        isCinemaPreparation &&
+        isPlayingEvent &&
+        ["vidsrc", "cinesrc", "bingeapi", "youtube", "vimeo"].includes(provider)
+      ) {
         // Some providers report "playing" rather than a distinct ready event.
         // Pause immediately and keep the provider UI covered by XoraTV.
         try {
@@ -414,7 +418,7 @@ export function ProviderEmbedPlayer({
   ] : [];
   let embedSrc = embedUrl;
   if (cinemaMode && youtubeVideoId) {
-    embedSrc = `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&controls=1&enablejsapi=1${currentOrigin ? `&origin=${encodeURIComponent(currentOrigin)}` : ""}`;
+    embedSrc = `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?autoplay=0&playsinline=1&rel=0&controls=1&enablejsapi=1${currentOrigin ? `&origin=${encodeURIComponent(currentOrigin)}` : ""}`;
   }
   if (!(cinemaMode && youtubeVideoId) && !embedSrc.includes("enablejsapi=1") && !embedSrc.includes("/api/stream/embed/")) {
     embedSrc += (embedSrc.includes("?") ? "&" : "?") + "enablejsapi=1";
