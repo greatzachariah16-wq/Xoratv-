@@ -84,6 +84,7 @@ type Props = {
   onFavorite?: () => void;
   onShare?: () => void;
   onPlaybackError?: () => void;
+  onBeforeFirstPlay?: (playerElement: HTMLElement) => Promise<boolean>;
 };
 
 function NativeVideoPlayerCore({
@@ -1311,6 +1312,7 @@ export function VideoPlayer(props: Props) {
       cinemaMode={props.cinemaMode}
       externalPoster={props.externalPoster}
       onPlaybackError={props.onPlaybackError}
+      onBeforeFirstPlay={props.onBeforeFirstPlay}
     />
   ) : (
     <NativeVideoPlayer {...props} />

@@ -10,7 +10,6 @@ import {
   ChevronUp,
   Film,
   Play,
-  RotateCw,
   Share2,
 } from "lucide-react";
 import { VideoPlayer } from "@/components/xora/VideoPlayer";
@@ -356,30 +355,28 @@ function WatchPage() {
     autoSwitchInFlight.current = false;
   }, [activeId]);
 
-  const requestLandscapeMode = async () => {
-    // This control belongs to the browser, not the embedded video player.
-    // Invoke the Screen Orientation API directly from the user's tap.
-    const orientation = typeof screen !== "undefined" && screen.orientation
-      ? screen.orientation as ScreenOrientation & {
-          lock?: (value: string) => Promise<void>;
-        }
-      : undefined;
-
-    if (!orientation?.lock) {
-      setLandscapeReady(false);
-      setLandscapeMessage("Automatic landscape rotation is unavailable in this browser. Rotate your device manually.");
-      return;
-    }
-
+  const requestLandscapeMode = async (playerElement: HTMLElement): Promise<boolean> => {
+    // First poster tap is reserved for browser fullscreen + landscape only.
+    // requestFullscreen is invoked synchronously inside the user's click gesture.
     try {
+      if (!document.fullscreenElement && playerElement.requestFullscreen) {
+        await playerElement.requestFullscreen();
+      }
+      const orientation = typeof screen !== "undefined" ? screen.orientation : undefined;
+      if (!orientation || typeof orientation.lock !== "function") {
+        setLandscapeMessage("Rotate your device to landscape, then tap Play again.");
+        setLandscapeReady(true);
+        return true;
+      }
       await orientation.lock("landscape");
       setLandscapeReady(true);
-      setLandscapeMessage("Landscape mode requested. Use the video player's own controls to play.");
+      setLandscapeMessage("Landscape is ready. Tap Play again to start the video.");
     } catch (error) {
-      console.info("[Xora Watch] Landscape lock was rejected:", error);
-      setLandscapeReady(false);
-      setLandscapeMessage("The browser could not lock landscape here. Rotate your device manually.");
+      console.info("[Xora Watch] Browser landscape request was rejected:", error);
+      setLandscapeReady(true);
+      setLandscapeMessage("Rotate your device to landscape, then tap Play again.");
     }
+    return true;
   };
 
   useEffect(() => {
@@ -476,6 +473,7 @@ function WatchPage() {
                   void tryAnotherSource();
                 }}
                 cinemaMode
+                onBeforeFirstPlay={(element) => landscapeReady ? Promise.resolve(false) : requestLandscapeMode(element)}
               />
             ) : (
               <div className="xora-watch-player-message">
@@ -532,21 +530,6 @@ function WatchPage() {
               </p>
             ) : null}
           </section>
-        ) : null}
-
-        {!isNativeVlcPlatform() ? (
-          <div className="xora-watch-control-row" aria-label="Screen orientation">
-            <button
-              type="button"
-              className="xora-watch-play-toggle"
-              onClick={() => void requestLandscapeMode()}
-              aria-label="Rotate screen to landscape"
-            >
-              <RotateCw size={18} />
-              <span>Rotate</span>
-            </button>
-            <span className="xora-watch-control-hint">{landscapeMessage || (landscapeReady ? "Landscape mode requested" : "Tap to rotate screen")}</span>
-          </div>
         ) : null}
 
         <section className="xora-watch-details" aria-label="Movie details">

@@ -22,6 +22,8 @@ export interface ProviderEmbedPlayerProps {
   cinemaMode?: boolean;
   externalPoster?: string | null;
   onPlaybackError?: () => void;
+  /** Intercept the Watch poster's first Play tap for browser orientation. */
+  onBeforeFirstPlay?: (playerElement: HTMLElement) => Promise<boolean>;
 }
 
 export function ProviderEmbedPlayer({
@@ -38,8 +40,10 @@ export function ProviderEmbedPlayer({
   cinemaMode = false,
   externalPoster,
   onPlaybackError,
+  onBeforeFirstPlay,
 }: ProviderEmbedPlayerProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const playerContainerRef = useRef<HTMLDivElement>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(Boolean(autoPlay));
   const [hasStarted, setHasStarted] = useState<boolean>(Boolean(autoPlay));
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
@@ -327,6 +331,7 @@ export function ProviderEmbedPlayer({
 
   return (
     <div
+      ref={playerContainerRef}
       className={cn(
         "group relative overflow-hidden bg-black flex items-center justify-center select-none",
         vertical
@@ -406,7 +411,11 @@ export function ProviderEmbedPlayer({
           {!cinemaMode ? <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/75 to-transparent" /> : null}
           <button
             type="button"
-            onClick={() => {
+            onClick={async (event) => {
+              if (cinemaMode && onBeforeFirstPlay) {
+                const handled = await onBeforeFirstPlay(playerContainerRef.current ?? event.currentTarget);
+                if (handled) return;
+              }
               setEmbedError(null);
               setEmbedLoading(true);
               setHasStarted(true);
