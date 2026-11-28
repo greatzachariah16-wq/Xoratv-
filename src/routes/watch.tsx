@@ -13,6 +13,7 @@ import {
   Share2,
 } from "lucide-react";
 import { VideoPlayer } from "@/components/xora/VideoPlayer";
+import { CinemaLoader } from "@/components/xora/CinemaLoader";
 import { isNativeVlcPlatform } from "@/lib/native-vlc";
 import type { XTvSeriesItem } from "@/integrations/firebase/rtdb";
 
@@ -465,12 +466,11 @@ function WatchPage() {
         <div className="xora-watch-player-sticky">
           <div className="xora-watch-player">
             {isStreamLoading && !streamUrl ? (
-              <div className="xora-watch-player-loading xora-cinema-screen-loader" role="status" aria-label="Preparing your video">
-                <div className="xora-cinema-screen-mark" aria-hidden="true"><span>x</span></div>
-                <div className="xora-cinema-screen-spinner" aria-hidden="true" />
-                <div className="xora-cinema-screen-wordmark">XORATV <span>CINEMA</span></div>
-                <p className="xora-cinema-screen-message">Preparing your video...</p>
-              </div>
+              <CinemaLoader
+                stage="resolving"
+                title={displayTitle}
+                variant="stage"
+              />
             ) : streamError && !streamUrl ? (
               <div className="xora-watch-player-message">
                 <Film size={30} aria-hidden="true" />

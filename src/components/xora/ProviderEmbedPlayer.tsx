@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Play, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CinemaLoader } from "./CinemaLoader";
 import { trackEvent } from "@/lib/events";
 import { useDataSaver } from "@/lib/data-saver";
 import { useAuth } from "@/hooks/useAuth";
@@ -691,14 +692,7 @@ export function ProviderEmbedPlayer({
       )}
 
       {cinemaMode && hasStarted && cinemaPhase === "preparing" && !embedError ? (
-        <div className="absolute inset-0 z-30 grid place-items-center bg-[#17120F] px-6 text-center text-white" role="status" aria-label="Preparing video">
-          <div className="flex max-w-sm flex-col items-center">
-            <span className="mb-5 grid size-14 place-items-center rounded-2xl border border-white/15 bg-white/[0.06] text-sm font-black tracking-[0.18em] text-[#F1B19B]">X</span>
-            <span className="mb-3 size-8 animate-spin rounded-full border-[3px] border-white/15 border-t-[#C0583A]" />
-            <p className="text-xs font-extrabold tracking-[0.28em] text-[#E7A18A]">XORATV CINEMA</p>
-            <p className="mt-2 text-sm text-white/70">Preparing your video…</p>
-          </div>
-        </div>
+        <CinemaLoader stage="starting" title={title} variant="overlay" />
       ) : null}
 
       {cinemaMode && hasStarted && cinemaPhase === "ready" && !embedError ? (
