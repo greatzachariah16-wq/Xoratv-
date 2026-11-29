@@ -56,7 +56,6 @@ async function fetchMovieStream(
   id: string,
   sourceSlot?: number,
   onWaitingRetry?: (retry: number, maxRetries: number) => void,
-  options: { waitForColdStart?: boolean } = {},
 ): Promise<{
   streamUrl: string;
   sourceType: string;
@@ -71,7 +70,6 @@ async function fetchMovieStream(
   const platform = isNativeVlcPlatform() ? "native" : "web";
   const params = new URLSearchParams({ id, platform });
   if (sourceSlot !== undefined) params.set("source", String(sourceSlot));
-  if (options.waitForColdStart) params.set("wait", "1");
   const maxAttempts = 1;
   let lastError: StreamResolutionError | null = null;
 
