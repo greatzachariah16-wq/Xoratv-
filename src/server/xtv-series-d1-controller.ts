@@ -387,6 +387,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       }
 
       if (path === "/api/xtv-series/admin/import" && request.method === "POST") {
+        await ensureRankingColumns(db);
         if (!apiKey) return json({ ok: false, error: "TMDB metadata service is not configured." }, 503);
         const body = await request.json().catch(() => ({})) as Record<string, unknown>;
         const tmdbId = int(body.tmdbId, 0);
@@ -405,16 +406,16 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
           : [];
         const runtime = int(details.runtime, Array.isArray(details.episode_run_time) ? int(details.episode_run_time[0], 0) : 0) || null;
         await db.prepare("INSERT INTO xseries_titles " +
-          "(tmdb_id, media_type, title, original_title, overview, release_date, release_year, poster_path, backdrop_path, genres_json, vote_average, runtime_minutes, category, match_status, is_published, updated_at) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', 0, CURRENT_TIMESTAMP) " +
+          "(tmdb_id, media_type, title, original_title, overview, release_date, release_year, poster_path, backdrop_path, genres_json, vote_average, popularity, vote_count, runtime_minutes, category, match_status, is_published, updated_at) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', 0, CURRENT_TIMESTAMP) " +
           "ON CONFLICT(tmdb_id) DO UPDATE SET media_type=excluded.media_type, title=excluded.title, original_title=excluded.original_title, " +
           "overview=excluded.overview, release_date=excluded.release_date, release_year=excluded.release_year, poster_path=excluded.poster_path, " +
-          "backdrop_path=excluded.backdrop_path, genres_json=excluded.genres_json, vote_average=excluded.vote_average, runtime_minutes=excluded.runtime_minutes, " +
+          "backdrop_path=excluded.backdrop_path, genres_json=excluded.genres_json, vote_average=excluded.vote_average, popularity=excluded.popularity, vote_count=excluded.vote_count, runtime_minutes=excluded.runtime_minutes, " +
           "category=COALESCE(excluded.category, xseries_titles.category), match_status='confirmed', updated_at=CURRENT_TIMESTAMP")
           .bind(tmdbId, mediaType, title, text(details.original_title) || text(details.original_name) || null,
             text(details.overview) || null, releaseDate, year, text(details.poster_path) || null,
-            text(details.backdrop_path) || null, JSON.stringify(genres), Number(details.vote_average) || null,
-            runtime, category).run();
+            text(details.backdrop_path) || null, JSON.stringify(genres), Number(details.vote_average) || null, Number(details.popularity) || null,
+            Number(details.vote_count) || null, runtime, category).run();
         const row = await db.prepare("SELECT * FROM xseries_titles WHERE tmdb_id = ?").bind(tmdbId).first<TitleRow>();
         return json({ ok: true, item: row ? adminItem(row) : null, published: false });
       }
