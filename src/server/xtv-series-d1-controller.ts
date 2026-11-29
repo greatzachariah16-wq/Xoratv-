@@ -149,7 +149,7 @@ function tmdbSearchItem(item: Record<string, unknown>) {
     description: text(item.overview),
     genre: categories[0] || "More",
     year: date ? Number(date.slice(0, 4)) || undefined : undefined,
-    tag: type === "tv" ? "Series" : "Movie",
+    tag: "Movie",
     thumbnailUrl: text(item.poster_path) ? IMAGE_BASE + "w500" + text(item.poster_path) : undefined,
     backdropUrl: text(item.backdrop_path) ? IMAGE_BASE + "w1280" + text(item.backdrop_path) : undefined,
     provider: "tmdb-search",
