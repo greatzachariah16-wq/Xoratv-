@@ -10,6 +10,11 @@ import { CineproWakeCoordinator, probeCineproAwake, type ProviderEnv } from "./s
 import { executeYouTubeApiSearch } from "./integrations/providers/youtube";
 
 type Env = Record<string, unknown> & ProviderEnv;
+type CloudflareScheduledController = { scheduledTime: number; cron: string; noRetry(): void };
+type CloudflareExecutionContext = {
+  waitUntil(promise: Promise<unknown>): void;
+  passThroughOnException(): void;
+};
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -94,9 +99,9 @@ export default {
     // subscriptions, profiles, feed, chat and other file-based API routes.
     // Node server startup jobs, Python crawlers, HLS relay/proxy, and local
     // filesystem media routes are intentionally not imported into this Worker.
-    return handler.fetch(request, env);
+    return handler.fetch(request, { context: env } as never);
   },
-  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+  scheduled(_controller: CloudflareScheduledController, env: Env, ctx: CloudflareExecutionContext): void {
     ctx.waitUntil(probeCineproAwake(env));
   },
 };
