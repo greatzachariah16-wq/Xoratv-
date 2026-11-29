@@ -256,7 +256,7 @@ function WatchPage() {
         setProviderSwitchMessage(`The selected source is still starting. Waiting before retry ${retry + 1} of ${maxRetries}…`);
       });
       setFallbackStream(nextStream);
-      setProviderSwitchMessage(`${sourceLabels[sourceSlot]} selected.`);
+      setProviderSwitchMessage(`${sourceLabel(sourceSlot)} selected.`);
       setFallbackMessage("");
     } catch (error) {
       const message = error instanceof Error ? error.message : "This provider did not return a playable source.";
@@ -530,7 +530,7 @@ function WatchPage() {
                 <h3>Playback source</h3>
               </div>
               <span className="xora-watch-provider-status">
-                {switchingProviderSlot !== null ? `Connecting to ${sourceLabels[switchingProviderSlot]}…` : activeProviderSlot >= 0 ? sourceLabel(activeProviderSlot) + " active" : "Resolving automatically"}
+                {switchingProviderSlot !== null ? `Connecting to ${sourceLabel(switchingProviderSlot)}…` : activeProviderSlot >= 0 ? sourceLabel(activeProviderSlot) + " active" : "Resolving automatically"}
               </span>
             </div>
             <div className="xora-watch-provider-options" role="group" aria-label="Choose playback source">
