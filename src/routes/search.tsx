@@ -206,7 +206,7 @@ function SearchPage() {
                 People
               </h2>
               <div className="space-y-1">
-                {data.people.map((person) => (
+                {data?.people.map((person) => (
                   <Link
                     key={person.id}
                     to="/profile/$username"
@@ -234,7 +234,7 @@ function SearchPage() {
                 Videos and posts
               </h2>
               <div className="space-y-4">
-                {data.posts.map((post) => (
+                {data?.posts.map((post) => (
                   <PostCard key={post.id} post={post} />
                 ))}
               </div>
