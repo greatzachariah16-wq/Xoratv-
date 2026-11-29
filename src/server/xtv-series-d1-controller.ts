@@ -1,5 +1,5 @@
 import { verifyAdminSession } from "./admin-auth";
-import { probeCineproAwake, resolveXSeriesWithFallback, type CineproWakeNamespace, type XSeriesLookup } from "./xseries-provider-manager";
+import { resolveXSeriesWithFallback, type XSeriesLookup } from "./xseries-provider-manager";
 import { CINEPRO_SLOT, XSERIES_PROVIDER_SLOT_ORDER } from "../lib/xseris/providers";
 
 interface D1Statement {
@@ -9,7 +9,7 @@ interface D1Statement {
   run(): Promise<unknown>;
 }
 interface D1Database { prepare(sql: string): D1Statement; batch<T = unknown>(statements: D1Statement[]): Promise<T[]>; }
-interface XSeriesEnv { XORATV_XSERIES_DB?: D1Database; TMDB_API_KEY?: string; CINEPRO_API_BASE_URL?: string; CINEPRO_WAKE_COORDINATOR?: CineproWakeNamespace; }
+interface XSeriesEnv { XORATV_XSERIES_DB?: D1Database; TMDB_API_KEY?: string; }
 interface TitleRow {
   id: number; tmdb_id: number; media_type: "movie" | "tv"; title: string;
   original_title: string | null; overview: string | null; release_date: string | null;
@@ -164,10 +164,6 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
   if (!path.startsWith("/api/xtv-series/")) return null;
   if (request.method === "OPTIONS") return json({ ok: true }, 204);
   const env = rawEnv as XSeriesEnv;
-  if (path === "/api/xtv-series/cinepro/warm" && request.method === "GET") {
-    const probe = await probeCineproAwake(env);
-    return json({ ok: true, ...probe }, 200, { "Cache-Control": "no-store" });
-  }
   const db = env.XORATV_XSERIES_DB;
   if (!db) return json({ ok: false, error: "X-Series database binding is unavailable." }, 503);
 
@@ -212,43 +208,14 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       const excludedProviders = url.searchParams.getAll("exclude")
         .flatMap((value) => value.split(","))
         .map((value) => value.trim())
-        .filter((value): value is "cinepro" | "vidsrc" | "twoembed" | "cinesrc" | "bingeapi" =>
-          ["cinepro", "vidsrc", "twoembed", "cinesrc", "bingeapi"].includes(value));
+        .filter((value): value is "twoembed" | "cinesrc" | "bingeapi" =>
+          ["twoembed", "cinesrc", "bingeapi"].includes(value));
       const selectedProvider = sourceSlot === null ? undefined : XSERIES_PROVIDER_SLOT_ORDER[sourceSlot];
-      // Default playback is Source 1 first. Only an authoritative title-level
-      // not-found response permits fallback; cold-start/network failures remain
-      // on CinePro and return a retryable response instead of switching sources.
-      const defaultCineproFirst = sourceSlot === null && !excludedProviders.includes("cinepro");
-      lookup.waitForColdStart = defaultCineproFirst || selectedProvider === "cinepro" || url.searchParams.get("wait") === "1"
-        ? true
-        : undefined;
-      let resolution;
-      if (defaultCineproFirst) {
-        const cineproResolution = await resolveXSeriesWithFallback(
-          lookup, env, undefined, excludedProviders, ["cinepro"],
-        );
-        if (cineproResolution.playback) {
-          resolution = cineproResolution;
-        } else {
-          const cineproAttempt = cineproResolution.attempts.find((attempt) => attempt.provider === "cinepro");
-          if (cineproAttempt?.status === "unavailable" && cineproAttempt.reason === "not-found") {
-            resolution = await resolveXSeriesWithFallback(
-              lookup, env, undefined, [...excludedProviders, "cinepro"],
-            );
-          } else {
-            return json({
-              ok: false,
-              state: "temporarily_unavailable",
-              error: "Source 1 is still starting or temporarily unavailable. XoraTV has kept Source 1 selected; retry shortly.",
-              attempts: cineproResolution.attempts,
-            }, 503, { "Cache-Control": "no-store", "Retry-After": "4" });
-          }
-        }
-      } else {
-        resolution = await resolveXSeriesWithFallback(
-          lookup, env, undefined, excludedProviders, selectedProvider ? [selectedProvider] : undefined,
-        );
-      }
+      // Sources 1 and 2 have been retired. Automatic and manual resolution can
+      // only reach the three retained providers (former Sources 3, 4 and 5).
+      const resolution = await resolveXSeriesWithFallback(
+        lookup, env, undefined, excludedProviders, selectedProvider ? [selectedProvider] : undefined,
+      );
       if (!resolution.playback) {
         return json({
           ok: false,
