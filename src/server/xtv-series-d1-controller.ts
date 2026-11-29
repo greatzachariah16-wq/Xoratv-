@@ -249,32 +249,6 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       return json({ ok: true, database: "connected", total: row?.total || 0, published: row?.published || 0 });
     }
 
-    if (path === "/api/xtv-series/artwork" && request.method === "GET") {
-      const apiKey = text(env.TMDB_API_KEY);
-      if (!apiKey) return json({ ok: false, error: "TMDB artwork is not configured." }, 503, {
-        "Cache-Control": "public, max-age=3600",
-      });
-      // Independent low-recognition TMDB artwork pool; never used as title or playback metadata.
-      const page = (Math.floor(Date.now() / 86_400_000) % 30) + 1;
-      const data = await tmdb<{ results?: Record<string, unknown>[] }>(
-        "discover/movie?include_adult=false&language=en-US&sort_by=vote_count.asc&vote_count.gte=5&vote_count.lte=300&without_genres=16%2C10770&page=" + page,
-        apiKey,
-      );
-      const artworks = (data.results || []).flatMap((item) => {
-        const posterPath = text(item.poster_path);
-        const backdropPath = text(item.backdrop_path);
-        if (!posterPath && !backdropPath) return [];
-        return [{
-          id: String(item.id || ""),
-          ...(posterPath ? { posterUrl: IMAGE_BASE + "w500" + posterPath } : {}),
-          ...(backdropPath ? { backdropUrl: IMAGE_BASE + "w1280" + backdropPath } : {}),
-        }];
-      });
-      return json({ ok: true, artworks }, 200, {
-        "Cache-Control": "public, max-age=21600, stale-while-revalidate=86400",
-      });
-    }
-
     if (path === "/api/xtv-series/items" && request.method === "GET") {
       const apiKey = text(env.TMDB_API_KEY);
       // X-Series is a live-action movie catalogue, not a TV or animation feed.
