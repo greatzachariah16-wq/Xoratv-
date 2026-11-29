@@ -281,8 +281,14 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       await db.prepare("DELETE FROM xseries_titles WHERE media_type != 'movie' OR EXISTS (SELECT 1 FROM json_each(xseries_titles.genres_json) WHERE LOWER(value) = 'animation')").run();
       const titleColumns = await db.prepare("PRAGMA table_info(xseries_titles)").all<{ name: string }>();
       const columnNames = new Set(titleColumns.results.map((column) => column.name));
-      if (!columnNames.has("popularity")) await db.prepare("ALTER TABLE xseries_titles ADD COLUMN popularity REAL").run();
-      if (!columnNames.has("vote_count")) await db.prepare("ALTER TABLE xseries_titles ADD COLUMN vote_count INTEGER").run();
+      if (!columnNames.has("popularity")) {
+        try { await db.prepare("ALTER TABLE xseries_titles ADD COLUMN popularity REAL").run(); }
+        catch (error) { if (!String(error).toLowerCase().includes("duplicate column")) throw error; }
+      }
+      if (!columnNames.has("vote_count")) {
+        try { await db.prepare("ALTER TABLE xseries_titles ADD COLUMN vote_count INTEGER").run(); }
+        catch (error) { if (!String(error).toLowerCase().includes("duplicate column")) throw error; }
+      }
       await db.prepare("CREATE TABLE IF NOT EXISTS xseries_import_state (state_key TEXT PRIMARY KEY, state_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
       let count = await db.prepare("SELECT COUNT(*) AS total FROM xseries_titles WHERE is_published = 1 AND media_type = 'movie'").first<{ total: number }>();
       const importState = await db.prepare("SELECT state_value FROM xseries_import_state WHERE state_key = 'tmdb_movie_seed_page'").first<{ state_value: string }>();
