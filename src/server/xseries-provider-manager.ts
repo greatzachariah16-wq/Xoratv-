@@ -1,9 +1,8 @@
 /**
  * XSeries provider registry and ordered fallback resolver.
  *
- * CinePro Core is a self-hosted OMSS endpoint configured with
- * CINEPRO_API_BASE_URL. The other providers expose iframe embeds; they are
- * deliberately represented as embeds rather than mislabeled as direct media.
+ * Only the three retained iframe providers are registered. Removed sources
+ * cannot be selected or reached through the XSeries resolver.
  */
 
 export type XSeriesProviderId = "twoembed" | "cinesrc" | "bingeapi";
@@ -55,9 +54,7 @@ export type ProviderEnv = Record<string, unknown>;
 
 const timeoutSignal = (milliseconds = 9000) => AbortSignal.timeout(milliseconds);
 
-// Fast mode preserves quick automatic fallback; wait mode budgets extra time for
-// a suspended Render instance to wake before CinePro is marked unreachable.
-function embedUrl(provider: "twoembed" | "cinesrc" | "bingeapi" | "vidsrc", lookup: XSeriesLookup): string {
+function embedUrl(provider: "twoembed" | "cinesrc" | "bingeapi", lookup: XSeriesLookup): string {
   const id = String(lookup.tmdbId);
   if (provider === "twoembed") {
     return lookup.mediaKind === "movie"
@@ -75,8 +72,26 @@ function embedUrl(provider: "twoembed" | "cinesrc" | "bingeapi" | "vidsrc", look
       : `https://bingeapi.st/embed/tv/${id}/${lookup.season}/${lookup.episode}`;
   }
   return lookup.mediaKind === "movie"
-    ? `https://vidsrc.sh/embed/movie/${id}`
-    : `https://vidsrc.sh/embed/tv/${id}/${lookup.season}/${lookup.episode}`;
+    ? `https://bingeapi.st/embed/movie/${id}`
+    : `https://bingeapi.st/embed/tv/${id}/${lookup.season}/${lookup.episode}`;
+}
+
+async function probeEmbed(url: string): Promise<XSeriesProviderResult> {
+  try {
+    let response = await fetch(url, { method: "HEAD", signal: timeoutSignal() });
+    if (response.status === 403 || response.status === 405 || response.status === 501) {
+      response = await fetch(url, { method: "GET", headers: { Range: "bytes=0-0" }, signal: timeoutSignal() });
+      await response.body?.cancel();
+    }
+    if (response.status === 404 || response.status === 410) return { status: "unavailable", reason: "not-found" };
+    if (response.status === 429) return { status: "error", reason: "rate-limited" };
+    if (response.status === 401 || response.status === 403) return { status: "error", reason: "unauthorized" };
+    return response.ok
+      ? { status: "available", source: { kind: "embed", url } }
+      : { status: "unavailable", reason: "provider-unreachable" };
+  } catch {
+    return { status: "unavailable", reason: "provider-unreachable" };
+  }
 }
 
 const twoembedAdapter: XSeriesProviderAdapter<ProviderEnv> = {
@@ -101,8 +116,6 @@ const bingeapiAdapter: XSeriesProviderAdapter<ProviderEnv> = {
 };
 
 export const XSERIES_PROVIDER_ADAPTERS: readonly XSeriesProviderAdapter<ProviderEnv>[] = [
-  cineproAdapter,
-  vidsrcAdapter,
   twoembedAdapter,
   cinesrcAdapter,
   bingeapiAdapter,
