@@ -125,7 +125,7 @@ async function seedPopularTmdb(db: D1Database, apiKey: string, startPage: number
   });
   let inserted = 0;
   for (let offset = 0; offset < statements.length; offset += 80) {
-    const results = await db.batch(statements.slice(offset, offset + 80));
+    const results = await db.batch<{ meta?: { changes?: number } }>(statements.slice(offset, offset + 80));
     inserted += results.reduce((sum, result) => {
       const meta = (result as { meta?: { changes?: number } })?.meta;
       return sum + (meta?.changes || 0);
@@ -177,7 +177,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       const parsed = rawId.match(/^(movie|tv)_(\d+)$/);
       const fallbackTmdbId = /^\d+$/.test(rawId) ? Number(rawId) : 0;
       const tmdbId = parsed ? Number(parsed[2]) : fallbackTmdbId;
-      const requestedType = parsed?.[1] === "tv" ? "tv" : text(url.searchParams.get("mediaType")) === "tv" ? "tv" : "movie";
+      const requestedType: "movie" | "tv" = parsed?.[1] === "tv" ? "tv" : text(url.searchParams.get("mediaType")) === "tv" ? "tv" : "movie";
       const season = int(url.searchParams.get("season"), 0);
       const episode = int(url.searchParams.get("episode"), 0);
       if (!tmdbId || !Number.isSafeInteger(tmdbId) || tmdbId < 1) {
@@ -313,7 +313,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       await db.prepare("DELETE FROM xseries_titles WHERE media_type != 'movie' OR EXISTS (SELECT 1 FROM json_each(xseries_titles.genres_json) WHERE LOWER(value) = 'animation')").run();
       await db.prepare("CREATE TABLE IF NOT EXISTS xseries_import_state (state_key TEXT PRIMARY KEY, state_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
       let count = await db.prepare("SELECT COUNT(*) AS total FROM xseries_titles WHERE is_published = 1 AND media_type = 'movie'").first<{ total: number }>();
-      let importState = await db.prepare("SELECT state_value FROM xseries_import_state WHERE state_key = 'tmdb_movie_seed_page'").first<{ state_value: string }>();
+      const importState = await db.prepare("SELECT state_value FROM xseries_import_state WHERE state_key = 'tmdb_movie_seed_page'").first<{ state_value: string }>();
       let nextPage = Math.max(1, int(importState?.state_value, 1));
       let seedComplete = nextPage > 500 || (count?.total || 0) >= 1000;
       let importedThisRequest = 0;
