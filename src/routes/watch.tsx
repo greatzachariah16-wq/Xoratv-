@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CINEPRO_SLOT } from "@/lib/xseris/providers";
-import { startCineproWarmup, useCineproWarmup } from "@/lib/xseris/cinepro-warmup";
 import "./watch-recommendations.css";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -74,7 +72,7 @@ async function fetchMovieStream(
   const params = new URLSearchParams({ id, platform });
   if (sourceSlot !== undefined) params.set("source", String(sourceSlot));
   if (options.waitForColdStart) params.set("wait", "1");
-  const maxAttempts = sourceSlot === CINEPRO_SLOT ? 2 : 1;
+  const maxAttempts = 1;
   let lastError: StreamResolutionError | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -125,7 +123,7 @@ async function fetchMovieStream(
       data.attempts || [],
     );
     const retryable = [408, 502, 503, 504].includes(response.status);
-    if (sourceSlot !== CINEPRO_SLOT || !retryable || attempt === maxAttempts) throw lastError;
+    if (!retryable || attempt === maxAttempts) throw lastError;
 
     onWaitingRetry?.(attempt, maxAttempts);
     await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -177,12 +175,6 @@ function getYouTubeId(value?: string | null): string | null {
 function WatchPage() {
   const navigate = useNavigate();
   const { id } = Route.useSearch();
-  const warmup = useCineproWarmup();
-  const warmupSettled = warmup.state === "awake";
-
-  useEffect(() => {
-    void startCineproWarmup();
-  }, []);
   const [titleExpanded, setTitleExpanded] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -221,21 +213,19 @@ function WatchPage() {
     refetch: refetchStream,
   } = useQuery({
     queryKey: ["movie-stream-resolve", activeId],
-    queryFn: () => fetchMovieStream(activeId, undefined, undefined, { waitForColdStart: true }),
-    enabled: Boolean(activeId) && warmupSettled,
+    queryFn: () => fetchMovieStream(activeId),
+    enabled: Boolean(activeId),
     retry: false,
     staleTime: 10 * 60 * 1000,
   });
-  const isStreamLoading = Boolean(activeId) && (warmup.state !== "awake" || isStreamQueryLoading);
+  const isStreamLoading = Boolean(activeId) && isStreamQueryLoading;
   const activeStreamData = fallbackStream || streamData;
   const streamUrl = activeStreamData?.streamUrl || "";
   const originalUrl = activeStreamData?.originalUrl || streamUrl;
   const youtubeId = getYouTubeId(originalUrl) || getYouTubeId(streamUrl);
   const isYouTubeSource = activeStreamData?.sourceType?.toLowerCase() === "youtube" || activeMovie?.provider?.toLowerCase() === "youtube" || Boolean(youtubeId);
   const playerStreamUrl = isYouTubeSource && youtubeId ? originalUrl : streamUrl;
-  const nativeCinemaDirectUrl = activeStreamData?.provider === "cinepro" && isNativeVlcPlatform()
-    ? streamUrl
-    : isDirectMediaUrl(originalUrl) ? originalUrl : "";
+  const nativeCinemaDirectUrl = isDirectMediaUrl(originalUrl) ? originalUrl : "";
   const isVimeoSource = /(?:player\.)?vimeo\.com\//i.test(originalUrl || streamUrl);
   const title = activeMovie?.title || activeStreamData?.title || "Now Playing";
   const displayTitle = cleanTitle(title);
@@ -249,7 +239,7 @@ function WatchPage() {
       ? `${Math.round(activeMovie.durationSeconds / 60)} min`
       : null,
   ].filter(Boolean);
-  const sourceLabels = ["Source 1", "Source 2", "Source 3", "Source 4", "Source 5"];
+  const sourceLabels = ["Source 3", "Source 4", "Source 5"];
   const activeProviderSlot = activeStreamData?.providerSlot ?? selectedSourceSlot ?? -1;
 
   const choosePlaybackSource = async (sourceSlot: number) => {
@@ -257,13 +247,11 @@ function WatchPage() {
     setSelectedSourceSlot(sourceSlot);
     setSwitchingProviderSlot(sourceSlot);
     setPlaybackFailed(false);
-    setProviderSwitchMessage(sourceSlot === CINEPRO_SLOT
-      ? "Waking up Source 1… this can take up to a minute on first use."
-      : `Connecting to ${sourceLabels[sourceSlot]}…`);
+    setProviderSwitchMessage(`Connecting to ${sourceLabels[sourceSlot]}…`);
     try {
       const nextStream = await fetchMovieStream(activeId, sourceSlot, (retry, maxRetries) => {
         setProviderSwitchMessage(`The selected source is still starting. Waiting before retry ${retry + 1} of ${maxRetries}…`);
-      }, { waitForColdStart: sourceSlot === CINEPRO_SLOT });
+      });
       setFallbackStream(nextStream);
       setProviderSwitchMessage(`${sourceLabels[sourceSlot]} selected.`);
       setFallbackMessage("");
@@ -478,15 +466,7 @@ function WatchPage() {
       <main className="xora-watch-main">
         <div className="xora-watch-player-sticky">
           <div className="xora-watch-player">
-            {warmup.state === "unavailable" && !streamUrl ? (
-              <div className="xora-watch-player-message">
-                <Film size={30} aria-hidden="true" />
-                <p>Source 1 has not confirmed readiness yet. It remains selected; no alternate source was started.</p>
-                <button type="button" className="xora-watch-primary" onClick={() => void startCineproWarmup()}>
-                  Retry Source 1
-                </button>
-              </div>
-            ) : isStreamLoading && !streamUrl ? (
+            {isStreamLoading && !streamUrl ? (
               <CinemaLoader
                 stage="resolving"
                 title={displayTitle}
@@ -518,11 +498,6 @@ function WatchPage() {
                 source={activeStreamData?.sourceType || activeMovie?.provider}
                 onPlaybackError={() => {
                   setPlaybackFailed(true);
-                  if (activeStreamData?.provider === "cinepro") {
-                    setFallbackMessage("Source 1 playback failed. Source 1 remains selected; retry it or manually choose another source.");
-                    setProviderSwitchMessage("Source 1 is still selected. No automatic source switch was made.");
-                    return;
-                  }
                   setProviderSwitchMessage("Playback failed. XoraTV is looking for another source…");
                   void tryAnotherSource();
                 }}
@@ -578,11 +553,6 @@ function WatchPage() {
             <p className="xora-watch-provider-feedback" role="status">
               {providerSwitchMessage || "XoraTV automatically selects a playable source and switches if playback fails. You can also choose one manually."}
             </p>
-            {switchingProviderSlot === CINEPRO_SLOT || (isStreamLoading && activeProviderSlot === CINEPRO_SLOT) ? (
-              <p className="xora-watch-source-feedback" role="status">
-                Source 1 may take up to a minute to respond if it has been idle.
-              </p>
-            ) : null}
           </section>
         ) : null}
 
