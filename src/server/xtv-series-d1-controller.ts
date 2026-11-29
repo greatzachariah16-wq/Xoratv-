@@ -19,6 +19,19 @@ interface TitleRow {
   created_at: string; updated_at: string;
 }
 const IMAGE_BASE = "https://image.tmdb.org/t/p/";
+async function ensureRankingColumns(db: D1Database): Promise<void> {
+  const columns = await db.prepare("PRAGMA table_info(xseries_titles)").all<{ name: string }>();
+  const names = new Set(columns.results.map((column) => column.name));
+  if (!names.has("popularity")) {
+    try { await db.prepare("ALTER TABLE xseries_titles ADD COLUMN popularity REAL").run(); }
+    catch (error) { if (!String(error).toLowerCase().includes("duplicate column")) throw error; }
+  }
+  if (!names.has("vote_count")) {
+    try { await db.prepare("ALTER TABLE xseries_titles ADD COLUMN vote_count INTEGER").run(); }
+    catch (error) { if (!String(error).toLowerCase().includes("duplicate column")) throw error; }
+  }
+}
+
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Access-Control-Allow-Origin": "*",
@@ -253,16 +266,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       const apiKey = text(env.TMDB_API_KEY);
       // X-Series is a live-action movie catalogue, not a TV or animation feed.
       await db.prepare("DELETE FROM xseries_titles WHERE media_type != 'movie' OR EXISTS (SELECT 1 FROM json_each(xseries_titles.genres_json) WHERE LOWER(value) = 'animation')").run();
-      const titleColumns = await db.prepare("PRAGMA table_info(xseries_titles)").all<{ name: string }>();
-      const columnNames = new Set(titleColumns.results.map((column) => column.name));
-      if (!columnNames.has("popularity")) {
-        try { await db.prepare("ALTER TABLE xseries_titles ADD COLUMN popularity REAL").run(); }
-        catch (error) { if (!String(error).toLowerCase().includes("duplicate column")) throw error; }
-      }
-      if (!columnNames.has("vote_count")) {
-        try { await db.prepare("ALTER TABLE xseries_titles ADD COLUMN vote_count INTEGER").run(); }
-        catch (error) { if (!String(error).toLowerCase().includes("duplicate column")) throw error; }
-      }
+      await ensureRankingColumns(db);
       await db.prepare("CREATE TABLE IF NOT EXISTS xseries_import_state (state_key TEXT PRIMARY KEY, state_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
       let count = await db.prepare("SELECT COUNT(*) AS total FROM xseries_titles WHERE is_published = 1 AND media_type = 'movie'").first<{ total: number }>();
       const importState = await db.prepare("SELECT state_value FROM xseries_import_state WHERE state_key = 'tmdb_movie_seed_page'").first<{ state_value: string }>();
@@ -319,6 +323,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
     // A movie becomes part of the playable XSeries catalogue when a user selects it from TMDB search.
     // Only the selected title is persisted; search results themselves remain transient.
     if (path === "/api/xtv-series/select" && request.method === "POST") {
+      await ensureRankingColumns(db);
       const apiKey = text(env.TMDB_API_KEY);
       if (!apiKey) return json({ ok: false, error: "TMDB metadata service is not configured." }, 503);
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
