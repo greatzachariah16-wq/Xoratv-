@@ -51,6 +51,7 @@ function SearchPage() {
   }, [term]);
 
   const { data, isFetching } = useQuery(searchQuery(debouncedTerm));
+  // Use the same TMDB-backed X-Series search API for movie discovery from the global search page.
   const {
     data: movieData,
     isFetching: isMovieSearchFetching,
