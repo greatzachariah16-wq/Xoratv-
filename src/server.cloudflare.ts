@@ -53,6 +53,7 @@ export default {
       }
     }
 
+    // X-Series catalogue, TMDB movie search, selection, and playback share the D1 controller.
     const xSeriesResponse = await handleXtvSeriesRoute(request, url, env);
     if (xSeriesResponse) return xSeriesResponse;
 
