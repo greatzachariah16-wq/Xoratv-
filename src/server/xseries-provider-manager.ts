@@ -119,7 +119,6 @@ async function probeCineproAwakeDirect(
   const startedAt = Date.now();
   const base = secureUrl(env.CINEPRO_API_BASE_URL || "");
   if (!base) return { state: "unconfigured", elapsedMs: Date.now() - startedAt };
-
   try {
     const signal = AbortSignal.timeout(CINEPRO_PROBE_TIMEOUT_MS);
     let response = await fetch(new URL("/v1/health", base), {
@@ -133,23 +132,13 @@ async function probeCineproAwakeDirect(
     }
     const status = response.status;
     await response.body?.cancel().catch(() => undefined);
-    return {
-      // A 404/401/403 proves only that an HTTP server answered, not that
-      // CinePro's API is ready to serve title-resolution requests.
-      state: status >= 200 && status < 400 ? "awake" : "waking",
-      status,
-      elapsedMs: Date.now() - startedAt,
-    };
+    return { state: status >= 200 && status < 400 ? "awake" : "waking", status, elapsedMs: Date.now() - startedAt };
   } catch {
     return { state: "waking", elapsedMs: Date.now() - startedAt };
   }
 }
 
-/**
- * A Durable Object provides one coordinator globally for the CinePro service.
- * Concurrent warm requests share one 90-second readiness operation instead of
- * each request independently probing Render.
- */
+/** One globally named Durable Object coordinates every CinePro warm request. */
 export class CineproWakeCoordinator {
   private inFlight = false;
   private readyUntil = 0;
@@ -175,8 +164,7 @@ export class CineproWakeCoordinator {
     if (!this.inFlight) {
       this.inFlight = true;
       const operation = this.wakeUntilReady().finally(() => { this.inFlight = false; });
-      // Keep the shared wake operation alive even when an individual browser
-      // poll times out or the requesting user navigates away.
+      // The wake operation survives individual browser poll timeouts/navigation.
       this.state.waitUntil(operation);
     }
     return Response.json({
@@ -197,7 +185,6 @@ export class CineproWakeCoordinator {
       this.lastElapsedMs = Date.now() - startedAt;
       if (result.state === "awake") {
         this.readyUntil = Date.now() + 15_000;
-        this.lastResult = "waking";
         return;
       }
       if (result.state === "unconfigured") {
@@ -212,3 +199,225 @@ export class CineproWakeCoordinator {
   }
 }
 
+export async function probeCineproAwake(
+  env: ProviderEnv,
+): Promise<{ state: "awake" | "waking" | "unconfigured"; status?: number; elapsedMs: number; cached?: boolean; retryAfterMs?: number }> {
+  const coordinator = env.CINEPRO_WAKE_COORDINATOR;
+  if (!coordinator) return probeCineproAwakeDirect(env);
+  try {
+    const id = coordinator.idFromName("cinepro-core");
+    const response = await coordinator.get(id).fetch("https://cinepro-wake-coordinator/probe");
+    if (!response.ok) return probeCineproAwakeDirect(env);
+    return await response.json() as {
+      state: "awake" | "waking" | "unconfigured"; status?: number; elapsedMs: number; cached?: boolean; retryAfterMs?: number;
+    };
+  } catch {
+    return probeCineproAwakeDirect(env);
+  }
+}
+
+function embedUrl(provider: "twoembed" | "cinesrc" | "bingeapi" | "vidsrc", lookup: XSeriesLookup): string {
+  const id = String(lookup.tmdbId);
+  if (provider === "twoembed") {
+    return lookup.mediaKind === "movie"
+      ? `https://www.2embed.cc/embed/${id}`
+      : `https://www.2embed.cc/embedtv/${id}&s=${lookup.season}&e=${lookup.episode}`;
+  }
+  if (provider === "cinesrc") {
+    return lookup.mediaKind === "movie"
+      ? `https://cinesrc.st/embed/movie/${id}`
+      : `https://cinesrc.st/embed/tv/${id}?s=${lookup.season}&e=${lookup.episode}`;
+  }
+  if (provider === "bingeapi") {
+    return lookup.mediaKind === "movie"
+      ? `https://bingeapi.st/embed/movie/${id}`
+      : `https://bingeapi.st/embed/tv/${id}/${lookup.season}/${lookup.episode}`;
+  }
+  return lookup.mediaKind === "movie"
+    ? `https://vidsrc.sh/embed/movie/${id}`
+    : `https://vidsrc.sh/embed/tv/${id}/${lookup.season}/${lookup.episode}`;
+}
+
+const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
+  id: "cinepro",
+  priority: 1,
+  isEnabled: (env) => Boolean(env.CINEPRO_API_BASE_URL?.trim()),
+  async resolve(lookup, env) {
+    const base = secureUrl(env.CINEPRO_API_BASE_URL || "");
+    if (!base) return { status: "unavailable", reason: "not-supported" };
+    const endpoint = lookup.mediaKind === "movie"
+      ? `/v1/movies/${lookup.tmdbId}`
+      : `/v1/tv/${lookup.tmdbId}/seasons/${lookup.season}/episodes/${lookup.episode}`;
+    const requestUrl = new URL(endpoint, base);
+    requestUrl.searchParams.set("platform", lookup.platform === "native" ? "native" : "web");
+    try {
+      const waitMode = lookup.waitForColdStart === true;
+      const deadline = waitMode ? Date.now() + CINEPRO_COLD_START_BUDGET_MS : 0;
+      let response: Response | null = null;
+
+      for (const attempt of (waitMode ? [0, 1] : [0])) {
+        const remainingMs = waitMode ? deadline - Date.now() : CINEPRO_FAST_TIMEOUT_MS;
+        if (remainingMs <= 0) break;
+        const attemptTimeoutMs = waitMode
+          ? Math.min(CINEPRO_ATTEMPT_TIMEOUT_MS, remainingMs)
+          : CINEPRO_FAST_TIMEOUT_MS;
+        try {
+          response = await fetch(requestUrl, {
+            headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+            signal: timeoutSignal(attemptTimeoutMs),
+          });
+        } catch {
+          if (!waitMode || attempt === 1 || deadline - Date.now() < CINEPRO_MIN_RETRY_BUDGET_MS) break;
+          await new Promise((resolve) => setTimeout(resolve, CINEPRO_RETRY_DELAY_MS));
+          continue;
+        }
+
+        if (![502, 503, 504].includes(response.status) || !waitMode || attempt === 1) break;
+        await response.body?.cancel().catch(() => undefined);
+        response = null;
+        if (deadline - Date.now() < CINEPRO_MIN_RETRY_BUDGET_MS) break;
+        await new Promise((resolve) => setTimeout(resolve, CINEPRO_RETRY_DELAY_MS));
+      }
+
+      if (!response) return { status: "unavailable", reason: "provider-unreachable" };
+      if (response.status === 404) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "unavailable", reason: "not-found" };
+      }
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "error", reason: "unauthorized" };
+      }
+      if (response.status === 429) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "error", reason: "rate-limited" };
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "unavailable", reason: "provider-unreachable" };
+      }
+
+      const data = await response.json() as {
+        sources?: Array<{ url?: unknown; type?: unknown; streamable?: unknown; headers?: unknown; quality?: unknown }>;
+      };
+      if (!Array.isArray(data.sources)) return { status: "error", reason: "invalid-response" };
+      const candidates = data.sources
+        .map((item) => {
+          if (item.streamable === false) return null;
+          const url = secureUrl(item.url, base);
+          const type = String(item.type || "").toLowerCase();
+          if (!url) return null;
+          const headers = item.headers && typeof item.headers === "object"
+            ? Object.fromEntries(Object.entries(item.headers as Record<string, unknown>)
+                .filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+            : undefined;
+          if (type === "embed") return { kind: "embed" as const, url };
+          if (type === "hls" || type === "m3u8") return { kind: "direct-hls" as const, url, mimeType: "application/vnd.apple.mpegurl", ...(headers ? { headers } : {}) };
+          if (type === "dash" || type === "mpd") return { kind: "direct-dash" as const, url, mimeType: "application/dash+xml", ...(headers ? { headers } : {}) };
+          if (["mp4", "mkv", "webm", "http", "file", "video"].includes(type)) return { kind: "direct-file" as const, url, mimeType: type === "mp4" ? "video/mp4" : undefined, ...(headers ? { headers } : {}) };
+          return null;
+        })
+        .filter((item): item is NonNullable<typeof item> => Boolean(item));
+      // Prefer direct media so the Play gesture starts playback without waiting
+      // for an embedded provider UI to initialize (restored from e564968).
+      const rankedCandidates = [...candidates].sort((left, right) =>
+        Number(left.kind === "embed") - Number(right.kind === "embed"),
+      );
+      const source = rankedCandidates[0];
+      return source
+        ? { status: "available", source }
+        : { status: "unavailable", reason: "not-found" };
+    } catch {
+      return { status: "unavailable", reason: "provider-unreachable" };
+    }
+  },
+};
+
+const vidsrcAdapter: XSeriesProviderAdapter<ProviderEnv> = {
+  id: "vidsrc",
+  priority: 2,
+  isEnabled: () => true,
+  async resolve(lookup) {
+    const infoPath = lookup.mediaKind === "movie"
+      ? `https://vidsrc.sh/info/movie/${lookup.tmdbId}.json`
+      : `https://vidsrc.sh/info/tv/${lookup.tmdbId}/${lookup.season}/${lookup.episode}.json`;
+    try {
+      const response = await fetch(infoPath, { headers: { Accept: "application/json" }, signal: timeoutSignal() });
+      if (response.status === 404) return { status: "unavailable", reason: "not-found" };
+      if (response.status === 429) return { status: "error", reason: "rate-limited" };
+      if (response.ok) {
+        const data = await response.json() as { status_code?: number; embed_url_tmdb?: unknown };
+        if (data.status_code === 404) return { status: "unavailable", reason: "not-found" };
+        const infoEmbed = secureUrl(data.embed_url_tmdb);
+        if (infoEmbed) return probeEmbed(infoEmbed);
+      }
+    } catch {
+      // The info endpoint is optional; continue with the provider's standard embed route.
+    }
+    return probeEmbed(embedUrl("vidsrc", lookup));
+  },
+};
+
+const twoembedAdapter: XSeriesProviderAdapter<ProviderEnv> = {
+  id: "twoembed",
+  priority: 3,
+  isEnabled: () => true,
+  resolve: (lookup) => probeEmbed(embedUrl("twoembed", lookup)),
+};
+
+const cinesrcAdapter: XSeriesProviderAdapter<ProviderEnv> = {
+  id: "cinesrc",
+  priority: 4,
+  isEnabled: () => true,
+  resolve: (lookup) => probeEmbed(embedUrl("cinesrc", lookup)),
+};
+
+const bingeapiAdapter: XSeriesProviderAdapter<ProviderEnv> = {
+  id: "bingeapi",
+  priority: 5,
+  isEnabled: () => true,
+  resolve: (lookup) => probeEmbed(embedUrl("bingeapi", lookup)),
+};
+
+export const XSERIES_PROVIDER_ADAPTERS: readonly XSeriesProviderAdapter<ProviderEnv>[] = [
+  cineproAdapter,
+  vidsrcAdapter,
+  twoembedAdapter,
+  cinesrcAdapter,
+  bingeapiAdapter,
+];
+
+/** Resolve in priority order, advancing when a provider is unavailable. */
+export async function resolveXSeriesWithFallback<Env extends ProviderEnv>(
+  lookup: XSeriesLookup,
+  env: Env,
+  adapters: readonly XSeriesProviderAdapter<Env>[] = XSERIES_PROVIDER_ADAPTERS as readonly XSeriesProviderAdapter<Env>[],
+  excludedProviders: readonly XSeriesProviderId[] = [],
+  onlyProviders?: readonly XSeriesProviderId[],
+): Promise<XSeriesResolution> {
+  const excluded = new Set(excludedProviders);
+  const selected = onlyProviders ? new Set(onlyProviders) : null;
+  const ordered = [...adapters]
+    .filter((adapter) => adapter.isEnabled(env) && !excluded.has(adapter.id) && (!selected || selected.has(adapter.id)))
+    .sort((a, b) => a.priority - b.priority);
+  const attempts: XSeriesProviderAttempt[] = [];
+
+  for (const adapter of ordered) {
+    let result: XSeriesProviderResult;
+    try {
+      result = await adapter.resolve(lookup, env);
+    } catch {
+      result = { status: "error", reason: "provider-error" };
+    }
+    attempts.push({
+      provider: adapter.id,
+      status: result.status,
+      ...(result.status === "unavailable" || result.status === "error" ? { reason: result.reason } : {}),
+    });
+    if (result.status === "available") {
+      return { playback: { provider: adapter.id, source: result.source }, attempts };
+    }
+    // Continue through the remaining providers on outages and no-match results.
+  }
+  return { playback: null, attempts };
+}
