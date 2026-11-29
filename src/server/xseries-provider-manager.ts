@@ -67,10 +67,9 @@ const timeoutSignal = (milliseconds = 9000) => AbortSignal.timeout(milliseconds)
 // Fast mode preserves quick automatic fallback; wait mode budgets extra time for
 // a suspended Render instance to wake before CinePro is marked unreachable.
 const CINEPRO_FAST_TIMEOUT_MS = 8000;
-const CINEPRO_COLD_START_BUDGET_MS = 75000;
-const CINEPRO_ATTEMPT_TIMEOUT_MS = 40000;
-const CINEPRO_RETRY_DELAY_MS = 2500;
-const CINEPRO_MIN_RETRY_BUDGET_MS = 5000;
+const CINEPRO_COLD_START_BUDGET_MS = 90_000;
+const CINEPRO_ATTEMPT_TIMEOUT_MS = 10_000;
+const CINEPRO_RETRY_DELAY_MS = 4_000;
 const CINEPRO_PROBE_TIMEOUT_MS = 6000;
 
 function secureUrl(value: unknown, base?: string): string | null {
@@ -255,28 +254,33 @@ const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
       const deadline = waitMode ? Date.now() + CINEPRO_COLD_START_BUDGET_MS : 0;
       let response: Response | null = null;
 
-      for (const attempt of (waitMode ? [0, 1] : [0])) {
-        const remainingMs = waitMode ? deadline - Date.now() : CINEPRO_FAST_TIMEOUT_MS;
-        if (remainingMs <= 0) break;
-        const attemptTimeoutMs = waitMode
-          ? Math.min(CINEPRO_ATTEMPT_TIMEOUT_MS, remainingMs)
-          : CINEPRO_FAST_TIMEOUT_MS;
-        try {
-          response = await fetch(requestUrl, {
-            headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-            signal: timeoutSignal(attemptTimeoutMs),
-          });
-        } catch {
-          if (!waitMode || attempt === 1 || deadline - Date.now() < CINEPRO_MIN_RETRY_BUDGET_MS) break;
-          await new Promise((resolve) => setTimeout(resolve, CINEPRO_RETRY_DELAY_MS));
-          continue;
+      if (!waitMode) {
+        response = await fetch(requestUrl, {
+          headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+          signal: timeoutSignal(CINEPRO_FAST_TIMEOUT_MS),
+        });
+      } else {
+        // Probe the real, title-specific resolver endpoint repeatedly. A generic
+        // health/root HTTP 200 must never release playback or trigger fallback.
+        while (Date.now() < deadline) {
+          const remainingMs = deadline - Date.now();
+          try {
+            response = await fetch(requestUrl, {
+              headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+              signal: timeoutSignal(Math.min(CINEPRO_ATTEMPT_TIMEOUT_MS, remainingMs)),
+            });
+          } catch {
+            response = null;
+            if (deadline - Date.now() <= 0) break;
+            await new Promise((resolve) => setTimeout(resolve, Math.min(CINEPRO_RETRY_DELAY_MS, deadline - Date.now())));
+            continue;
+          }
+          if (![502, 503, 504].includes(response.status)) break;
+          await response.body?.cancel().catch(() => undefined);
+          response = null;
+          if (deadline - Date.now() <= 0) break;
+          await new Promise((resolve) => setTimeout(resolve, Math.min(CINEPRO_RETRY_DELAY_MS, deadline - Date.now())));
         }
-
-        if (![502, 503, 504].includes(response.status) || !waitMode || attempt === 1) break;
-        await response.body?.cancel().catch(() => undefined);
-        response = null;
-        if (deadline - Date.now() < CINEPRO_MIN_RETRY_BUDGET_MS) break;
-        await new Promise((resolve) => setTimeout(resolve, CINEPRO_RETRY_DELAY_MS));
       }
 
       if (!response) return { status: "unavailable", reason: "provider-unreachable" };
