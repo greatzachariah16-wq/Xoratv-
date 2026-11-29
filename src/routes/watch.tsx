@@ -369,7 +369,9 @@ function WatchPage() {
     const unlockOrientationWhenFullscreenEnds = () => {
       if (document.fullscreenElement) return;
       try {
-        const orientation = typeof screen !== "undefined" ? screen.orientation : undefined;
+        const orientation = typeof screen !== "undefined"
+      ? screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> }
+      : undefined;
         orientation?.unlock?.();
       } catch {
         // Orientation unlock is not supported by every browser.
