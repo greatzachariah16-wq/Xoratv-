@@ -27,19 +27,23 @@ interface XSeriesCatalogueResponse {
   catalogTotal: number;
   seedComplete: boolean;
   seedNextPage: number;
+  hasMore: boolean;
+  page: number;
 }
-async function fetchXTvSeries(genre: string, visitKey: string): Promise<XSeriesCatalogueResponse> {
+async function fetchXTvSeries(genre: string, visitKey: string, page: number): Promise<XSeriesCatalogueResponse> {
   const baseUrl = genre && genre !== "All" ? "/api/xtv-series/items?genre=" + encodeURIComponent(genre) : "/api/xtv-series/items";
-  const url = baseUrl + (baseUrl.includes("?") ? "&" : "?") + "visit=" + encodeURIComponent(visitKey);
+  const url = baseUrl + (baseUrl.includes("?") ? "&" : "?") + "visit=" + encodeURIComponent(visitKey) + "&page=" + page + "&limit=40";
   const res = await fetch(url, { cache: "no-store", headers: { "Cache-Control": "no-cache" } });
   if (!res.ok) throw new Error("The X Series catalogue could not be reached.");
-  const json = (await res.json()) as { ok: boolean; items?: XTvSeriesItem[]; catalogTotal?: number; seedComplete?: boolean; seedNextPage?: number };
+  const json = (await res.json()) as { ok: boolean; items?: XTvSeriesItem[]; catalogTotal?: number; seedComplete?: boolean; seedNextPage?: number; hasMore?: boolean; page?: number };
   if (json.ok === false) throw new Error("The X Series catalogue returned an error.");
   return {
     items: Array.isArray(json.items) ? json.items : [],
     catalogTotal: json.catalogTotal || 0,
     seedComplete: json.seedComplete === true,
     seedNextPage: json.seedNextPage || 1,
+    hasMore: json.hasMore === true,
+    page: json.page || page,
   };
 }
 
@@ -50,37 +54,6 @@ interface TmdbSearchResponse {
   totalResults: number;
 }
 
-interface XSeriesArtwork {
-  id: string;
-  posterUrl?: string;
-  backdropUrl?: string;
-}
-
-async function fetchXSeriesArtwork(): Promise<XSeriesArtwork[]> {
-  const response = await fetch("/api/xtv-series/artwork", { cache: "force-cache" });
-  if (!response.ok) return [];
-  const data = await response.json() as { ok?: boolean; artworks?: XSeriesArtwork[] };
-  return data.ok && Array.isArray(data.artworks) ? data.artworks : [];
-}
-
-function artworkForItem(item: XTvSeriesItem, artworks: XSeriesArtwork[]): XSeriesArtwork | undefined {
-  if (!artworks.length) return undefined;
-  let hash = 0;
-  for (let index = 0; index < item.id.length; index += 1) {
-    hash = (Math.imul(hash, 31) + item.id.charCodeAt(index)) | 0;
-  }
-  return artworks[Math.abs(hash) % artworks.length];
-}
-
-function posterArtwork(item: XTvSeriesItem, artworks: XSeriesArtwork[]): string | undefined {
-  const artwork = artworkForItem(item, artworks);
-  return artwork?.posterUrl || artwork?.backdropUrl;
-}
-
-function heroArtwork(item: XTvSeriesItem, artworks: XSeriesArtwork[]): string | undefined {
-  const artwork = artworkForItem(item, artworks);
-  return artwork?.backdropUrl || artwork?.posterUrl;
-}
 async function searchTmdbTitles(query: string, page: number): Promise<TmdbSearchResponse> {
   const params = new URLSearchParams({ q: query, page: String(page) });
   const response = await fetch("/api/xtv-series/search?" + params.toString());
@@ -95,15 +68,6 @@ function primaryCategory(item: XTvSeriesItem): string {
   const label = raw.trim();
   if (!label || label.toLowerCase() === "other") return "More";
   return label.charAt(0).toUpperCase() + label.slice(1);
-}
-
-function rankAndShuffleXSeries(items: XTvSeriesItem[]): XTvSeriesItem[] {
-  const shuffled = [...items];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
-  }
-  return shuffled;
 }
 
 function cleanTitle(value: string): string {
@@ -183,26 +147,31 @@ function XTvSeriesPage() {
   const [activeGridCategory, setActiveGridCategory] = useState<string | null>(null);
   const [libraryAdAvailable, setLibraryAdAvailable] = useState(false);
   const [catalogueVisitKey] = useState(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+  const [cataloguePage, setCataloguePage] = useState(1);
+  const [catalogueItems, setCatalogueItems] = useState<XTvSeriesItem[]>([]);
+  const catalogueSentinelRef = useRef<HTMLDivElement>(null);
+  const loadMoreInFlightRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const { data: catalogueData, isFetching, error: seriesError, refetch: refetchSeries } = useQuery({
-    queryKey: ["xtv-series-all", catalogueVisitKey],
-    queryFn: () => fetchXTvSeries("All", catalogueVisitKey),
+    queryKey: ["xtv-series-all", catalogueVisitKey, cataloguePage],
+    queryFn: () => fetchXTvSeries("All", catalogueVisitKey, cataloguePage),
     staleTime: 2_000,
     refetchInterval: (query) => {
       const data = query.state.data as XSeriesCatalogueResponse | undefined;
       return data && (data.seedComplete || data.catalogTotal >= 1000) ? false : 3_500;
     },
   });
-  const rawAllItems = useMemo(() => catalogueData?.items ?? [], [catalogueData?.items]);
-  const { data: genericArtworks = [] } = useQuery({
-    queryKey: ["xtv-series-generic-artwork"],
-    queryFn: fetchXSeriesArtwork,
-    staleTime: 24 * 60 * 60_000,
-    gcTime: 48 * 60 * 60_000,
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
+  useEffect(() => {
+    if (!catalogueData) return;
+    setCatalogueItems((current) => {
+      const merged = new Map(current.map((item) => [item.id, item]));
+      for (const item of catalogueData.items) merged.set(item.id, item);
+      return Array.from(merged.values());
+    });
+    loadMoreInFlightRef.current = false;
+  }, [catalogueData]);
+  const rawAllItems = useMemo(() => catalogueItems, [catalogueItems]);
 
   const { data: tmdbSearchData, isFetching: isSearching, error: searchError } = useQuery({
     queryKey: ["xtv-tmdb-search", debouncedSearch, searchPage],
@@ -226,19 +195,15 @@ function XTvSeriesPage() {
 
   const allItems = useMemo(() => {
     const seen = new Set<string>();
-    const uniqueItems = rawAllItems.filter((item) => {
+    return rawAllItems.filter((item) => {
       if (!item?.id || seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
     });
-    // Shuffle the complete all-genre catalogue once per visit/data refresh.
-    // Genre chips then filter this shared shuffled collection rather than
-    // independently reshuffling only the currently selected genre.
-    return rankAndShuffleXSeries(uniqueItems);
   }, [rawAllItems]);
 
   const categories = useMemo(() => {
-    const found = new Set(allItems.map(primaryCategory));
+    const found = new Set(allItems.flatMap((item) => item.categories?.length ? item.categories : [primaryCategory(item)]));
     return ["All", ...Array.from(found).sort((a, b) => {
       const ai = CATEGORY_ORDER.indexOf(a), bi = CATEGORY_ORDER.indexOf(b);
       if (ai < 0 && bi < 0) return a.localeCompare(b);
@@ -250,7 +215,7 @@ function XTvSeriesPage() {
 
   const filtered = useMemo(() => {
     if (genre === "All") return allItems;
-    return allItems.filter((item) => primaryCategory(item).toLowerCase() === genre.toLowerCase());
+    return allItems.filter((item) => (item.categories?.length ? item.categories : [primaryCategory(item)]).some((category) => category.toLowerCase() === genre.toLowerCase()));
   }, [allItems, genre]);
 
   const isSearchPending = isSearching || search.trim() !== debouncedSearch;
@@ -271,7 +236,20 @@ function XTvSeriesPage() {
       return ai - bi;
     });
   }, [shelves]);
-  const gridItems = activeGridCategory ? filtered.filter((item) => primaryCategory(item) === activeGridCategory) : [];
+  const gridItems = activeGridCategory ? filtered.filter((item) => (item.categories?.length ? item.categories : [primaryCategory(item)]).includes(activeGridCategory)) : [];
+
+  useEffect(() => {
+    const sentinel = catalogueSentinelRef.current;
+    if (!sentinel || search.trim().length >= 2 || !catalogueData?.hasMore) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && !isFetching && !loadMoreInFlightRef.current) {
+        loadMoreInFlightRef.current = true;
+        setCataloguePage((page) => page + 1);
+      }
+    }, { rootMargin: "900px 0px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [catalogueData?.hasMore, isFetching, search]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -362,7 +340,7 @@ function XTvSeriesPage() {
                   <span>{gridItems.length} titles</span>
                 </div>
                 <h2>{activeGridCategory}</h2>
-                <div className="xsp-grid">{gridItems.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={posterArtwork(item, genericArtworks)} grid />)}</div>
+                <div className="xsp-grid">{gridItems.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl || item.backdropUrl} grid />)}</div>
               </section>
             ) : (
               <>
@@ -376,7 +354,7 @@ function XTvSeriesPage() {
                       aria-label={"Play " + (cleanTitle(featured.title) || "featured movie")}
                       title={cleanTitle(featured.title) || "Play featured movie"}
                     >
-                      <SeriesThumbnail key={featured.id} artworkUrl={heroArtwork(featured, genericArtworks)} eager />
+                      <SeriesThumbnail key={featured.id} artworkUrl={featured.backdropUrl || featured.thumbnailUrl} eager />
                     </Link>
                   </section>
                 ) : seriesError ? (
@@ -405,7 +383,7 @@ function XTvSeriesPage() {
                           <h2>{category}</h2>
                           <button type="button" onClick={() => setActiveGridCategory(category)}>See all <ChevronRight size={15} /></button>
                         </div>
-                        <div className="xsp-card-rail">{items.slice(0, 10).map((item) => <SeriesCard key={item.id} item={item} artworkUrl={posterArtwork(item, genericArtworks)} />)}</div>
+                        <div className="xsp-card-rail">{items.slice(0, 10).map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl || item.backdropUrl} />)}</div>
                       </section>
                     ))}
                   </section>
