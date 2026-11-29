@@ -214,7 +214,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
         .filter((value): value is "cinepro" | "vidsrc" | "twoembed" | "cinesrc" | "bingeapi" =>
           ["cinepro", "vidsrc", "twoembed", "cinesrc", "bingeapi"].includes(value));
       const selectedProvider = sourceSlot === null ? undefined : XSERIES_PROVIDER_SLOT_ORDER[sourceSlot];
-      lookup.waitForColdStart = selectedProvider === "cinepro" || url.searchParams.get("wait") === "1" ? true : undefined;
+      lookup.waitForColdStart = (selectedProvider === "cinepro" && sourceSlot === CINEPRO_SLOT) || url.searchParams.get("wait") === "1" ? true : undefined;
       const resolution = await resolveXSeriesWithFallback(
         lookup, env, undefined, excludedProviders, selectedProvider ? [selectedProvider] : undefined,
       );
