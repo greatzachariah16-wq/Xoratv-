@@ -155,3 +155,13 @@ export async function resolveXSeriesWithFallback<Env extends ProviderEnv>(
   }
   return { playback: null, attempts };
 }
+
+
+// Retired Durable Object retained only to preserve the already-applied Wrangler
+// migration history. No binding, route, scheduler, or playback provider uses it.
+export class CineproWakeCoordinator {
+  constructor(_state: unknown, _env: unknown) {}
+  async fetch(_request: Request): Promise<Response> {
+    return new Response("This wake coordinator has been retired.", { status: 410 });
+  }
+}
