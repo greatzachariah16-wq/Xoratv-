@@ -367,8 +367,22 @@ function XTvSeriesPage() {
                       </section>
                     ))}
                     <div ref={catalogueSentinelRef} className="xsp-catalogue-sentinel" aria-hidden="true" />
-                    {isFetching ? <p className="xsp-muted" role="status">Loading more movie shelves…</p> : null}
-                    {!catalogueData?.hasMore && catalogueData?.seedComplete ? <p className="xsp-muted">The current catalogue has reached its end.</p> : null}
+                    {isFetching ? (
+                      <section className="xsp-loading-rows" aria-label="Loading more movies" role="status">
+                        <div className="xsp-loading-row">
+                          <div className="xsp-loading-row-heading"><span>Finding more movies</span><i /></div>
+                          <div className="xsp-loading-card-rail">
+                            {Array.from({ length: 5 }, (_, index) => (
+                              <div className="xsp-loading-card" key={index}>
+                                <div className="xsp-loading-poster" />
+                                <span className="xsp-loading-title" />
+                                <span className="xsp-loading-subtitle" />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </section>
+                    ) : null}
                   </div>
                 ) : isFetching ? (
                   <section className="xsp-loading-rows" aria-label="Loading movie categories">
