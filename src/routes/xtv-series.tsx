@@ -232,7 +232,7 @@ function XTvSeriesPage() {
     }, { rootMargin: "900px 0px" });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [catalogueData?.hasMore, isFetching, search]);
+  }, [catalogueData?.hasMore, isFetching, search, activeGridCategory]);
 
   useEffect(() => {
     if (!searchOpen) return;
