@@ -4,6 +4,7 @@ export type CineproWarmupState = "idle" | "waking" | "awake" | "unavailable";
 
 const CINEPRO_AWAKE_TTL_MS = 10 * 60 * 1000;
 const CINEPRO_WARMUP_POLL_MS = 4000;
+const CINEPRO_WARMUP_REQUEST_TIMEOUT_MS = 7000;
 const CINEPRO_WARMUP_BUDGET_MS = 90_000;
 
 let state: CineproWarmupState = "idle";
@@ -39,8 +40,18 @@ export function startCineproWarmup(): Promise<void> {
   publish("waking");
   inFlight = (async () => {
     while (Date.now() - startedAt < CINEPRO_WARMUP_BUDGET_MS) {
+      const remainingMs = CINEPRO_WARMUP_BUDGET_MS - (Date.now() - startedAt);
+      if (remainingMs <= 0) break;
+      const controller = new AbortController();
+      const requestTimer = window.setTimeout(
+        () => controller.abort(),
+        Math.min(CINEPRO_WARMUP_REQUEST_TIMEOUT_MS, remainingMs),
+      );
       try {
-        const response = await fetch("/api/xtv-series/cinepro/warm", { cache: "no-store" });
+        const response = await fetch("/api/xtv-series/cinepro/warm", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         const data = await response.json().catch(() => null) as { state?: string } | null;
         if (response.ok && data?.state === "awake") {
           awakeAt = Date.now();
@@ -53,11 +64,13 @@ export function startCineproWarmup(): Promise<void> {
         }
       } catch {
         // A transient network error is treated like a waking instance and re-polled.
+      } finally {
+        window.clearTimeout(requestTimer);
       }
 
-      const remainingMs = CINEPRO_WARMUP_BUDGET_MS - (Date.now() - startedAt);
-      if (remainingMs <= 0) break;
-      await new Promise<void>((resolve) => window.setTimeout(resolve, Math.min(CINEPRO_WARMUP_POLL_MS, remainingMs)));
+      const remainingAfterRequestMs = CINEPRO_WARMUP_BUDGET_MS - (Date.now() - startedAt);
+      if (remainingAfterRequestMs <= 0) break;
+      await new Promise<void>((resolve) => window.setTimeout(resolve, Math.min(CINEPRO_WARMUP_POLL_MS, remainingAfterRequestMs)));
     }
     publish("unavailable");
   })().finally(() => {
