@@ -1,5 +1,5 @@
 import { verifyAdminSession } from "./admin-auth";
-import { probeCineproAwake, resolveXSeriesWithFallback, type XSeriesLookup } from "./xseries-provider-manager";
+import { probeCineproAwake, resolveXSeriesWithFallback, type CineproWakeNamespace, type XSeriesLookup } from "./xseries-provider-manager";
 import { CINEPRO_SLOT, XSERIES_PROVIDER_SLOT_ORDER } from "../lib/xseris/providers";
 
 interface D1Statement {
@@ -9,7 +9,7 @@ interface D1Statement {
   run(): Promise<unknown>;
 }
 interface D1Database { prepare(sql: string): D1Statement; batch<T = unknown>(statements: D1Statement[]): Promise<T[]>; }
-interface XSeriesEnv { XORATV_XSERIES_DB?: D1Database; TMDB_API_KEY?: string; CINEPRO_API_BASE_URL?: string; }
+interface XSeriesEnv { XORATV_XSERIES_DB?: D1Database; TMDB_API_KEY?: string; CINEPRO_API_BASE_URL?: string; CINEPRO_WAKE_COORDINATOR?: CineproWakeNamespace; }
 interface TitleRow {
   id: number; tmdb_id: number; media_type: "movie" | "tv"; title: string;
   original_title: string | null; overview: string | null; release_date: string | null;
