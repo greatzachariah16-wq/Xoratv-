@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CINEPRO_SLOT } from "@/lib/xseris/providers";
+import { startCineproWarmup, useCineproWarmup } from "@/lib/xseris/cinepro-warmup";
 import "./watch-recommendations.css";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -41,6 +43,8 @@ async function fetchAllMovies(): Promise<XTvSeriesItem[]> {
   }
 }
 
+const CINEPRO_AUTO_WAIT_MS = 25_000;
+
 type ProviderAttempt = { provider: string; status: string; reason?: string };
 
 class StreamResolutionError extends Error {
@@ -56,6 +60,7 @@ async function fetchMovieStream(
   id: string,
   sourceSlot?: number,
   onWaitingRetry?: (retry: number, maxRetries: number) => void,
+  options: { waitForColdStart?: boolean } = {},
 ): Promise<{
   streamUrl: string;
   sourceType: string;
@@ -70,7 +75,8 @@ async function fetchMovieStream(
   const platform = isNativeVlcPlatform() ? "native" : "web";
   const params = new URLSearchParams({ id, platform });
   if (sourceSlot !== undefined) params.set("source", String(sourceSlot));
-  const maxAttempts = sourceSlot === 0 ? 3 : 1;
+  if (options.waitForColdStart) params.set("wait", "1");
+  const maxAttempts = sourceSlot === CINEPRO_SLOT ? 2 : 1;
   let lastError: StreamResolutionError | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -84,7 +90,7 @@ async function fetchMovieStream(
       lastError = new StreamResolutionError("The selected source is still starting.");
       if (attempt < maxAttempts) {
         onWaitingRetry?.(attempt, maxAttempts);
-        await new Promise((resolve) => setTimeout(resolve, 5000));
+        await new Promise((resolve) => setTimeout(resolve, 3000));
         continue;
       }
       throw lastError;
@@ -120,15 +126,11 @@ async function fetchMovieStream(
       data.error || "The selected provider did not return a playable source.",
       data.attempts || [],
     );
-    const cineproUnavailable = (data.attempts || []).some(
-      (entry) => entry.provider === "cinepro" && entry.status === "unavailable" && entry.reason === "provider-unreachable",
-    );
-    const retryable = response.status === 408 || response.status === 502 || response.status === 503 ||
-      response.status === 504 || cineproUnavailable;
-    if (sourceSlot !== 0 || !retryable || attempt === maxAttempts) throw lastError;
+    const retryable = [408, 502, 503, 504].includes(response.status);
+    if (sourceSlot !== CINEPRO_SLOT || !retryable || attempt === maxAttempts) throw lastError;
 
     onWaitingRetry?.(attempt, maxAttempts);
-    await new Promise((resolve) => setTimeout(resolve, 5000));
+    await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 
   throw lastError || new StreamResolutionError("The selected source could not start.");
@@ -177,6 +179,15 @@ function getYouTubeId(value?: string | null): string | null {
 function WatchPage() {
   const navigate = useNavigate();
   const { id } = Route.useSearch();
+  const warmup = useCineproWarmup();
+  const [autoWaitElapsed, setAutoWaitElapsed] = useState(false);
+  const warmupSettled = warmup.state === "awake" || warmup.state === "unavailable" || autoWaitElapsed;
+
+  useEffect(() => {
+    void startCineproWarmup();
+    const timer = window.setTimeout(() => setAutoWaitElapsed(true), CINEPRO_AUTO_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [titleExpanded, setTitleExpanded] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -210,16 +221,17 @@ function WatchPage() {
   // automatically when a title opens, without requiring a manual source tap.
   const {
     data: streamData,
-    isLoading: isStreamLoading,
+    isLoading: isStreamQueryLoading,
     error: streamError,
     refetch: refetchStream,
   } = useQuery({
     queryKey: ["movie-stream-resolve", activeId],
-    queryFn: () => fetchMovieStream(activeId),
-    enabled: Boolean(activeId),
+    queryFn: () => fetchMovieStream(activeId, undefined, undefined, { waitForColdStart: true }),
+    enabled: Boolean(activeId) && warmupSettled,
     retry: 2,
     staleTime: 10 * 60 * 1000,
   });
+  const isStreamLoading = Boolean(activeId) && (!warmupSettled || isStreamQueryLoading);
   const activeStreamData = fallbackStream || streamData;
   const streamUrl = activeStreamData?.streamUrl || "";
   const originalUrl = activeStreamData?.originalUrl || streamUrl;
@@ -250,11 +262,13 @@ function WatchPage() {
     setSelectedSourceSlot(sourceSlot);
     setSwitchingProviderSlot(sourceSlot);
     setPlaybackFailed(false);
-    setProviderSwitchMessage(`Connecting to ${sourceLabels[sourceSlot]}…`);
+    setProviderSwitchMessage(sourceSlot === CINEPRO_SLOT
+      ? "Waking up Source 1… this can take up to a minute on first use."
+      : `Connecting to ${sourceLabels[sourceSlot]}…`);
     try {
       const nextStream = await fetchMovieStream(activeId, sourceSlot, (retry, maxRetries) => {
         setProviderSwitchMessage(`The selected source is still starting. Waiting before retry ${retry + 1} of ${maxRetries}…`);
-      });
+      }, { waitForColdStart: sourceSlot === CINEPRO_SLOT });
       setFallbackStream(nextStream);
       setProviderSwitchMessage(`${sourceLabels[sourceSlot]} selected.`);
       setFallbackMessage("");
@@ -552,9 +566,9 @@ function WatchPage() {
             <p className="xora-watch-provider-feedback" role="status">
               {providerSwitchMessage || "XoraTV automatically selects a playable source and switches if playback fails. You can also choose one manually."}
             </p>
-            {switchingProviderSlot === 0 || (isStreamLoading && activeProviderSlot === 0) ? (
+            {switchingProviderSlot === CINEPRO_SLOT || (isStreamLoading && activeProviderSlot === CINEPRO_SLOT) ? (
               <p className="xora-watch-source-feedback" role="status">
-                Some sources may take up to 120 seconds to respond on the first request while the service wakes up.
+                Source 1 may take up to a minute to respond if it has been idle.
               </p>
             ) : null}
           </section>

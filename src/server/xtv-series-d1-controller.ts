@@ -1,5 +1,6 @@
 import { verifyAdminSession } from "./admin-auth";
-import { resolveXSeriesWithFallback } from "./xseries-provider-manager";
+import { probeCineproAwake, resolveXSeriesWithFallback, type XSeriesLookup } from "./xseries-provider-manager";
+import { CINEPRO_SLOT, XSERIES_PROVIDER_SLOT_ORDER } from "../lib/xseris/providers";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -163,6 +164,10 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
   if (!path.startsWith("/api/xtv-series/")) return null;
   if (request.method === "OPTIONS") return json({ ok: true }, 204);
   const env = rawEnv as XSeriesEnv;
+  if (path === "/api/xtv-series/cinepro/warm" && request.method === "GET") {
+    const probe = await probeCineproAwake(env);
+    return json({ ok: true, ...probe }, 200, { "Cache-Control": "no-store" });
+  }
   const db = env.XORATV_XSERIES_DB;
   if (!db) return json({ ok: false, error: "X-Series database binding is unavailable." }, 503);
 
@@ -190,7 +195,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
         return json({ ok: false, error: "The requested media type does not match this catalogue title." }, 400);
       }
 
-      const lookup = {
+      const lookup: XSeriesLookup = {
         tmdbId,
         mediaKind: requestedType === "movie" ? "movie" as const : "episode" as const,
         title: titleRow.title,
@@ -200,8 +205,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       };
       const sourceSlotRaw = url.searchParams.get("source");
       const sourceSlot = sourceSlotRaw === null ? null : Number(sourceSlotRaw);
-      const providerOrder = ["vidsrc", "twoembed", "cinesrc", "bingeapi", "cinepro"] as const;
-      if (sourceSlot !== null && (!Number.isInteger(sourceSlot) || sourceSlot < 0 || sourceSlot >= providerOrder.length)) {
+      if (sourceSlot !== null && (!Number.isInteger(sourceSlot) || sourceSlot < 0 || sourceSlot >= XSERIES_PROVIDER_SLOT_ORDER.length)) {
         return json({ ok: false, error: "Invalid playback source selection." }, 400);
       }
       const excludedProviders = url.searchParams.getAll("exclude")
@@ -209,7 +213,8 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
         .map((value) => value.trim())
         .filter((value): value is "cinepro" | "vidsrc" | "twoembed" | "cinesrc" | "bingeapi" =>
           ["cinepro", "vidsrc", "twoembed", "cinesrc", "bingeapi"].includes(value));
-      const selectedProvider = sourceSlot === null ? undefined : providerOrder[sourceSlot];
+      const selectedProvider = sourceSlot === null ? undefined : XSERIES_PROVIDER_SLOT_ORDER[sourceSlot];
+      lookup.waitForColdStart = (selectedProvider === "cinepro" && sourceSlot === CINEPRO_SLOT) || url.searchParams.get("wait") === "1" ? true : undefined;
       const resolution = await resolveXSeriesWithFallback(
         lookup, env, undefined, excludedProviders, selectedProvider ? [selectedProvider] : undefined,
       );
@@ -226,7 +231,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
         ? "xseries"
         : source.kind === "direct-hls" ? "hls"
         : source.kind === "direct-dash" ? "dash" : "mp4";
-      const providerSlot = providerOrder.indexOf(provider);
+      const providerSlot = XSERIES_PROVIDER_SLOT_ORDER.indexOf(provider);
       return json({
         ok: true,
         streamUrl: source.url,
