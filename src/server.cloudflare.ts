@@ -100,4 +100,7 @@ export default {
     ctx.waitUntil(probeCineproAwake(env));
   },
 };
-\n\n// Wrangler binds this class as a singleton Durable Object for CinePro wake coordination.\nexport { CineproWakeCoordinator };\n
+
+
+// Wrangler binds this class as a singleton Durable Object for CinePro wake coordination.
+export { CineproWakeCoordinator };
