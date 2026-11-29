@@ -214,10 +214,40 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
         .filter((value): value is "cinepro" | "vidsrc" | "twoembed" | "cinesrc" | "bingeapi" =>
           ["cinepro", "vidsrc", "twoembed", "cinesrc", "bingeapi"].includes(value));
       const selectedProvider = sourceSlot === null ? undefined : XSERIES_PROVIDER_SLOT_ORDER[sourceSlot];
-      lookup.waitForColdStart = (selectedProvider === "cinepro" && sourceSlot === CINEPRO_SLOT) || url.searchParams.get("wait") === "1" ? true : undefined;
-      const resolution = await resolveXSeriesWithFallback(
-        lookup, env, undefined, excludedProviders, selectedProvider ? [selectedProvider] : undefined,
-      );
+      // Default playback is Source 1 first. Only an authoritative title-level
+      // not-found response permits fallback; cold-start/network failures remain
+      // on CinePro and return a retryable response instead of switching sources.
+      const defaultCineproFirst = sourceSlot === null && !excludedProviders.includes("cinepro");
+      lookup.waitForColdStart = defaultCineproFirst || selectedProvider === "cinepro" || url.searchParams.get("wait") === "1"
+        ? true
+        : undefined;
+      let resolution;
+      if (defaultCineproFirst) {
+        const cineproResolution = await resolveXSeriesWithFallback(
+          lookup, env, undefined, excludedProviders, ["cinepro"],
+        );
+        if (cineproResolution.playback) {
+          resolution = cineproResolution;
+        } else {
+          const cineproAttempt = cineproResolution.attempts.find((attempt) => attempt.provider === "cinepro");
+          if (cineproAttempt?.status === "unavailable" && cineproAttempt.reason === "not-found") {
+            resolution = await resolveXSeriesWithFallback(
+              lookup, env, undefined, [...excludedProviders, "cinepro"],
+            );
+          } else {
+            return json({
+              ok: false,
+              state: "temporarily_unavailable",
+              error: "Source 1 is still starting or temporarily unavailable. XoraTV has kept Source 1 selected; retry shortly.",
+              attempts: cineproResolution.attempts,
+            }, 503, { "Cache-Control": "no-store", "Retry-After": "4" });
+          }
+        }
+      } else {
+        resolution = await resolveXSeriesWithFallback(
+          lookup, env, undefined, excludedProviders, selectedProvider ? [selectedProvider] : undefined,
+        );
+      }
       if (!resolution.playback) {
         return json({
           ok: false,
