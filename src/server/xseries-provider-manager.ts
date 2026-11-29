@@ -151,10 +151,16 @@ async function probeCineproAwakeDirect(
  * each request independently probing Render.
  */
 export class CineproWakeCoordinator {
-  private inFlight: Promise<Response> | null = null;
+  private inFlight = false;
   private readyUntil = 0;
+  private lastResult: "waking" | "unconfigured" = "waking";
+  private lastStatus: number | undefined;
+  private lastElapsedMs = 0;
 
-  constructor(_state: unknown, private readonly env: ProviderEnv) {}
+  constructor(
+    private readonly state: { waitUntil(promise: Promise<unknown>): void },
+    private readonly env: ProviderEnv,
+  ) {}
 
   async fetch(request: Request): Promise<Response> {
     if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
@@ -167,62 +173,42 @@ export class CineproWakeCoordinator {
       });
     }
     if (!this.inFlight) {
-      this.inFlight = this.wakeUntilReady().finally(() => { this.inFlight = null; });
+      this.inFlight = true;
+      const operation = this.wakeUntilReady().finally(() => { this.inFlight = false; });
+      // Keep the shared wake operation alive even when an individual browser
+      // poll times out or the requesting user navigates away.
+      this.state.waitUntil(operation);
     }
-    return (await this.inFlight).clone();
+    return Response.json({
+      state: this.lastResult,
+      status: this.lastStatus,
+      elapsedMs: this.lastElapsedMs,
+      retryAfterMs: CINEPRO_PROBE_INTERVAL_MS,
+    }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  private async wakeUntilReady(): Promise<Response> {
+  private async wakeUntilReady(): Promise<void> {
     const startedAt = Date.now();
     const deadline = startedAt + CINEPRO_PROBE_WINDOW_MS;
-    let lastStatus: number | undefined;
-    let lastState: "awake" | "waking" | "unconfigured" = "waking";
-
+    this.lastResult = "waking";
     while (Date.now() < deadline) {
       const result = await probeCineproAwakeDirect(this.env);
-      lastState = result.state;
-      lastStatus = result.status;
+      this.lastStatus = result.status;
+      this.lastElapsedMs = Date.now() - startedAt;
       if (result.state === "awake") {
         this.readyUntil = Date.now() + 15_000;
-        return Response.json({
-          state: "awake", status: lastStatus, elapsedMs: Date.now() - startedAt,
-        }, { headers: { "Cache-Control": "no-store" } });
+        this.lastResult = "waking";
+        return;
       }
       if (result.state === "unconfigured") {
-        return Response.json({ state: "unconfigured", elapsedMs: Date.now() - startedAt }, {
-          headers: { "Cache-Control": "no-store" },
-        });
+        this.lastResult = "unconfigured";
+        return;
       }
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
       await new Promise((resolve) => setTimeout(resolve, Math.min(CINEPRO_PROBE_INTERVAL_MS, remaining)));
     }
-
-    return Response.json({
-      state: lastState === "awake" ? "awake" : "waking",
-      status: lastStatus,
-      elapsedMs: Date.now() - startedAt,
-      retryAfterMs: CINEPRO_PROBE_INTERVAL_MS,
-    }, { headers: { "Cache-Control": "no-store" } });
-  }
-}
-
-export async function probeCineproAwake(
-  env: ProviderEnv,
-): Promise<{ state: "awake" | "waking" | "unconfigured"; status?: number; elapsedMs: number; cached?: boolean; retryAfterMs?: number }> {
-  const coordinator = env.CINEPRO_WAKE_COORDINATOR;
-  if (!coordinator) return probeCineproAwakeDirect(env);
-  try {
-    const id = coordinator.idFromName("cinepro-core");
-    const response = await coordinator.get(id).fetch("https://cinepro-wake-coordinator/probe");
-    if (!response.ok) return probeCineproAwakeDirect(env);
-    return await response.json() as {
-      state: "awake" | "waking" | "unconfigured"; status?: number; elapsedMs: number; cached?: boolean; retryAfterMs?: number;
-    };
-  } catch {
-    // Fail open to the existing direct probe if the coordination binding is
-    // temporarily unavailable; playback resolution itself remains unchanged.
-    return probeCineproAwakeDirect(env);
+    this.lastElapsedMs = Date.now() - startedAt;
   }
 }
 
