@@ -237,7 +237,12 @@ function WatchPage() {
       ? `${Math.round(activeMovie.durationSeconds / 60)} min`
       : null,
   ].filter(Boolean);
-  const sourceLabels = ["Source 3", "Source 4", "Source 5"];
+  const sourceOptions = [
+    { slot: 2, label: "Source 3" },
+    { slot: 3, label: "Source 4" },
+    { slot: 4, label: "Source 5" },
+  ] as const;
+  const sourceLabel = (slot: number) => sourceOptions.find((option) => option.slot === slot)?.label || "source";
   const activeProviderSlot = activeStreamData?.providerSlot ?? selectedSourceSlot ?? -1;
 
   const choosePlaybackSource = async (sourceSlot: number) => {
@@ -245,7 +250,7 @@ function WatchPage() {
     setSelectedSourceSlot(sourceSlot);
     setSwitchingProviderSlot(sourceSlot);
     setPlaybackFailed(false);
-    setProviderSwitchMessage(`Connecting to ${sourceLabels[sourceSlot]}…`);
+    setProviderSwitchMessage(`Connecting to ${sourceLabel(sourceSlot)}…`);
     try {
       const nextStream = await fetchMovieStream(activeId, sourceSlot, (retry, maxRetries) => {
         setProviderSwitchMessage(`The selected source is still starting. Waiting before retry ${retry + 1} of ${maxRetries}…`);
@@ -475,7 +480,7 @@ function WatchPage() {
                 <Film size={30} aria-hidden="true" />
                 <p>{"The selected source could not prepare this stream. Please retry or choose another source."}</p>
                 <button type="button" className="xora-watch-primary" onClick={retrySelectedSource} disabled={switchingProviderSlot !== null}>
-                  Retry {selectedSourceSlot === null ? "source" : sourceLabels[selectedSourceSlot]}
+                  Retry {selectedSourceSlot === null ? "source" : sourceLabel(selectedSourceSlot)}
                 </button>
               </div>
             ) : streamUrl ? (
@@ -525,11 +530,11 @@ function WatchPage() {
                 <h3>Playback source</h3>
               </div>
               <span className="xora-watch-provider-status">
-                {switchingProviderSlot !== null ? `Connecting to ${sourceLabels[switchingProviderSlot]}…` : activeProviderSlot >= 0 ? sourceLabels[activeProviderSlot] + " active" : "Resolving automatically"}
+                {switchingProviderSlot !== null ? `Connecting to ${sourceLabels[switchingProviderSlot]}…` : activeProviderSlot >= 0 ? sourceLabel(activeProviderSlot) + " active" : "Resolving automatically"}
               </span>
             </div>
             <div className="xora-watch-provider-options" role="group" aria-label="Choose playback source">
-              {sourceLabels.map((sourceLabel, slot) => {
+              {sourceOptions.map(({ label: sourceLabel, slot }) => {
                 const active = activeProviderSlot === slot;
                 const switching = switchingProviderSlot === slot;
                 return (
