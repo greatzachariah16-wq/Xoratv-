@@ -7,6 +7,7 @@ import { handleSurveyWalletRoute } from "./server/survey-wallet-controller";
 import { handleTvCatalogueRoute } from "./server/tv-catalog-controller";
 import { handleXtvSeriesRoute } from "./server/xtv-series-d1-controller";
 import { executeYouTubeApiSearch } from "./integrations/providers/youtube";
+import { CineproWakeCoordinator } from "./server/xseries-provider-manager";
 
 type Env = Record<string, unknown>;
 
@@ -96,3 +97,6 @@ export default {
     return handler.fetch(request, { context: env } as never);
   },
 };
+
+// Keep the retired class export only for the already-applied Wrangler migration.
+export { CineproWakeCoordinator };
