@@ -83,7 +83,8 @@ function cleanTitle(value: string): string {
 }
 
 function channelName(item: XTvSeriesItem): string {
-  return item.tag || "Xora Cinema";
+  const genres = item.categories?.filter(Boolean).slice(0, 2).join(" · ");
+  return genres || item.genre || item.tag || "Movie";
 }
 
 function SeriesThumbnail({ artworkUrl, eager = false }: { artworkUrl?: string; eager?: boolean }) {
