@@ -392,7 +392,9 @@ function WatchPage() {
       }
     }
 
-    const orientation = typeof screen !== "undefined" ? screen.orientation : undefined;
+    const orientation = typeof screen !== "undefined"
+      ? screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> }
+      : undefined;
     if (!orientation || typeof orientation.lock !== "function") {
       setLandscapeMessage("Rotate your device to landscape, then tap Play again.");
       setLandscapeReady(true);
