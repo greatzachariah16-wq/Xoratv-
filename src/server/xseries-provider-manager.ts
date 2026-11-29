@@ -64,6 +64,7 @@ const CINEPRO_FAST_TIMEOUT_MS = 8000;
 const CINEPRO_COLD_START_BUDGET_MS = 75000;
 const CINEPRO_ATTEMPT_TIMEOUT_MS = 40000;
 const CINEPRO_RETRY_DELAY_MS = 2500;
+const CINEPRO_MIN_RETRY_BUDGET_MS = 5000;
 const CINEPRO_PROBE_TIMEOUT_MS = 6000;
 
 function secureUrl(value: unknown, base?: string): string | null {
@@ -184,7 +185,7 @@ const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
             signal: timeoutSignal(attemptTimeoutMs),
           });
         } catch {
-          if (!waitMode || attempt === 1 || deadline - Date.now() < 5000) break;
+          if (!waitMode || attempt === 1 || deadline - Date.now() < CINEPRO_MIN_RETRY_BUDGET_MS) break;
           await new Promise((resolve) => setTimeout(resolve, CINEPRO_RETRY_DELAY_MS));
           continue;
         }
@@ -192,7 +193,7 @@ const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
         if (![502, 503, 504].includes(response.status) || !waitMode || attempt === 1) break;
         await response.body?.cancel().catch(() => undefined);
         response = null;
-        if (deadline - Date.now() < 5000) break;
+        if (deadline - Date.now() < CINEPRO_MIN_RETRY_BUDGET_MS) break;
         await new Promise((resolve) => setTimeout(resolve, CINEPRO_RETRY_DELAY_MS));
       }
 
