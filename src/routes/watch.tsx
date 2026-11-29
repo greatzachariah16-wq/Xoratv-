@@ -260,7 +260,7 @@ function WatchPage() {
       setFallbackMessage("");
     } catch (error) {
       const message = error instanceof Error ? error.message : "This provider did not return a playable source.";
-      setProviderSwitchMessage(`${sourceLabels[sourceSlot]} couldn't provide this title. The current stream is unchanged.`);
+      setProviderSwitchMessage(`${sourceLabel(sourceSlot)} couldn't provide this title. The current stream is unchanged.`);
       setFallbackMessage(message);
     } finally {
       setSwitchingProviderSlot(null);
