@@ -194,7 +194,7 @@ function XTvSeriesPage() {
       return data && (data.seedComplete || data.catalogTotal >= 1000) ? false : 3_500;
     },
   });
-  const rawAllItems = catalogueData?.items || [];
+  const rawAllItems = useMemo(() => catalogueData?.items ?? [], [catalogueData?.items]);
   const { data: genericArtworks = [] } = useQuery({
     queryKey: ["xtv-series-generic-artwork"],
     queryFn: fetchXSeriesArtwork,
