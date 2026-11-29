@@ -1,6 +1,6 @@
 import { verifyAdminSession } from "./admin-auth";
 import { resolveXSeriesWithFallback, type XSeriesLookup } from "./xseries-provider-manager";
-import { CINEPRO_SLOT, XSERIES_PROVIDER_SLOT_ORDER } from "../lib/xseris/providers";
+import { XSERIES_PROVIDER_SLOT_ORDER } from "../lib/xseris/providers";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
