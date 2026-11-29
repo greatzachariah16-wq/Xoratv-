@@ -6,15 +6,10 @@ import { handleCpxRewardsRoute } from "./server/cpx-rewards-controller";
 import { handleSurveyWalletRoute } from "./server/survey-wallet-controller";
 import { handleTvCatalogueRoute } from "./server/tv-catalog-controller";
 import { handleXtvSeriesRoute } from "./server/xtv-series-d1-controller";
-import { CineproWakeCoordinator, probeCineproAwake, type ProviderEnv } from "./server/xseries-provider-manager";
 import { executeYouTubeApiSearch } from "./integrations/providers/youtube";
+import { CineproWakeCoordinator } from "./server/xseries-provider-manager";
 
-type Env = Record<string, unknown> & ProviderEnv;
-type CloudflareScheduledController = { scheduledTime: number; cron: string; noRetry(): void };
-type CloudflareExecutionContext = {
-  waitUntil(promise: Promise<unknown>): void;
-  passThroughOnException(): void;
-};
+type Env = Record<string, unknown>;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -101,11 +96,7 @@ export default {
     // filesystem media routes are intentionally not imported into this Worker.
     return handler.fetch(request, { context: env } as never);
   },
-  scheduled(_controller: CloudflareScheduledController, env: Env, ctx: CloudflareExecutionContext): void {
-    ctx.waitUntil(probeCineproAwake(env));
-  },
 };
 
-
-// Wrangler binds this class as a singleton Durable Object for CinePro wake coordination.
+// Keep the retired class export only for the already-applied Wrangler migration.
 export { CineproWakeCoordinator };
