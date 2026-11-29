@@ -205,7 +205,7 @@ export async function probeCineproAwake(
   if (!coordinator) return probeCineproAwakeDirect(env);
   try {
     const id = coordinator.idFromName("cinepro-core");
-    const response = await coordinator.get(id).fetch("https://cinepro-wake-coordinator/probe");
+    const response = await coordinator.get(id).fetch(new Request("https://cinepro-wake-coordinator/probe"));
     if (!response.ok) return probeCineproAwakeDirect(env);
     return await response.json() as {
       state: "awake" | "waking" | "unconfigured"; status?: number; elapsedMs: number; cached?: boolean; retryAfterMs?: number;
