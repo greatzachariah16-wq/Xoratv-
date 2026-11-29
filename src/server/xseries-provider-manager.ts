@@ -50,7 +50,7 @@ export interface XSeriesResolution {
   attempts: XSeriesProviderAttempt[];
 }
 
-export type ProviderEnv = Record<string, unknown>;
+export type ProviderEnv = object;
 
 const timeoutSignal = (milliseconds = 9000) => AbortSignal.timeout(milliseconds);
 
