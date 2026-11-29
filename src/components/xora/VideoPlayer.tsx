@@ -5,6 +5,7 @@ import {
   openNativeVlc,
   isNativeVlcPlatform,
   updateNativeVlcBounds,
+  toggleNativeVlcPlayback,
 } from "@/lib/native-vlc";
 import {
   Gauge,
@@ -37,7 +38,11 @@ import { useAuth } from "@/hooks/useAuth";
 import { generateDeviceFingerprint } from "@/lib/fraud/fingerprint";
 import { useOrientation } from "@/hooks/useOrientation";
 import { ProviderEmbedPlayer } from "./ProviderEmbedPlayer";
+import { CinemaLoader } from "./CinemaLoader";
 import { markPlaybackStartup, recordPlaybackTelemetry, startPlaybackTelemetry } from "@/lib/playback-telemetry";
+
+const CINEMA_STARTUP_CONFIRMATION_MS = 120_000;
+const CINEMA_RECOVERY_INTERVAL_MS = 5_000;
 
 type Props = {
   mediaPath?: string | null;
@@ -79,6 +84,8 @@ type Props = {
   favorite?: boolean;
   onFavorite?: () => void;
   onShare?: () => void;
+  onPlaybackError?: () => void;
+  onBeforeFirstPlay?: (playerElement: HTMLElement) => Promise<boolean>;
 };
 
 function NativeVideoPlayerCore({
@@ -104,6 +111,8 @@ function NativeVideoPlayerCore({
   liveTv = false,
   onClose,
   cinemaMode = false,
+  onPlaybackError,
+  onBeforeFirstPlay,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const nativeStageRef = useRef<HTMLDivElement | null>(null);
@@ -128,18 +137,28 @@ function NativeVideoPlayerCore({
   const [playerClosed, setPlayerClosed] = useState(false);
   const [muted, setMuted] = useState(feed === "shorts" ? true : false);
   const [waiting, setWaiting] = useState(false);
+  // Keep the premium cinema loader reserved for the final, user-initiated Play tap.
+  const [cinemaPlaybackRequested, setCinemaPlaybackRequested] = useState(false);
   const [failed, setFailed] = useState(false);
   const [nativeVlcActive, setNativeVlcActive] = useState(false);
+  const [cinemaFullscreen, setCinemaFullscreen] = useState(false);
   const nativeVlcActiveRef = useRef(false);
   const onCloseRef = useRef(onClose);
+  const onPlaybackErrorRef = useRef(onPlaybackError);
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+  useEffect(() => {
+    onPlaybackErrorRef.current = onPlaybackError;
+  }, [onPlaybackError]);
   const shortsRetriedOriginal = useRef(false);
   const shortsRecoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cinemaConfirmationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cinemaRecoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cinemaStartupDeadlineRef = useRef(0);
   const [current, setCurrent] = useState(0);
   const [total, setTotal] = useState(0);
-  const { isLandscape, lockLandscape, unlockOrientation } = useOrientation();
+  const { isLandscape, unlockOrientation } = useOrientation();
 
   // Tracking refs to ensure events fire at most once per playback session
   const trackedStart = useRef(false);
@@ -164,6 +183,7 @@ function NativeVideoPlayerCore({
     }
     setPlaying(false);
     setWaiting(false);
+    setCinemaPlaybackRequested(false);
     setFailed(false);
     setCurrent(0);
     setTotal(0);
@@ -176,6 +196,11 @@ function NativeVideoPlayerCore({
       clearTimeout(shortsRecoveryTimerRef.current);
       shortsRecoveryTimerRef.current = null;
     }
+    if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
+    if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
+    cinemaConfirmationTimerRef.current = null;
+    cinemaRecoveryTimerRef.current = null;
+    cinemaStartupDeadlineRef.current = 0;
     sessionRef.current = null;
     lastHeartbeatTimeRef.current = 0;
     if (timer3sRef.current) {
@@ -196,6 +221,7 @@ function NativeVideoPlayerCore({
       setPlaying(state.playing);
       setWaiting(state.waiting);
       setFailed(state.failed);
+      if (state.failed && cinemaMode) onPlaybackErrorRef.current?.();
       if (state.closed) {
         nativeVlcActiveRef.current = false;
         setNativeVlcActive(false);
@@ -225,7 +251,7 @@ function NativeVideoPlayerCore({
         void closeNativeVlc();
       }
     };
-  }, [nativeVlcOnly]);
+  }, [nativeVlcOnly, cinemaMode]);
 
   // Keep the native LibVLC surface aligned with its DOM stage. Crucially,
   // bounds must be sent again AFTER openNativeVlc creates the Android surface;
@@ -459,10 +485,20 @@ function NativeVideoPlayerCore({
 
     let hlsInstance: import("hls.js").default | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    let networkRecoveryCount = 0;
+    const cinemaDeadline = cinemaMode ? Date.now() + CINEMA_STARTUP_CONFIRMATION_MS : 0;
+    if (cinemaMode) {
+      cinemaStartupDeadlineRef.current = cinemaDeadline;
+      if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
+      cinemaConfirmationTimerRef.current = setTimeout(() => {
+        cinemaConfirmationTimerRef.current = null;
+        cinemaStartupDeadlineRef.current = 0;
+        setWaiting(false);
+        setFailed(true);
+        onPlaybackErrorRef.current?.();
+      }, CINEMA_STARTUP_CONFIRMATION_MS);
+    }
     const onNetworkOnline = () => {
       if (!liveTv) return;
-      networkRecoveryCount = 0;
       setFailed(false);
       if (hlsInstance) {
         hlsInstance.startLoad();
@@ -519,19 +555,28 @@ function NativeVideoPlayerCore({
                   return;
                 }
 
-                if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hlsInstance && networkRecoveryCount < 3 && !retryTimer) {
-                  const retryDelays = [1000, 2000, 4000];
-                  const delay = retryDelays[networkRecoveryCount];
-                  networkRecoveryCount += 1;
+                if (cinemaMode && Date.now() < cinemaDeadline && hlsInstance) {
+                  // A cold or slow source is not a confirmed failure. Keep the
+                  // selected stream alive and retry its manifest/network load
+                  // until the startup confirmation window expires.
+                  setWaiting(true);
                   setFailed(false);
-                  retryTimer = setTimeout(() => {
-                    retryTimer = null;
-                    hlsInstance?.startLoad();
-                  }, delay);
+                  if (!retryTimer) {
+                    retryTimer = setTimeout(() => {
+                      retryTimer = null;
+                      hlsInstance?.startLoad();
+                    }, CINEMA_RECOVERY_INTERVAL_MS);
+                  }
                   return;
                 }
 
+                if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
+                if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
+                cinemaConfirmationTimerRef.current = null;
+                cinemaRecoveryTimerRef.current = null;
+                setWaiting(false);
                 setFailed(true);
+                if (cinemaMode) onPlaybackErrorRef.current?.();
               });
               hlsInstance.attachMedia(videoRef.current);
               hlsInstance.loadSource(activeSrc);
@@ -547,6 +592,8 @@ function NativeVideoPlayerCore({
           window.removeEventListener("online", onNetworkOnline);
           window.removeEventListener("xora:network-online", onNetworkOnline);
           if (retryTimer) clearTimeout(retryTimer);
+          if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
+          if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
           hlsInstance?.destroy();
           if (timer3sRef.current) clearTimeout(timer3sRef.current);
           video.pause();
@@ -562,13 +609,15 @@ function NativeVideoPlayerCore({
       window.removeEventListener("online", onNetworkOnline);
       window.removeEventListener("xora:network-online", onNetworkOnline);
       if (retryTimer) clearTimeout(retryTimer);
+      if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
+      if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
       if (timer3sRef.current) clearTimeout(timer3sRef.current);
       if (shortsRecoveryTimerRef.current) clearTimeout(shortsRecoveryTimerRef.current);
       video.pause();
       video.removeAttribute("src");
       video.load();
     };
-  }, [activeSrc, feed, liveTv, dataSaver.maxBitrateKbps, dataSaver.maxBufferLengthSeconds, dataSaver.maxBufferSizeMb]);
+  }, [activeSrc, feed, liveTv, cinemaMode, dataSaver.maxBitrateKbps, dataSaver.maxBufferLengthSeconds, dataSaver.maxBufferSizeMb]);
 
   // Keep the mute button in sync with imperative changes.
   useEffect(() => {
@@ -685,14 +734,28 @@ function NativeVideoPlayerCore({
     }
   }, [activeSrc, nativeDirectOnly, nativeHeaders, nativeCandidates, nativeStreamUrl, nativeVlcOnly, syncNativeStageBounds, title]);
 
-  const toggle = useCallback(() => {
+  const toggle = useCallback(async () => {
+    const isStartingPlayback = nativeVlcOnly
+      ? !nativeVlcActiveRef.current
+      : Boolean(videoRef.current?.paused || videoRef.current?.ended);
+    if (cinemaMode && isStartingPlayback && onBeforeFirstPlay && nativeStageRef.current) {
+      const handled = await onBeforeFirstPlay(nativeStageRef.current);
+      if (handled) return;
+    }
+    if (cinemaMode && isStartingPlayback) setCinemaPlaybackRequested(true);
     if (nativeVlcOnly) {
-      void startNativePlayback();
+      if (nativeVlcActiveRef.current) {
+        void toggleNativeVlcPlayback();
+        return;
+      }
+      await startNativePlayback();
       return;
     }
     const video = videoRef.current;
     if (!video || !activeSrc) return;
     if (video.paused || video.ended) {
+      // The Watch page Play button requests browser fullscreen and landscape
+      // directly from its click handler before forwarding this playback event.
       const attempt = video.play();
       if (attempt) {
         attempt.catch(() => {
@@ -705,7 +768,37 @@ function NativeVideoPlayerCore({
     } else {
       video.pause();
     }
-  }, [activeSrc, nativeVlcOnly, startNativePlayback]);
+  }, [activeSrc, cinemaMode, nativeVlcOnly, onBeforeFirstPlay, startNativePlayback]);
+
+  useEffect(() => {
+    if (!cinemaMode || nativeVlcOnly) return;
+    const stageElement = nativeStageRef.current;
+    const syncFullscreen = () => {
+      const active = document.fullscreenElement === stageElement;
+      setCinemaFullscreen(active);
+      if (!document.fullscreenElement) void unlockOrientation();
+    };
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => {
+      document.removeEventListener("fullscreenchange", syncFullscreen);
+      if (document.fullscreenElement === stageElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      void unlockOrientation();
+    };
+  }, [cinemaMode, nativeVlcOnly, unlockOrientation]);
+
+  useEffect(() => {
+    if (!cinemaMode) return;
+    const handleExternalToggle = () => void toggle();
+    window.addEventListener("xora:watch-playback-toggle", handleExternalToggle);
+    return () => window.removeEventListener("xora:watch-playback-toggle", handleExternalToggle);
+  }, [cinemaMode, toggle]);
+
+  useEffect(() => {
+    if (!cinemaMode) return;
+    window.dispatchEvent(new CustomEvent("xora:watch-playback-state", { detail: { playing } }));
+  }, [cinemaMode, playing]);
 
   // Autoplay-in-view (shorts): starts unmuted when in view, and paused when out of view.
   useEffect(() => {
@@ -780,8 +873,20 @@ function NativeVideoPlayerCore({
         cinemaMode ? "rounded-none" : "rounded-xl",
         nativeVlcOnly && nativeVlcActive ? "opacity-0" : aspect,
         className,
+        cinemaFullscreen && "fixed inset-0 z-[1000] h-[100dvh] w-screen max-w-none",
       )}
     >
+      {cinemaMode && cinemaFullscreen ? (
+        <button
+          type="button"
+          onClick={() => void unlockOrientation()}
+          aria-label="Exit landscape player"
+          title="Exit player"
+          className="absolute right-3 top-3 z-[1100] grid size-11 place-items-center rounded-full border border-white/25 bg-black/65 text-white shadow-lg backdrop-blur-md"
+        >
+          <X className="size-5" aria-hidden="true" />
+        </button>
+      ) : null}
       {!cinemaMode && !liveTv ? <div className="pointer-events-none absolute left-3 top-3 z-30 max-w-[calc(100%-4.5rem)]">
         <span className="block max-w-full truncate rounded-full border border-white/25 bg-black/65 px-2.5 py-1 text-[10px] font-bold tracking-wide text-white backdrop-blur-md">
           4K HD
@@ -875,12 +980,22 @@ function NativeVideoPlayerCore({
           onPlaying={() => {
             if (shortsRecoveryTimerRef.current) clearTimeout(shortsRecoveryTimerRef.current);
             shortsRecoveryTimerRef.current = null;
+            if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
+            if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
+            cinemaConfirmationTimerRef.current = null;
+            cinemaRecoveryTimerRef.current = null;
+            cinemaStartupDeadlineRef.current = 0;
             setWaiting(false);
             setFailed(false);
           }}
           onCanPlay={() => {
             if (shortsRecoveryTimerRef.current) clearTimeout(shortsRecoveryTimerRef.current);
             shortsRecoveryTimerRef.current = null;
+            if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
+            if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
+            cinemaConfirmationTimerRef.current = null;
+            cinemaRecoveryTimerRef.current = null;
+            cinemaStartupDeadlineRef.current = 0;
             setWaiting(false);
           }}
           onError={(event) => {
@@ -896,6 +1011,21 @@ function NativeVideoPlayerCore({
             if (shortsRecoveryTimerRef.current) clearTimeout(shortsRecoveryTimerRef.current);
             shortsRecoveryTimerRef.current = null;
             const video = videoRef.current;
+            if (cinemaMode && video && Date.now() < cinemaStartupDeadlineRef.current) {
+              // Browsers can emit an early media error while a cold origin or
+              // manifest is still becoming available. Retry the same selected
+              // source; do not report failure until the confirmation window ends.
+              setWaiting(true);
+              setFailed(false);
+              if (!cinemaRecoveryTimerRef.current) {
+                cinemaRecoveryTimerRef.current = setTimeout(() => {
+                  cinemaRecoveryTimerRef.current = null;
+                  if (Date.now() >= cinemaStartupDeadlineRef.current) return;
+                  video.load();
+                }, CINEMA_RECOVERY_INTERVAL_MS);
+              }
+              return;
+            }
             // If the original MP4 cannot play, retry the same asset's
             // low-resolution Cloudinary rendition once.
             if (feed === "shorts" && shortsFallbackSrc && !shortsRetriedOriginal.current && shortsFallbackSrc !== activeSrc) {
@@ -909,8 +1039,13 @@ function NativeVideoPlayerCore({
               }
               return;
             }
+            if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
+            if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
+            cinemaConfirmationTimerRef.current = null;
+            cinemaRecoveryTimerRef.current = null;
             setWaiting(false);
             setFailed(true);
+            if (cinemaMode) onPlaybackErrorRef.current?.();
           }}
           onDurationChange={(e) => setTotal(e.currentTarget.duration || 0)}
           onTimeUpdate={handleTimeUpdate}
@@ -918,11 +1053,37 @@ function NativeVideoPlayerCore({
         />
       ) : null}
 
-      {/* Buffering indicator */}
-      {!cinemaMode && waiting && !failed ? (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
-          <Loader2 className="size-8 animate-spin text-background" aria-hidden="true" />
-        </div>
+      {/* Cinema's first Play tap requests landscape; the next tap starts the
+          direct provider stream through the native video engine. */}
+      {cinemaMode && !playing && (!waiting || !cinemaPlaybackRequested) && !failed && !nativeVlcActive ? (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            void toggle();
+          }}
+          aria-label="Play video"
+          className="absolute inset-0 z-20 grid place-items-center bg-black/10"
+        >
+          <span className="grid size-[76px] place-items-center rounded-full bg-gradient-to-br from-[#C0583A] to-[#9C3F27] text-white shadow-[0_12px_34px_rgba(0,0,0,.45)]">
+            <Play className="ml-1 size-7 fill-current" aria-hidden="true" />
+          </span>
+        </button>
+      ) : null}
+
+      {/* Xora Cinema branded preparation / buffering state. Other player surfaces keep their existing loader. */}
+      {waiting && !failed ? (
+        cinemaMode ? (
+          <CinemaLoader
+            stage={cinemaPlaybackRequested ? "starting" : "resolving"}
+            title={title}
+            variant="overlay"
+          />
+        ) : (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40">
+            <Loader2 className="size-8 animate-spin text-background" aria-hidden="true" />
+          </div>
+        )
       ) : null}
 
       {/* Error overlay */}
@@ -1190,6 +1351,8 @@ export function VideoPlayer(props: Props) {
       onClose={props.onClose}
       cinemaMode={props.cinemaMode}
       externalPoster={props.externalPoster}
+      onPlaybackError={props.onPlaybackError}
+      onBeforeFirstPlay={props.onBeforeFirstPlay}
     />
   ) : (
     <NativeVideoPlayer {...props} />

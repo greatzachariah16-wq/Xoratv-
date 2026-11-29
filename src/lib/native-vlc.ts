@@ -241,6 +241,7 @@ export async function toggleNativeVlcPlayback(): Promise<void> {
   if (isNativeVlcPlatform()) await NativeVlc.togglePlayback();
 }
 
+
 export async function lockNativeVlcLandscape(): Promise<void> {
   if (isNativeVlcPlatform()) await NativeVlc.lockLandscape();
 }

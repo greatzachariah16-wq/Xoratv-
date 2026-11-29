@@ -43,7 +43,8 @@
 .xsp-watch-button{display:inline-flex;min-width:128px;min-height:48px;align-items:center;justify-content:center;gap:8px;padding:0 17px;border:0;border-radius:999px;background:linear-gradient(135deg,#c46a45 0%,#b5502e 58%,#984326 100%);color:#fffaf6;box-shadow:0 5px 13px rgba(165,71,42,.25),inset 0 1px 0 rgba(255,255,255,.22);font-size:12px;font-weight:800;text-decoration:none;transition:transform 180ms ease-out,opacity 180ms ease-out}
 .xsp-detail-button{display:grid;width:48px;height:48px;flex:0 0 48px;place-items:center;border:1px solid rgba(255,255,255,.24);border-radius:50%;background:rgba(255,250,246,.14);color:#fffaf6;text-decoration:none;transition:transform 180ms ease-out,opacity 180ms ease-out}
 .xsp-thumb-image{display:block;width:100%;height:100%;object-fit:cover}
-.xsp-thumb-fallback{display:grid;place-items:center;background:radial-gradient(75% 90% at 50% 15%,#705044 0%,#392820 56%,#211713 100%);color:rgba(255,250,246,.52)}
+.xsp-thumb-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:radial-gradient(75% 90% at 50% 15%,#705044 0%,#392820 56%,#211713 100%);color:rgba(255,250,246,.68)}
+.xsp-thumb-fallback span{color:#f0d3c2;font-size:9px;font-weight:850;letter-spacing:.18em}
 .xsp-hero-skeleton{display:flex;width:100%;aspect-ratio:16/9;align-items:flex-end;overflow:hidden;padding:16px;border-radius:28px;background:linear-gradient(110deg,#e8d9ce 8%,#f7eee7 18%,#e8d9ce 33%);background-size:200% 100%;animation:xsp-shimmer 1.4s linear infinite}
 .xsp-skeleton-copy{display:grid;width:70%;gap:9px}
 .xsp-skeleton-copy span{height:12px;border-radius:99px;background:rgba(126,91,72,.18)}
@@ -60,10 +61,10 @@
 .xsp-row-heading{display:flex;min-width:0;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
 .xsp-row-heading button{display:inline-flex;min-height:36px;flex:0 0 auto;align-items:center;gap:2px;padding:0 0 0 8px;border:0;background:transparent;color:var(--xsp-clay-deep);font-size:11px;font-weight:760}
 .xsp-card-rail{display:flex;width:calc(100% + 32px);gap:12px;overflow-x:auto;overflow-y:visible;margin:0 -16px;padding:12px 16px 18px;scroll-padding-inline:16px;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
-.xsp-card{width:72vw;max-width:320px;min-width:0;flex:0 0 72vw;scroll-snap-align:start}
+.xsp-card{width:42vw;max-width:190px;min-width:0;flex:0 0 42vw;scroll-snap-align:start}
 .xsp-card-link{display:block;min-width:0;color:inherit;text-decoration:none}
 .xsp-card-image>.xsp-thumb-fallback{width:100%;height:100%}
-.xsp-card-image{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:20px;background:linear-gradient(145deg,#e8d9ce,#cbb5a6);box-shadow:var(--xsp-card-shadow)}
+.xsp-card-image{position:relative;width:100%;aspect-ratio:2/3;overflow:hidden;border-radius:20px;background:linear-gradient(145deg,#e8d9ce,#cbb5a6);box-shadow:var(--xsp-card-shadow)}
 .xsp-duration{position:absolute;right:8px;bottom:8px;padding:4px 7px;border-radius:7px;background:rgba(25,17,13,.78);color:#fffaf6;font-size:9px;font-weight:750;line-height:1}
 .xsp-card-copy{min-width:0;padding:9px 2px 0}
 .xsp-card-title{display:-webkit-box;min-height:40px;overflow:hidden;margin:0;color:var(--xsp-ink);font-size:15px;font-weight:740;letter-spacing:-.02em;line-height:20px;-webkit-box-orient:vertical;-webkit-line-clamp:2}
@@ -79,7 +80,84 @@
 .xsp-empty-state p{margin:0;font-size:12px}
 .xsp-empty-state button{min-height:44px;margin-top:5px;padding:0 16px;border:0;border-radius:999px;background:var(--xsp-clay);color:#fffaf6;font-size:12px;font-weight:750}
 @media(max-width:380px){.xsp-heading-group h1{font-size:23px}.xsp-section-switch button{padding-inline:9px;font-size:9px}.xsp-hero-copy{gap:4px;padding:12px 13px 13px}.xsp-hero-copy h3{font-size:21px}.xsp-watch-button,.xsp-detail-button{min-height:44px;height:44px}.xsp-detail-button{width:44px;flex-basis:44px}}
-@media(min-width:640px){.xsp-hero{aspect-ratio:2.05/1}.xsp-hero-copy{padding:24px;gap:8px}.xsp-hero-copy h3{font-size:30px}.xsp-card{flex-basis:300px;width:300px}.xsp-rows{gap:28px}}
+@media(min-width:640px){.xsp-hero{aspect-ratio:2.05/1}.xsp-hero-copy{padding:24px;gap:8px}.xsp-hero-copy h3{font-size:30px}.xsp-card{flex-basis:190px;width:190px}.xsp-rows{gap:28px}}
 .xsp-category-chip:active,.xsp-watch-button:active,.xsp-detail-button:active,.xsp-card-link:active{transform:scale(.98)}
 @media(hover:hover){.xsp-card-link:hover .xsp-card-image .xsp-thumb-image{transform:scale(1.025)}}
 @media(prefers-reduced-motion:reduce){.xseries-page *,.xseries-page *::before,.xseries-page *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+
+/* TMDB cinema poster grid and paginated search controls */
+.xsp-load-more{display:flex;min-height:46px;align-items:center;justify-content:center;width:100%;margin:20px 0 10px;padding:0 18px;border:1px solid rgba(120,78,54,.16);border-radius:999px;background:linear-gradient(180deg,#fffefa,#f1e4da);color:var(--xsp-clay-deep);font-size:12px;font-weight:800;box-shadow:var(--xsp-shadow)}
+.xsp-load-more:disabled{opacity:.55}
+.xsp-grid .xsp-card-image{aspect-ratio:2/3;border-radius:16px}
+.xsp-grid .xsp-card-title{font-size:13px;line-height:18px;min-height:36px}
+.xsp-grid .xsp-card-channel{font-size:10px}
+@media(min-width:640px){.xsp-grid{grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:22px 16px}}
+
+/* TMDB cinema poster grid and paginated search controls */
+.xsp-load-more{display:flex;min-height:46px;align-items:center;justify-content:center;width:100%;margin:20px 0 10px;padding:0 18px;border:1px solid rgba(120,78,54,.16);border-radius:999px;background:linear-gradient(180deg,#fffefa,#f1e4da);color:var(--xsp-clay-deep);font-size:12px;font-weight:800;box-shadow:var(--xsp-shadow)}
+.xsp-load-more:disabled{opacity:.55}
+.xsp-grid .xsp-card-image{aspect-ratio:2/3;border-radius:16px}
+.xsp-grid .xsp-card-title{font-size:13px;line-height:18px;min-height:36px}
+.xsp-grid .xsp-card-channel{font-size:10px}
+@media(min-width:640px){.xsp-grid{grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:22px 16px}}
+
+
+/* Search posters are explicit, full-card play targets on touch devices. */
+.xsp-card-link{width:100%;padding:0;border:0;background:transparent;text-align:left;cursor:pointer}
+.xsp-card-play-overlay{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,transparent 45%,rgba(40,22,14,.30));color:#fffaf6;opacity:.0;transition:opacity 160ms ease}
+.xsp-card-play-overlay svg{width:42px;height:42px;padding:12px;border-radius:50%;background:linear-gradient(135deg,#c46a45,#984326);box-shadow:0 5px 16px rgba(45,22,12,.28)}
+.xsp-card-link:focus-visible .xsp-card-play-overlay,.xsp-card-link:active .xsp-card-play-overlay{opacity:1}
+@media(hover:hover){.xsp-card-link:hover .xsp-card-play-overlay{opacity:1}}
+
+
+/* Featured cinema artwork: full-bleed landscape image, no visible copy or overlays. */
+.xsp-hero { aspect-ratio:16/9; border:1px solid rgba(255,255,255,.82); border-radius:22px; background:#e8d9ce; isolation:isolate; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.xsp-hero > .xsp-thumb-image,.xsp-hero > .xsp-thumb-fallback { z-index:0; display:block; width:100%; height:100%; object-fit:cover; transition:transform 420ms cubic-bezier(.2,.7,.2,1); }
+.xsp-hero:focus-visible { outline:3px solid rgba(181,80,46,.5); outline-offset:4px; }
+.xsp-hero:active { transform:scale(.99); }
+@media(hover:hover) { .xsp-hero:hover { box-shadow:0 16px 34px rgba(120,60,40,.2),0 3px 9px rgba(120,60,40,.09); } .xsp-hero:hover > .xsp-thumb-image { transform:scale(1.018); } }
+@media(min-width:640px) { .xsp-hero { aspect-ratio:2.05/1; border-radius:28px; } }
+
+
+/* X-Series shelves: larger poster presence, closer title hierarchy and cleaner touch targets. */
+.xsp-rows { gap: 25px; margin-top: 22px; }
+.xsp-row-heading { margin-bottom: 7px; }
+.xsp-row-heading h2 { font-size: 19px; letter-spacing: -.035em; }
+.xsp-card-rail { gap: 13px; padding-top: 8px; padding-bottom: 15px; }
+.xsp-card { width: 46vw; max-width: 204px; flex-basis: 46vw; }
+.xsp-card-image { border-radius: 18px; box-shadow: 0 8px 20px rgba(65,39,25,.13),inset 0 1px 0 rgba(255,255,255,.35); }
+.xsp-card-copy { padding: 7px 1px 0; }
+.xsp-card-title { min-height: 36px; font-size: 14px; line-height: 18px; font-weight: 780; }
+.xsp-card-channel { margin-top: 2px; font-size: 10px; }
+.xsp-grid { gap: 20px 14px; }
+.xsp-grid .xsp-card-image { border-radius: 18px; }
+.xsp-grid .xsp-card-copy { padding-top: 8px; }
+.xsp-grid .xsp-card-title { min-height: 34px; font-size: 13px; line-height: 17px; }
+@media (min-width: 640px) {
+  .xsp-card { width: 196px; flex-basis: 196px; }
+  .xsp-card-rail { gap: 16px; }
+  .xsp-rows { gap: 30px; }
+}
+@media (max-width: 380px) {
+  .xsp-card { width: 47vw; flex-basis: 47vw; }
+}
+
+
+/* X-Series catalogue loading state: preserve the real poster/card geometry while data loads. */
+.xsp-hero-skeleton{position:relative;min-height:190px;isolation:isolate}
+.xsp-hero-skeleton::before{position:absolute;inset:0;z-index:-1;background:linear-gradient(110deg,#e8d9ce 8%,#f7eee7 18%,#e8d9ce 33%);background-size:220% 100%;content:"";animation:xsp-shimmer 1.35s linear infinite}
+.xsp-skeleton-copy{position:relative;z-index:1}
+.xsp-skeleton-copy span{background:rgba(111,72,53,.2)}
+.xsp-skeleton-play{position:absolute;right:18px;bottom:18px;width:48px;height:48px;border:1px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(255,250,246,.35);box-shadow:0 5px 20px rgba(55,35,25,.1)}
+.xsp-loading-rows{display:grid;gap:25px;margin:24px 0 8px}
+.xsp-loading-row{min-width:0}
+.xsp-loading-row-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;color:var(--xsp-ink);font-size:15px;font-weight:800;letter-spacing:-.02em}
+.xsp-loading-row-heading i{width:48px;height:8px;border-radius:99px;background:#e9ddd4}
+.xsp-loading-card-rail{display:flex;gap:12px;overflow:hidden;margin:0 -16px;padding:2px 16px 6px}
+.xsp-loading-card{width:42vw;max-width:190px;min-width:0;flex:0 0 42vw}
+.xsp-loading-poster{aspect-ratio:2/3;overflow:hidden;border-radius:20px;background:linear-gradient(105deg,#e9ded6 8%,#f8f1eb 18%,#e9ded6 33%);background-size:220% 100%;animation:xsp-shimmer 1.35s linear infinite;box-shadow:var(--xsp-card-shadow)}
+.xsp-loading-title,.xsp-loading-subtitle{display:block;height:10px;margin:10px 3px 0;border-radius:99px;background:linear-gradient(105deg,#e9ded6 8%,#f8f1eb 18%,#e9ded6 33%);background-size:220% 100%;animation:xsp-shimmer 1.35s linear infinite}
+.xsp-loading-title{width:78%}
+.xsp-loading-subtitle{width:48%;height:7px;margin-top:7px}
+@media(prefers-reduced-motion:reduce){.xsp-hero-skeleton::before,.xsp-loading-poster,.xsp-loading-title,.xsp-loading-subtitle{animation:none}}

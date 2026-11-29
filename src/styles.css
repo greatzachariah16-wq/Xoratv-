@@ -3732,3 +3732,705 @@ html[data-theme="dark"] {
 @media (prefers-reduced-motion: reduce) {
   .xora-home-shell main > div { animation: none !important; }
 }
+
+
+/* XSeries cinema watch refresh: wide YouTube-style stage with a compact mobile edge-to-edge player. */
+.xora-watch-main {
+  width: min(100%, 1480px);
+  max-width: 1480px;
+  margin-inline: auto;
+  padding: 18px clamp(12px, 2.4vw, 36px) 48px;
+}
+.xora-watch-player-sticky {
+  position: relative;
+  width: 100%;
+  aspect-ratio: auto;
+  min-width: 0;
+}
+.xora-watch-player {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  min-height: 0;
+  border-radius: clamp(12px, 1.4vw, 22px);
+  background: #080706;
+  box-shadow: 0 24px 64px rgba(0,0,0,.34), 0 1px 0 rgba(255,255,255,.08) inset;
+}
+.xora-watch-player > * {
+  position: absolute;
+  inset: 0;
+}
+.xora-watch-sourcebar {
+  display: flex;
+  min-height: 54px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 16px;
+  background: linear-gradient(110deg, #211813, #17110e);
+  color: #fff;
+}
+.xora-watch-source-label {
+  margin-right: auto;
+  color: rgba(255,255,255,.62);
+  font-size: 12px;
+}
+.xora-watch-source-feedback {
+  flex-basis: 100%;
+  color: #E9AA91;
+  font-size: 12px;
+}
+.xora-watch-primary:disabled {
+  cursor: wait;
+  opacity: .62;
+}
+.xora-watch-details {
+  margin-top: 16px;
+}
+@media (min-width: 1100px) {
+  .xora-watch-main {
+    padding-top: 24px;
+  }
+  .xora-watch-details {
+    padding: 22px 24px;
+    border-radius: 22px;
+  }
+  .xora-watch-title {
+    font-size: clamp(24px, 2vw, 32px);
+  }
+}
+@media (max-width: 640px) {
+  .xora-watch-main {
+    padding: 8px 0 32px;
+  }
+  .xora-watch-player {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .xora-watch-sourcebar {
+    margin: 8px 12px 0;
+    border-radius: 14px;
+  }
+  .xora-watch-details,
+  .xora-watch-settings,
+  .xora-watch-up-next {
+    margin-right: 14px;
+    margin-left: 14px;
+  }
+  .xora-watch-details {
+    margin-top: 14px;
+    padding: 16px;
+    border-radius: 22px;
+  }
+  .xora-watch-rail {
+    margin-right: -14px;
+    margin-left: -14px;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+}
+
+
+/* Xora Cinema watch page — warm cream, clay and terracotta, not a dark clone. */
+.xora-watch-page{
+  --watch-bg:#faf5ef;
+  --watch-surface:#fffdfa;
+  --watch-surface-soft:#f1e5dc;
+  --watch-line:rgba(86,55,37,.12);
+  --watch-text:#35251d;
+  --watch-muted:#806c5f;
+  --watch-accent-start:#c46a45;
+  --watch-accent-end:#984326;
+  background:linear-gradient(180deg,#fbf7f2 0%,#f3e8df 100%);
+  color:var(--watch-text);
+}
+.xora-watch-header{
+  background:rgba(250,246,240,.94);
+  border-bottom:1px solid rgba(86,55,37,.10);
+  box-shadow:0 5px 18px rgba(63,39,26,.045);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+.xora-watch-back{
+  background:linear-gradient(180deg,#fffefa,#f1e5dc);
+  color:#7c432d;
+  box-shadow:0 2px 8px rgba(91,55,35,.08),inset 0 1px 0 #fff;
+}
+.xora-watch-header-title{color:#35251d}
+.xora-watch-main{max-width:1120px;padding-top:18px}
+.xora-watch-player-sticky{border-radius:26px}
+.xora-watch-player{
+  border:1px solid rgba(255,255,255,.82);
+  border-radius:24px;
+  box-shadow:0 18px 44px rgba(74,43,27,.18),0 2px 8px rgba(74,43,27,.08);
+}
+.xora-watch-details,.xora-watch-settings{
+  border:1px solid rgba(105,69,47,.10);
+  background:linear-gradient(145deg,#fffefa 0%,#f7eee7 100%);
+  box-shadow:0 10px 28px rgba(80,49,31,.075),inset 0 1px 0 #fff;
+}
+.xora-watch-title,.xora-watch-settings-title,.xora-watch-section-heading h3{color:#35251d}
+.xora-watch-meta,.xora-watch-settings-subtitle{color:#806c5f}
+.xora-watch-genres span{
+  background:#efe1d7;
+  color:#75432e;
+  border:1px solid rgba(145,82,52,.10);
+}
+.xora-watch-action{
+  background:linear-gradient(180deg,#fffefa,#f0e3d9);
+  color:#684532;
+  box-shadow:0 3px 10px rgba(91,55,35,.07),inset 0 1px 0 #fff;
+}
+.xora-watch-action.is-active{
+  background:#b65332;
+  color:#fffaf6;
+}
+.xora-watch-description{color:#665247}
+.xora-watch-text-toggle,.xora-watch-section-heading a{color:#a4482a}
+.xora-watch-settings-trigger{color:#493326}
+.xora-watch-settings-content{color:#806c5f}
+.xora-watch-settings-content strong{color:#493326}
+.xora-watch-next-image{
+  border:1px solid rgba(255,255,255,.85);
+  box-shadow:0 8px 20px rgba(80,49,31,.10);
+}
+.xora-watch-next-title{color:#35251d}
+.xora-watch-next-meta{color:#806c5f}
+.xora-watch-player-message,.xora-watch-player-loading{background:#211712;color:#f8eee6}
+.xora-watch-primary{
+  background:linear-gradient(135deg,#c46a45,#984326);
+  color:#fffaf6;
+  box-shadow:0 5px 14px rgba(151,65,36,.20);
+}
+@media(min-width:900px){
+  .xora-watch-main{padding:24px 28px 40px}
+  .xora-watch-player-sticky{max-width:100%;margin-inline:auto}
+  .xora-watch-details{margin-top:22px;padding:24px}
+}
+@media(prefers-reduced-motion:reduce){
+  .xsp-card-play-overlay{transition:none}
+}
+
+
+/* Final Xora Cinema palette enforcement: the watch shell stays warm in every device theme. */
+.xora-watch-page {
+  --watch-bg: #faf5ef !important;
+  --watch-surface: #fffdfa !important;
+  --watch-surface-soft: #f1e5dc !important;
+  --watch-line: rgba(86,55,37,.12) !important;
+  --watch-text: #35251d !important;
+  --watch-muted: #806c5f !important;
+  background: linear-gradient(180deg,#fbf7f2 0%,#f3e8df 100%) !important;
+  color: #35251d !important;
+}
+.xora-watch-page .xora-watch-header {
+  background: rgba(250,246,240,.96) !important;
+  border-color: rgba(86,55,37,.10) !important;
+}
+.xora-watch-page .xora-watch-header-title,
+.xora-watch-page .xora-watch-title,
+.xora-watch-page .xora-watch-section-heading h3,
+.xora-watch-page .xora-watch-settings-title { color: #35251d !important; }
+.xora-watch-page .xora-watch-details,
+.xora-watch-page .xora-watch-settings {
+  background: linear-gradient(145deg,#fffefa 0%,#f7eee7 100%) !important;
+  border: 1px solid rgba(105,69,47,.10) !important;
+  box-shadow: 0 10px 28px rgba(80,49,31,.075), inset 0 1px 0 #fff !important;
+}
+.xora-watch-page .xora-watch-meta,
+.xora-watch-page .xora-watch-description,
+.xora-watch-page .xora-watch-settings-subtitle,
+.xora-watch-page .xora-watch-settings-content { color: #806c5f !important; }
+.xora-watch-page .xora-watch-player-message,
+.xora-watch-page .xora-watch-player-loading { background: #f1e5dc !important; color: #493326 !important; }
+.xora-watch-page .xora-watch-sourcebar {
+  background: #fffdfa !important;
+  border-color: rgba(105,69,47,.12) !important;
+  color: #493326 !important;
+}
+.xora-watch-page .xora-watch-source-label,
+.xora-watch-page .xora-watch-source-feedback { color: #806c5f !important; }
+.xora-watch-page .xora-watch-primary {
+  background: linear-gradient(135deg,#c46a45,#984326) !important;
+  color: #fffaf6 !important;
+}
+
+
+/* Xora Cinema: warm editorial watch layout and accessible external transport controls. */
+.xora-watch-page .xora-watch-header { background:rgba(250,246,240,.97)!important; }
+.xora-watch-header-inner { max-width:1120px; }
+.xora-watch-header-title { color:#35251d!important; font-size:13px; font-weight:820; letter-spacing:.11em; text-transform:uppercase; }
+.xora-watch-main { max-width:1120px; padding-top:18px; }
+.xora-watch-player-sticky { overflow:visible; }
+.xora-watch-player { border-radius:22px; background:#17110e; box-shadow:0 18px 42px rgba(74,43,27,.18),0 2px 8px rgba(74,43,27,.08); }
+.xora-watch-control-row { display:flex; align-items:center; gap:12px; min-height:64px; margin-top:10px; padding:9px 12px; border:1px solid rgba(105,69,47,.10); border-radius:20px; background:linear-gradient(145deg,#fffefa 0%,#f5eae2 100%); box-shadow:0 7px 20px rgba(80,49,31,.055),inset 0 1px 0 #fff; }
+.xora-watch-play-toggle { display:inline-flex; min-width:112px; min-height:44px; align-items:center; justify-content:center; gap:9px; padding:0 18px; border:0; border-radius:999px; background:linear-gradient(135deg,#c46a45,#984326); color:#fffaf6; box-shadow:0 5px 13px rgba(151,65,36,.18),inset 0 1px 0 rgba(255,255,255,.2); font-size:13px; font-weight:780; transition:transform 160ms ease,opacity 160ms ease; }
+.xora-watch-play-toggle:active { transform:scale(.97); }
+.xora-watch-play-toggle:focus-visible { outline:3px solid rgba(181,80,46,.35); outline-offset:3px; }
+.xora-watch-control-hint { color:#806c5f; font-size:11px; font-weight:620; }
+.xora-watch-details { margin-top:14px; }
+.xora-watch-title { font-size:clamp(23px,3.2vw,32px); letter-spacing:-.045em; }
+.xora-watch-up-next { margin-top:30px; }
+.xora-watch-section-heading h3 { font-size:20px; }
+.xora-watch-next-card { width:clamp(132px,17vw,176px); flex-basis:clamp(132px,17vw,176px); }
+@media(min-width:900px) {
+  .xora-watch-main { padding:26px 30px 44px; }
+  .xora-watch-player { border-radius:26px; }
+  .xora-watch-details { padding:26px; }
+  .xora-watch-control-row { min-height:70px; padding:12px 15px; }
+}
+@media(max-width:639px) {
+  .xora-watch-main { padding:10px 12px 28px; }
+  .xora-watch-player { border-radius:16px; }
+  .xora-watch-control-row { min-height:58px; margin-top:8px; padding:7px 9px; border-radius:16px; }
+  .xora-watch-play-toggle { min-width:100px; min-height:42px; }
+  .xora-watch-details { margin-top:12px; padding:17px 14px 15px; border-radius:22px; }
+}
+
+
+/* Anonymous Xora Cinema source selector */
+.xora-watch-provider-switch { margin-top:12px; padding:15px 16px 12px; border:1px solid rgba(105,69,47,.11); border-radius:20px; background:linear-gradient(145deg,#fffefa 0%,#f5eae2 100%); box-shadow:0 7px 20px rgba(80,49,31,.055),inset 0 1px 0 #fff; }
+.xora-watch-provider-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.xora-watch-provider-eyebrow { display:block; color:#b16a4d; font-size:9px; font-weight:850; letter-spacing:.16em; }
+.xora-watch-provider-heading h3 { margin:3px 0 0; color:#493326; font-size:15px; font-weight:800; letter-spacing:-.02em; }
+.xora-watch-provider-status { color:#927b6b; font-size:10px; font-weight:650; }
+.xora-watch-provider-options { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin-top:13px; }
+.xora-watch-provider-option { position:relative; display:flex; min-height:48px; align-items:center; justify-content:center; gap:7px; border:1px solid rgba(105,69,47,.13); border-radius:14px; background:rgba(255,255,255,.58); color:#6c5141; transition:background .18s ease,border-color .18s ease,transform .18s ease,box-shadow .18s ease; }
+.xora-watch-provider-option:active { transform:scale(.96); }
+.xora-watch-provider-option:focus-visible { outline:3px solid rgba(181,80,46,.3); outline-offset:2px; }
+.xora-watch-provider-number { font-size:13px; font-weight:850; font-variant-numeric:tabular-nums; letter-spacing:.02em; }
+.xora-watch-provider-dot { width:6px; height:6px; border-radius:50%; background:#c9b7a9; }
+.xora-watch-provider-option.is-active { border-color:rgba(174,77,44,.52); background:linear-gradient(145deg,#f7e4d8,#f0d4c4); color:#8e3e25; box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 4px 11px rgba(151,65,36,.09); }
+.xora-watch-provider-option.is-active .xora-watch-provider-dot { background:#b85c3b; box-shadow:0 0 0 3px rgba(184,92,59,.13); }
+.xora-watch-provider-option.is-loading { opacity:.62; }
+.xora-watch-provider-option:disabled:not(.is-active) { cursor:wait; }
+.xora-watch-provider-feedback { min-height:14px; margin:9px 1px 0; color:#927b6b; font-size:10px; font-weight:600; }
+@media(max-width:420px) { .xora-watch-provider-switch { padding:13px 12px 10px; border-radius:17px; } .xora-watch-provider-options { gap:6px; } .xora-watch-provider-option { min-height:44px; border-radius:12px; gap:5px; } .xora-watch-provider-number { font-size:12px; } }
+
+
+/* Xora Cinema watch-page refinement: warm editorial surfaces, compact details and poster-led recommendations. */
+.xora-watch-page {
+  --watch-bg: #F7F0E9;
+  --watch-surface: #FFFCF8;
+  --watch-surface-soft: #F1E5DC;
+  --watch-line: rgba(105,69,47,.12);
+  --watch-text: #38271F;
+  --watch-muted: #8B7668;
+  background: var(--watch-bg);
+  color: var(--watch-text);
+}
+.xora-watch-header { background: rgba(250,245,240,.96); border-bottom-color: rgba(105,69,47,.10); backdrop-filter: blur(16px); }
+.xora-watch-header-title { color: #493326; }
+.xora-watch-back { background: linear-gradient(145deg,#fffefa,#f0e3d9); color: #6C4937; box-shadow: 0 5px 16px rgba(80,49,31,.08),inset 0 1px 0 #fff; }
+.xora-watch-main { padding-top: 14px; }
+.xora-watch-player { border-radius: 22px; box-shadow: 0 18px 38px rgba(54,31,20,.20),0 1px 0 rgba(255,255,255,.7) inset; }
+.xora-watch-details {
+  margin-top: 14px;
+  padding: 17px 17px 15px;
+  border: 1px solid rgba(105,69,47,.10);
+  border-radius: 24px;
+  background: linear-gradient(145deg,#fffefa 0%,#f8eee6 100%);
+  box-shadow: 0 9px 25px rgba(80,49,31,.065),inset 0 1px 0 #fff;
+}
+.xora-watch-meta { margin-bottom: 5px; color: #987B68; font-size: 11px; font-weight: 700; letter-spacing: .035em; }
+.xora-watch-title { color: #38271F; font-size: clamp(23px,5.8vw,29px); line-height: 1.12; letter-spacing: -.045em; }
+.xora-watch-text-toggle { color: #A94F31; font-weight: 750; }
+.xora-watch-genres { gap: 6px; margin-top: 10px; }
+.xora-watch-genres span { min-height: 27px; padding-inline: 10px; background: #F0E2D8; color: #765441; font-size: 11px; font-weight: 650; }
+.xora-watch-actions { gap: 7px; margin-top: 12px; }
+.xora-watch-action { min-height: 40px; min-width: 86px; padding-inline: 13px; background: #F1E5DC; color: #684A39; box-shadow: inset 0 1px 0 rgba(255,255,255,.9); }
+.xora-watch-action.is-active { background: #F2DCCE; color: #9B462B; }
+.xora-watch-feedback { color: #A94F31; }
+.xora-watch-description-wrap { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(105,69,47,.11); }
+.xora-watch-description { color: #725E51; font-size: 12px; line-height: 1.58; -webkit-line-clamp: 2; }
+.xora-watch-description.is-expanded { display: block; }
+.xora-watch-settings { margin-top: 10px; border: 1px solid rgba(105,69,47,.10); background: linear-gradient(145deg,#fffefa,#f7eee7); box-shadow: 0 6px 18px rgba(80,49,31,.05),inset 0 1px 0 #fff; }
+.xora-watch-settings-trigger { min-height: 58px; color: #493326; }
+.xora-watch-settings-title { color: #493326; }
+.xora-watch-settings-subtitle,.xora-watch-settings-content { color: #927B6B; }
+.xora-watch-settings-content strong { color: #493326; }
+.xora-watch-up-next { margin-top: 23px; }
+.xora-watch-section-heading { margin-bottom: 11px; }
+.xora-watch-section-heading h3 { color: #38271F; font-size: 19px; letter-spacing: -.025em; }
+.xora-watch-section-heading a { color: #A94F31; }
+.xora-watch-rail { gap: 11px; margin-inline: -16px; padding: 2px 16px 14px; }
+.xora-watch-next-card { flex: 0 0 142px; border-radius: 17px; }
+.xora-watch-next-image { aspect-ratio: 2 / 3; border-radius: 17px; background: #E9D9CD; box-shadow: 0 7px 18px rgba(80,49,31,.12); }
+.xora-watch-next-image img { transition: transform 260ms ease; }
+.xora-watch-next-play { right: 8px; bottom: 8px; width: 30px; height: 30px; background: rgba(68,39,27,.78); box-shadow: 0 3px 10px rgba(0,0,0,.2); }
+.xora-watch-next-title { margin-top: 8px; color: #493326; font-size: 12px; font-weight: 750; line-height: 1.3; }
+.xora-watch-next-meta { margin-top: 3px; color: #927B6B; font-size: 10px; }
+.xora-watch-control-row { color: #725E51; }
+.xora-watch-control-hint { color: #927B6B; }
+@media (min-width: 640px) {
+  .xora-watch-main { padding: 18px 22px 36px; }
+  .xora-watch-details { padding: 21px 22px 18px; }
+  .xora-watch-next-card { flex-basis: 164px; }
+}
+@media (max-width: 420px) {
+  .xora-watch-main { padding-inline: 12px; }
+  .xora-watch-details { padding: 15px 14px 13px; border-radius: 21px; }
+  .xora-watch-next-card { flex-basis: 136px; }
+}
+
+/* Keep recommendation art in true portrait poster frames across browser flex layouts. */
+.xora-watch-page .xora-watch-next-card { flex: 0 0 142px !important; width: 142px; }
+.xora-watch-page .xora-watch-next-image {
+  display: block;
+  width: 100%;
+  height: 213px !important;
+  min-height: 213px;
+  aspect-ratio: auto !important;
+  flex: 0 0 213px;
+}
+@media (min-width: 640px) {
+  .xora-watch-page .xora-watch-next-card { flex-basis: 164px !important; width: 164px; }
+  .xora-watch-page .xora-watch-next-image { height: 246px !important; min-height: 246px; flex-basis: 246px; }
+}
+
+
+/* Mobile-first recommendation hierarchy: one clear next title, then a separate discovery shelf. */
+.xora-watch-featured-next {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  gap: 13px;
+  align-items: center;
+  padding: 10px;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid rgba(105,69,47,.12);
+  border-radius: 20px;
+  background: linear-gradient(135deg,#fffefa 0%,#f2e5db 100%);
+  color: #38271F;
+  box-shadow: 0 8px 22px rgba(80,49,31,.075),inset 0 1px 0 rgba(255,255,255,.95);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.xora-watch-featured-next:active { transform: scale(.99); }
+.xora-watch-featured-next-image {
+  position: relative;
+  display: block;
+  flex: 0 0 104px;
+  width: 104px;
+  height: 132px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: #e8d7ca;
+  box-shadow: 0 4px 12px rgba(63,39,26,.14);
+}
+.xora-watch-featured-next-image img { display:block; width:100%; height:100%; object-fit:cover; }
+.xora-watch-featured-next-play {
+  position:absolute;
+  right:7px;
+  bottom:7px;
+  display:grid;
+  width:29px;
+  height:29px;
+  place-items:center;
+  border-radius:50%;
+  background:rgba(61,37,26,.84);
+  color:#fffaf5;
+}
+.xora-watch-featured-next-copy {
+  display:flex;
+  min-width:0;
+  flex:1;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:6px;
+}
+.xora-watch-featured-next-kicker {
+  color:#A65A3D;
+  font-size:9px;
+  font-weight:850;
+  letter-spacing:.12em;
+}
+.xora-watch-featured-next-title {
+  display:-webkit-box;
+  overflow:hidden;
+  color:#38271F;
+  font-size:16px;
+  font-weight:800;
+  line-height:1.22;
+  letter-spacing:-.025em;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+}
+.xora-watch-featured-next-meta { color:#927B6B; font-size:11px; font-weight:650; }
+.xora-watch-featured-next-cta {
+  display:inline-flex;
+  min-height:30px;
+  align-items:center;
+  gap:6px;
+  margin-top:3px;
+  padding:0 11px;
+  border-radius:999px;
+  background:#A95032;
+  color:#fffaf5;
+  font-size:10px;
+  font-weight:800;
+}
+.xora-watch-you-may-like { margin-top:25px; }
+.xora-watch-you-may-like .xora-watch-section-heading { margin-bottom:10px; }
+.xora-watch-you-may-like .xora-watch-rail {
+  gap:11px;
+  margin-inline:-12px;
+  padding:2px 12px 14px;
+  scroll-padding-inline:12px;
+  overscroll-behavior-inline:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.xora-watch-you-may-like .xora-watch-next-card {
+  flex:0 0 136px;
+  width:136px;
+  min-width:0;
+}
+.xora-watch-you-may-like .xora-watch-next-image {
+  display:block;
+  width:100%;
+  height:204px !important;
+  min-height:204px;
+  flex:0 0 204px;
+  aspect-ratio:auto !important;
+}
+@media (min-width: 640px) {
+  .xora-watch-featured-next { gap:16px; padding:12px; }
+  .xora-watch-featured-next-image { flex-basis:116px; width:116px; height:148px; }
+  .xora-watch-featured-next-title { font-size:18px; }
+  .xora-watch-you-may-like .xora-watch-next-card { flex-basis:164px; width:164px; }
+  .xora-watch-you-may-like .xora-watch-next-image { height:246px !important; min-height:246px; flex-basis:246px; }
+}
+@media (max-width: 380px) {
+  .xora-watch-featured-next { gap:10px; padding:8px; border-radius:17px; }
+  .xora-watch-featured-next-image { flex-basis:92px; width:92px; height:120px; }
+  .xora-watch-featured-next-title { font-size:14px; }
+  .xora-watch-you-may-like .xora-watch-next-card { flex-basis:128px; width:128px; }
+  .xora-watch-you-may-like .xora-watch-next-image { height:192px !important; min-height:192px; flex-basis:192px; }
+}
+
+
+/* Restore the full-screen Watch cinema stage used by the landscape handoff. */
+.xora-watch-player:fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1000 !important;
+  display: grid !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  place-items: center !important;
+}
+.xora-watch-player:fullscreen > * {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: 100% !important;
+}
+
+/* Soft Xora identity: the chat-inspired clay mark and a quiet orbiting loader. */
+.xora-brand-mark {
+  position: relative;
+  display: inline-grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklch, var(--primary) 17%, white);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fffaf5 0%, #f5e5db 100%);
+  color: #a94d2d;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.95), 0 3px 9px rgba(116,65,43,.12);
+}
+.xora-brand-mark::after {
+  position: absolute;
+  inset: 3px;
+  border: 1px solid color-mix(in oklch, var(--primary) 15%, transparent);
+  border-radius: inherit;
+  content: "";
+}
+.xora-brand-mark > span {
+  position: relative;
+  z-index: 1;
+  margin: -2px 1px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.12em;
+}
+.xora-loading-mark {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  border: 1px solid color-mix(in oklch, var(--primary) 13%, var(--border));
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fffaf5, #f2e2d8);
+  color: #a94d2d;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.95), 0 8px 22px rgba(116,65,43,.10);
+}
+.xora-loading-mark-letter {
+  font-family: var(--font-display);
+  font-size: 31px;
+  font-weight: 600;
+  letter-spacing: -.12em;
+  transform: translateX(-2px);
+}
+.xora-loading-orbit {
+  position: absolute;
+  inset: -5px;
+  border: 2px solid color-mix(in oklch, var(--primary) 12%, transparent);
+  border-top-color: color-mix(in oklch, var(--primary) 78%, white);
+  border-right-color: color-mix(in oklch, var(--primary) 36%, transparent);
+  border-radius: 50%;
+  animation: xora-soft-orbit 1.35s cubic-bezier(.55,.15,.35,.85) infinite;
+}
+.xora-loading-caption {
+  margin-top: 25px;
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+  letter-spacing: .01em;
+}
+@keyframes xora-soft-orbit {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xora-loading-orbit { animation: none; }
+}
+
+
+/* Shared Xseris Cinema loader — original a670a03 dark and terracotta design; Cloudflare release. */
+.xora-cinema-loader {
+  --cl-emblem: clamp(58px, 11vmin, 96px);
+  --cl-bg: #f1e5dc;
+  --cl-ink: #493326;
+  /* Slightly deepened from #a94d2d so CINEMA text clears 4.5:1 on the cream card. */
+  --cl-accent: #a84d2d;
+  --cl-muted: #725e51;
+  --cl-track: rgba(169, 77, 45, .16);
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2vmin, 18px);
+  padding: 22px;
+  overflow: hidden;
+  text-align: center;
+  background: var(--cl-bg);
+  color: var(--cl-ink);
+}
+.xora-cinema-loader[data-variant="stage"] {
+  z-index: 25;
+}
+.xora-cinema-loader[data-variant="overlay"] {
+  z-index: 30;
+  pointer-events: none;
+  background: var(--cl-bg);
+}
+.xora-cinema-loader-emblem {
+  position: relative;
+  display: grid;
+  width: var(--cl-emblem);
+  height: var(--cl-emblem);
+  flex: 0 0 var(--cl-emblem);
+  place-items: center;
+  border: 1px solid rgba(255, 232, 217, .24);
+  border-radius: calc(var(--cl-emblem) * .34);
+  background: linear-gradient(145deg, #d27a54 0%, #b65031 58%, #873b26 100%);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, .34),
+    inset 0 1px 0 rgba(255, 255, 255, .34),
+    inset 0 -5px 12px rgba(83, 30, 17, .22);
+}
+.xora-cinema-loader-emblem::before {
+  position: absolute;
+  inset: -7px;
+  border: 1.5px solid rgba(226, 151, 115, .18);
+  border-top-color: #e5a17f;
+  border-right-color: rgba(229, 161, 127, .65);
+  border-radius: calc(var(--cl-emblem) * .34);
+  content: "";
+  animation: xora-cinema-orbit 1.5s linear infinite;
+}
+.xora-cinema-loader-emblem span {
+  color: #fff8f2;
+  font-size: calc(var(--cl-emblem) * .62);
+  font-weight: 800;
+  letter-spacing: -.09em;
+  line-height: 1;
+  transform: translateY(-2px);
+}
+.xora-cinema-loader-wordmark {
+  color: var(--cl-ink);
+  font-size: clamp(11px, 2.2vmin, 18px);
+  font-weight: 850;
+  letter-spacing: .22em;
+  line-height: 1.25;
+}
+.xora-cinema-loader-wordmark span {
+  color: var(--cl-accent);
+  font-weight: 700;
+}
+.xora-cinema-loader-title {
+  max-width: min(86%, 360px);
+  overflow: hidden;
+  margin: 0;
+  color: var(--cl-ink);
+  font-size: clamp(13px, 2.6vmin, 22px);
+  font-weight: 650;
+  letter-spacing: -.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xora-cinema-loader-track {
+  width: clamp(150px, 26vmin, 260px);
+  height: 3px;
+  flex: 0 0 3px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--cl-track);
+}
+.xora-cinema-loader-track span {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #a84b30, #e29a78);
+  box-shadow: 0 0 10px rgba(218, 126, 86, .35);
+  animation: xora-cinema-progress 1.55s ease-in-out infinite;
+}
+.xora-cinema-loader-caption {
+  margin: 0;
+  color: var(--cl-muted);
+  font-size: clamp(10px, 1.9vmin, 16px);
+  font-weight: 560;
+  letter-spacing: .035em;
+}
+@keyframes xora-cinema-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes xora-cinema-progress {
+  0% { transform: translateX(-110%); }
+  55% { transform: translateX(165%); }
+  100% { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xora-cinema-loader-emblem::before,
+  .xora-cinema-loader-track span {
+    animation-duration: 4s;
+  }
+}
+/* Xora website wordmark is owned by Logo.tsx; keep the shared site palette unchanged. */

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Play, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CinemaLoader } from "./CinemaLoader";
 import { trackEvent } from "@/lib/events";
 import { useDataSaver } from "@/lib/data-saver";
 import { useAuth } from "@/hooks/useAuth";
@@ -21,6 +22,70 @@ export interface ProviderEmbedPlayerProps {
   /** Clean, YouTube-controls-only presentation used by the Watch route. */
   cinemaMode?: boolean;
   externalPoster?: string | null;
+  onPlaybackError?: () => void;
+  /** Intercept the Watch poster's first Play tap for browser orientation. */
+  onBeforeFirstPlay?: (playerElement: HTMLElement) => Promise<boolean>;
+}
+
+type CinemaProvider = "vidsrc" | "cinesrc" | "bingeapi" | "twoembed" | "youtube" | "vimeo" | "other";
+
+function getCinemaProvider(value: string): CinemaProvider {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    if (host.includes("vidsrc")) return "vidsrc";
+    if (host.includes("cinesrc")) return "cinesrc";
+    if (host.includes("bingeapi")) return "bingeapi";
+    if (host.includes("2embed")) return "twoembed";
+    if (host.includes("youtube") || host.includes("youtu.be")) return "youtube";
+    if (host.includes("vimeo")) return "vimeo";
+  } catch {
+    // Invalid or relative iframe URLs use the generic fallback.
+  }
+  return "other";
+}
+
+function postCinemaPlaybackCommand(
+  target: Window,
+  targetOrigin: string,
+  provider: CinemaProvider,
+  action: "play" | "pause" | "mute" | "unmute",
+) {
+  if (!targetOrigin || targetOrigin === "null") return;
+  const send = (message: unknown) => target.postMessage(message, targetOrigin);
+
+  switch (provider) {
+    case "vidsrc":
+      send({ player: true, action });
+      break;
+    case "cinesrc":
+      send({
+        type: "cinesrc:command",
+        command: action === "mute" || action === "unmute" ? "setMuted" : action,
+        args: action === "mute" || action === "unmute" ? [action === "mute"] : [],
+      });
+      break;
+    case "bingeapi":
+      send({ source: "bingeapi_player_command", command: action });
+      break;
+    case "youtube":
+      send(JSON.stringify({
+        event: "command",
+        func: action === "play" ? "playVideo" : action === "pause" ? "pauseVideo" : action === "mute" ? "mute" : "unMute",
+        args: [],
+      }));
+      break;
+    case "vimeo":
+      send(JSON.stringify(
+        action === "mute" || action === "unmute"
+          ? { method: "setVolume", value: action === "mute" ? 0 : 1 }
+          : { method: action },
+      ));
+      break;
+    default:
+      // TwoEmbed and unknown embeds receive autoplay through their URL only.
+      // Do not send undocumented commands to providers that have no verified API.
+      break;
+  }
 }
 
 export function ProviderEmbedPlayer({
@@ -36,8 +101,13 @@ export function ProviderEmbedPlayer({
   onClose,
   cinemaMode = false,
   externalPoster,
+  onPlaybackError,
+  onBeforeFirstPlay,
 }: ProviderEmbedPlayerProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const playCommandTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const iframeLoadedRef = useRef(false);
+  const playerContainerRef = useRef<HTMLDivElement>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(Boolean(autoPlay));
   const [hasStarted, setHasStarted] = useState<boolean>(Boolean(autoPlay));
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
@@ -46,7 +116,20 @@ export function ProviderEmbedPlayer({
   const [playerClosed, setPlayerClosed] = useState(false);
   const [embedError, setEmbedError] = useState<number | null>(null);
   const [embedLoading, setEmbedLoading] = useState(false);
+  const [cinemaPhase, setCinemaPhase] = useState<"poster" | "preparing" | "ready" | "playing">(autoPlay ? "playing" : "poster");
   const [thumbnailIndex, setThumbnailIndex] = useState(0);
+  const cinemaPhaseRef = useRef<"poster" | "preparing" | "ready" | "playing">(autoPlay ? "playing" : "poster");
+  const preparationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preparationStartedRef = useRef(false);
+
+  const updateCinemaPhase = useCallback((phase: "poster" | "preparing" | "ready" | "playing") => {
+    cinemaPhaseRef.current = phase;
+    setCinemaPhase(phase);
+  }, []);
+  const clearProviderPlayRetries = useCallback(() => {
+    playCommandTimersRef.current.forEach((timer) => clearTimeout(timer));
+    playCommandTimersRef.current = [];
+  }, []);
   const { user } = useAuth();
 
   const embedSessionRef = useRef<{ sessionId: string; nonce: string; devId: string } | null>(null);
@@ -65,36 +148,131 @@ export function ProviderEmbedPlayer({
     setThumbnailFailed(false);
     setEmbedError(null);
     setEmbedLoading(false);
+    iframeLoadedRef.current = false;
+    updateCinemaPhase(autoPlay ? "playing" : "poster");
+    preparationStartedRef.current = false;
+    if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
+    preparationTimeoutRef.current = null;
     setThumbnailIndex(0);
-  }, [embedUrl, autoPlay]);
+  }, [embedUrl, autoPlay, updateCinemaPhase]);
 
   useEffect(() => {
     if (!isClient) return;
 
     const handleEmbedMessage = (event: MessageEvent) => {
+      const iframe = iframeRef.current;
+      if (!iframe || event.source !== iframe.contentWindow) return;
+
+      let expectedOrigin = "";
       try {
-        const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-        if (event.source !== iframeRef.current?.contentWindow) return;
-        if (data && data.event === "onStateChange") {
-          if (data.info === 1) {
-            setIsPlaying(true);
-            setEmbedLoading(false);
-          } else if (data.info === 2 || data.info === 0) {
-            setIsPlaying(false);
-          }
-        }
-        if (data && data.event === "onError" && [101, 150].includes(Number(data.info))) {
-          setEmbedError(Number(data.info));
-          setEmbedLoading(false);
-          setIsPlaying(false);
-        }
+        expectedOrigin = new URL(iframe.src).origin;
       } catch {
-        // ignore non-json messages from other extensions or iframes
+        return;
+      }
+      // Ignore messages from unrelated frames and unexpected origins.
+      if (event.origin !== expectedOrigin) return;
+
+      let parsed: unknown = event.data;
+      if (typeof parsed === "string") {
+        try { parsed = JSON.parse(parsed); } catch { return; }
+      }
+      if (!parsed || typeof parsed !== "object") return;
+      const data = parsed as Record<string, unknown>;
+      const nested = data.data && typeof data.data === "object"
+        ? data.data as Record<string, unknown>
+        : undefined;
+
+      const eventName = String(
+        data.event ?? data.type ?? data.action ?? data.name ?? data.status ?? "",
+      ).toLowerCase();
+      const nestedEvent = String(nested?.event ?? nested?.type ?? "").toLowerCase();
+      const providerSource = String(data.source ?? nested?.source ?? "").toLowerCase();
+      const playerStatus = String(
+        nested?.player_status ?? data.player_status ?? nested?.status ?? data.status ?? "",
+      ).toLowerCase();
+      const normalized = nestedEvent || eventName;
+      const provider = getCinemaProvider(iframe.src);
+      const isPlayingEvent =
+        (normalized.includes("play") && !normalized.includes("pause")) ||
+        playerStatus === "playing" || data.info === 1;
+      const isPausedEvent =
+        normalized.includes("pause") || normalized.includes("ended") ||
+        playerStatus === "paused" || data.info === 0 || data.info === 2;
+
+      // iframe load is not readiness. Only provider-originated player/media
+      // events can advance the XoraTV handshake.
+      const isCinemaPreparation = cinemaMode && cinemaPhaseRef.current === "preparing";
+      const isCineSrcReady = normalized.includes("loadedmetadata");
+      const isBingeReady =
+        providerSource === "bingeapi_player" &&
+        (["play", "time", "duration"].includes(normalized));
+      const isVidSrcReady =
+        (normalized.includes("player_event") || providerSource.includes("vidsrc")) &&
+        playerStatus === "playing";
+      const isYoutubeReady =
+        normalized.includes("onstatechange") && Number(data.info) === 1;
+      const isVimeoReady = normalized === "play";
+      const providerReady =
+        (provider === "cinesrc" && isCineSrcReady) ||
+        (provider === "bingeapi" && isBingeReady) ||
+        (provider === "vidsrc" && isVidSrcReady) ||
+        (provider === "youtube" && isYoutubeReady) ||
+        (provider === "vimeo" && isVimeoReady);
+
+      if (isCinemaPreparation && providerReady) {
+        clearProviderPlayRetries();
+        if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
+        preparationTimeoutRef.current = null;
+        // Stage-two Play is only a probe. Stop it as soon as the provider
+        // confirms readiness; the third XoraTV tap is the actual Play action.
+        try {
+          const targetOrigin = new URL(iframe.src).origin;
+          postCinemaPlaybackCommand(iframe.contentWindow!, targetOrigin, provider, "pause");
+        } catch {
+          // The branded ready state remains available; the final Play tap retries.
+        }
+        setIsPlaying(false);
+        setEmbedLoading(false);
+        updateCinemaPhase("ready");
+      } else if (
+        isCinemaPreparation &&
+        isPlayingEvent &&
+        ["vidsrc", "cinesrc", "bingeapi", "youtube", "vimeo"].includes(provider)
+      ) {
+        // Some providers report "playing" rather than a distinct ready event.
+        // Pause immediately and keep the provider UI covered by XoraTV.
+        try {
+          const targetOrigin = new URL(iframe.src).origin;
+          postCinemaPlaybackCommand(iframe.contentWindow!, targetOrigin, provider, "pause");
+        } catch {
+          // Ignore a transient cross-frame dispatch failure.
+        }
+        clearProviderPlayRetries();
+        if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
+        preparationTimeoutRef.current = null;
+        setIsPlaying(false);
+        setEmbedLoading(false);
+        updateCinemaPhase("ready");
+      } else if (isPlayingEvent && (!cinemaMode || cinemaPhaseRef.current === "playing")) {
+        setIsPlaying(true);
+        setEmbedLoading(false);
+      } else if (isPausedEvent) {
+        setIsPlaying(false);
+      }
+
+      if (
+        (data.event === "onError" && [101, 150].includes(Number(data.info))) ||
+        normalized.includes("error")
+      ) {
+        setEmbedError(Number(data.info) || 1);
+        setEmbedLoading(false);
+        setIsPlaying(false);
+        if (cinemaMode) onPlaybackError?.();
       }
     };
     window.addEventListener("message", handleEmbedMessage);
     return () => window.removeEventListener("message", handleEmbedMessage);
-  }, [isClient]);
+  }, [isClient, cinemaMode, onPlaybackError, clearProviderPlayRetries, updateCinemaPhase]);
 
   useEffect(() => {
     if (postId && isClient) {
@@ -117,6 +295,11 @@ export function ProviderEmbedPlayer({
       return () => clearTimeout(timer);
     }
   }, [postId, authorId, genre, feed, isClient]);
+
+  useEffect(() => {
+    if (!isClient) return;
+    window.dispatchEvent(new CustomEvent("xora:watch-playback-state", { detail: { playing: isPlaying } }));
+  }, [isClient, isPlaying]);
 
   useEffect(() => {
     if (!isClient || !isPlaying || !user || !postId) {
@@ -246,13 +429,17 @@ export function ProviderEmbedPlayer({
   ] : [];
   let embedSrc = embedUrl;
   if (cinemaMode && youtubeVideoId) {
-    embedSrc = `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&controls=1&enablejsapi=1${currentOrigin ? `&origin=${encodeURIComponent(currentOrigin)}` : ""}`;
+    embedSrc = `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?autoplay=0&playsinline=1&rel=0&controls=1&enablejsapi=1${currentOrigin ? `&origin=${encodeURIComponent(currentOrigin)}` : ""}`;
   }
   if (!(cinemaMode && youtubeVideoId) && !embedSrc.includes("enablejsapi=1") && !embedSrc.includes("/api/stream/embed/")) {
     embedSrc += (embedSrc.includes("?") ? "&" : "?") + "enablejsapi=1";
   }
   if (!(cinemaMode && youtubeVideoId) && currentOrigin && !embedSrc.includes("origin=") && !embedSrc.includes("/api/stream/embed/")) {
     embedSrc += `&origin=${encodeURIComponent(currentOrigin)}`;
+  }
+  if (embedSrc.includes("vimeo.com")) {
+    if (!/[?&]api=1(?:&|$)/.test(embedSrc)) embedSrc += "&api=1";
+    if (!/[?&]player_id=/.test(embedSrc)) embedSrc += "&player_id=xora-cinema-player";
   }
   if (!cinemaMode && dataSaver.maxBitrateKbps <= 667) {
     if (embedSrc.includes("youtube.com") || embedSrc.includes("youtube-nocookie.com")) {
@@ -264,23 +451,25 @@ export function ProviderEmbedPlayer({
         embedSrc += (embedSrc.includes("?") ? "&" : "?") + "quality=360p&dnt=1";
     }
   }
-  if (hasStarted && !(cinemaMode && youtubeVideoId)) {
-    if (embedSrc.includes("autoplay=0")) {
-      embedSrc = embedSrc.replace("autoplay=0", "autoplay=1");
-    } else if (!embedSrc.includes("autoplay=1")) {
-      embedSrc += (embedSrc.includes("?") ? "&" : "?") + "autoplay=1";
-    }
-  } else if (!(cinemaMode && youtubeVideoId)) {
-    if (embedSrc.includes("autoplay=1")) {
+  if (!cinemaMode) {
+    if (hasStarted) {
+      if (embedSrc.includes("autoplay=0")) {
+        embedSrc = embedSrc.replace("autoplay=0", "autoplay=1");
+      } else if (!embedSrc.includes("autoplay=1")) {
+        embedSrc += (embedSrc.includes("?") ? "&" : "?") + "autoplay=1";
+      }
+    } else if (embedSrc.includes("autoplay=1")) {
       embedSrc = embedSrc.replace("autoplay=1", "autoplay=0");
     } else if (!embedSrc.includes("autoplay=0")) {
       embedSrc += (embedSrc.includes("?") ? "&" : "?") + "autoplay=0";
     }
+  } else if (!embedSrc.includes("autoplay=0")) {
+    // Keep all cinematic providers paused until XoraTV's third tap.
+    embedSrc += (embedSrc.includes("?") ? "&" : "?") + "autoplay=0";
   }
 
   const togglePlayState = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
+    () => {
       const iframe = iframeRef.current;
       if (!iframe || !iframe.contentWindow) return;
 
@@ -289,26 +478,75 @@ export function ProviderEmbedPlayer({
 
       try {
         const targetWindow = iframe.contentWindow;
-        const ytCommand = nextPlaying ? "playVideo" : "pauseVideo";
-        targetWindow.postMessage(
-          JSON.stringify({ event: "command", func: ytCommand, args: [] }),
-          "*",
+        const targetOrigin = new URL(iframe.src).origin;
+        postCinemaPlaybackCommand(
+          targetWindow,
+          targetOrigin,
+          getCinemaProvider(iframe.src),
+          nextPlaying ? "play" : "pause",
         );
-        targetWindow.postMessage(
-          JSON.stringify({ type: "xora_player_cmd", action: nextPlaying ? "play" : "pause" }),
-          "*",
-        );
-        const vimeoAction = nextPlaying ? "play" : "pause";
-        targetWindow.postMessage(JSON.stringify({ method: vimeoAction }), "*");
       } catch (err) {
-        console.warn("[EmbedPlayer] PostMessage playback dispatch notice:", err);
+        console.warn("[EmbedPlayer] Provider playback dispatch notice:", err);
       }
     },
     [isPlaying],
   );
 
+  const sendAutomaticProviderPlay = useCallback(() => {
+    const iframe = iframeRef.current;
+    if (!cinemaMode || cinemaPhaseRef.current !== "preparing" || !iframe?.contentWindow) return;
+    let targetOrigin = "";
+    try {
+      targetOrigin = new URL(iframe.src).origin;
+    } catch {
+      return;
+    }
+    const provider = getCinemaProvider(iframe.src);
+    if (provider === "twoembed" || provider === "other") return;
+    // Keep the stage-two probe silent while XoraTV waits for the media-ready event.
+    postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "mute");
+    postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "play");
+  }, [cinemaMode]);
+
+  useEffect(() => {
+    clearProviderPlayRetries();
+    if (!cinemaMode || cinemaPhase !== "preparing" || !hasStarted) return;
+    preparationStartedRef.current = false;
+    // Retry the provider's documented Play command only while XoraTV's
+    // branded preparation screen remains in front of the iframe.
+    const retryDelays = [0, 350, 900, 1800, 3000];
+    playCommandTimersRef.current = retryDelays.map((delay) =>
+      setTimeout(() => {
+        if (iframeLoadedRef.current && cinemaPhaseRef.current === "preparing") {
+          preparationStartedRef.current = true;
+          sendAutomaticProviderPlay();
+        }
+      }, delay),
+    );
+    preparationTimeoutRef.current = setTimeout(() => {
+      if (cinemaPhaseRef.current !== "preparing") return;
+      clearProviderPlayRetries();
+      setEmbedLoading(false);
+      setEmbedError(2);
+      onPlaybackError?.();
+    }, 22000);
+    return () => {
+      clearProviderPlayRetries();
+      if (preparationTimeoutRef.current) clearTimeout(preparationTimeoutRef.current);
+      preparationTimeoutRef.current = null;
+    };
+  }, [cinemaMode, cinemaPhase, hasStarted, embedUrl, clearProviderPlayRetries, sendAutomaticProviderPlay, onPlaybackError]);
+
+  useEffect(() => {
+    if (!cinemaMode) return;
+    const handleExternalToggle = () => togglePlayState();
+    window.addEventListener("xora:watch-playback-toggle", handleExternalToggle);
+    return () => window.removeEventListener("xora:watch-playback-toggle", handleExternalToggle);
+  }, [cinemaMode, togglePlayState]);
+
   return (
     <div
+      ref={playerContainerRef}
       className={cn(
         "group relative overflow-hidden bg-black flex items-center justify-center select-none",
         vertical
@@ -354,9 +592,8 @@ export function ProviderEmbedPlayer({
       ) : embedError && cinemaMode ? (
         <div className="absolute inset-0 grid place-items-center bg-[#1E1713] p-5 text-center text-white">
           <div className="max-w-xs">
-            <p className="text-base font-semibold">This video can’t play here</p>
-            <p className="mt-2 text-sm leading-6 text-white/70">The video owner has disabled playback on other websites. You can continue on YouTube.</p>
-            {youtubeWatchUrl ? <a href={youtubeWatchUrl} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#C0583A] to-[#9C3F27] px-5 text-sm font-semibold text-white">Open on YouTube</a> : null}
+            <p className="text-base font-semibold">This stream couldn’t load</p>
+            <p className="mt-2 text-sm leading-6 text-white/70">Please hold on while we try the next stream.</p>
           </div>
         </div>
       ) : !hasStarted ? (
@@ -388,11 +625,18 @@ export function ProviderEmbedPlayer({
           {!cinemaMode ? <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/75 to-transparent" /> : null}
           <button
             type="button"
-            onClick={() => {
+            onClick={async (event) => {
+              if (cinemaMode && onBeforeFirstPlay) {
+                const handled = await onBeforeFirstPlay(playerContainerRef.current ?? event.currentTarget);
+                if (handled) return;
+              }
               setEmbedError(null);
               setEmbedLoading(true);
               setHasStarted(true);
               setIsPlaying(false);
+              iframeLoadedRef.current = false;
+              preparationStartedRef.current = false;
+              if (cinemaMode) updateCinemaPhase("preparing");
             }}
             aria-label="Play video"
             className="press absolute inset-0 grid place-items-center"
@@ -408,16 +652,36 @@ export function ProviderEmbedPlayer({
           src={embedSrc}
           title={title}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          sandbox={cinemaMode ? "allow-scripts allow-same-origin allow-forms allow-presentation" : undefined}
           allowFullScreen
           loading="eager"
           referrerPolicy="strict-origin-when-cross-origin"
-          className={cn("h-full w-full border-0 pointer-events-auto", cinemaMode ? "rounded-none" : "rounded-2xl", cinemaMode && embedLoading && "opacity-0")}
+          className={cn(
+            "h-full w-full border-0 pointer-events-auto",
+            cinemaMode ? "rounded-none" : "rounded-2xl",
+            cinemaMode && cinemaPhase !== "playing" && "opacity-0",
+          )}
+          onError={() => {
+            if (cinemaMode) {
+              setEmbedLoading(false);
+              onPlaybackError?.();
+            }
+          }}
           onLoad={() => {
-            if (cinemaMode) setEmbedLoading(false);
+            if (cinemaMode) {
+              // A frame load only means the document arrived. Keep the
+              // branded cover in place until a provider event confirms ready.
+              iframeLoadedRef.current = true;
+              if (cinemaPhaseRef.current === "preparing" && !preparationStartedRef.current) {
+                preparationStartedRef.current = true;
+                sendAutomaticProviderPlay();
+              }
+            }
             const target = iframeRef.current?.contentWindow;
             if (target && cinemaMode && youtubeVideoId) {
-              target.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onStateChange"] }), "*");
-              target.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onError"] }), "*");
+              const targetOrigin = new URL(iframeRef.current!.src).origin;
+              target.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onStateChange"] }), targetOrigin);
+              target.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onError"] }), targetOrigin);
             }
           }}
         />
@@ -427,16 +691,47 @@ export function ProviderEmbedPlayer({
         </div>
       )}
 
-      {cinemaMode && hasStarted && embedLoading && !embedError ? (
-        <div className="absolute inset-0 grid place-items-center bg-black" role="status" aria-label="Loading video">
-          <span className="size-9 animate-spin rounded-full border-[3px] border-white/20 border-t-[#C0583A]" />
+      {cinemaMode && hasStarted && cinemaPhase === "preparing" && !embedError ? (
+        <CinemaLoader stage="starting" title={title} variant="overlay" />
+      ) : null}
+
+      {cinemaMode && hasStarted && cinemaPhase === "ready" && !embedError ? (
+        <div className="absolute inset-0 z-30 grid place-items-center bg-[#17120F] px-6 text-center text-white">
+          <div className="flex max-w-sm flex-col items-center">
+            <span className="mb-5 grid size-14 place-items-center rounded-2xl border border-[#C0583A]/50 bg-[#C0583A]/15 text-sm font-black tracking-[0.18em] text-[#F1B19B]">X</span>
+            <p className="text-xs font-extrabold tracking-[0.28em] text-[#E7A18A]">XORATV CINEMA</p>
+            <h3 className="mt-3 text-xl font-semibold">Your video is ready</h3>
+            <p className="mt-2 text-sm text-white/65">Tap Play to begin watching.</p>
+            <button
+              type="button"
+              onClick={() => {
+                const iframe = iframeRef.current;
+                if (!iframe?.contentWindow) return;
+                try {
+                  const targetOrigin = new URL(iframe.src).origin;
+                  const provider = getCinemaProvider(iframe.src);
+                  postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "unmute");
+                  postCinemaPlaybackCommand(iframe.contentWindow, targetOrigin, provider, "play");
+                  setIsPlaying(true);
+                  setEmbedLoading(false);
+                  updateCinemaPhase("playing");
+                } catch {
+                  setEmbedError(2);
+                  onPlaybackError?.();
+                }
+              }}
+              className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#C0583A] to-[#9C3F27] px-7 text-sm font-bold text-white shadow-[0_10px_28px_rgba(156,63,39,.3)] transition active:scale-[.98]"
+            >
+              <Play className="size-4 fill-current" /> Play
+            </button>
+          </div>
         </div>
       ) : null}
 
       {!cinemaMode && !playerClosed && hasStarted && !isPlaying ? (
         <button
           type="button"
-          onClick={togglePlayState}
+          onClick={(event) => { event.stopPropagation(); togglePlayState(); }}
           aria-label="Play video"
           className="press absolute inset-0 z-30 grid place-items-center bg-black/10"
         >
