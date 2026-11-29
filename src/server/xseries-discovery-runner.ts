@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { runCrawlerCycle } from "../crawler/engine";
-import { type XserisCandidate } from "../lib/xseris/types";
+import { XSERIS_CATEGORIES, type XserisCandidate, type XserisCategory } from "../lib/xseris/types";
 import { checkFirebaseAdminStatus, xseriesDbRead, xseriesDbWrite } from "./xseries-service-account";
 
 let timer: NodeJS.Timeout | null = null;
@@ -75,7 +75,9 @@ export async function runXseriesDiscoveryCycle(): Promise<{
         release_year: typeof c.releaseYear === "number" ? c.releaseYear : null,
         language: null,
         status: "pending_review",
-        categories: Array.isArray(c.genres) ? c.genres.filter((g: string) => g) : [],
+        categories: Array.isArray(c.genres)
+          ? c.genres.filter((genre): genre is XserisCategory => XSERIS_CATEGORIES.includes(genre as XserisCategory))
+          : [],
         created_at: now,
         updated_at: now,
         last_checked: now,
