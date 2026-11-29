@@ -223,7 +223,7 @@ function WatchPage() {
     queryKey: ["movie-stream-resolve", activeId],
     queryFn: () => fetchMovieStream(activeId, undefined, undefined, { waitForColdStart: true }),
     enabled: Boolean(activeId) && warmupSettled,
-    retry: 2,
+    retry: false,
     staleTime: 10 * 60 * 1000,
   });
   const isStreamLoading = Boolean(activeId) && (warmup.state !== "awake" || isStreamQueryLoading);
@@ -492,7 +492,7 @@ function WatchPage() {
               <div className="xora-watch-player-message">
                 <Film size={30} aria-hidden="true" />
                 <p>{"The selected source could not prepare this stream. Please retry or choose another source."}</p>
-                <button type="button" className="xora-watch-primary" onClick={retrySelectedSource} disabled={selectedSourceSlot === null || switchingProviderSlot !== null}>
+                <button type="button" className="xora-watch-primary" onClick={retrySelectedSource} disabled={switchingProviderSlot !== null}>
                   Retry {selectedSourceSlot === null ? "source" : sourceLabels[selectedSourceSlot]}
                 </button>
               </div>
