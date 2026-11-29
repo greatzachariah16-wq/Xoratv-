@@ -43,8 +43,6 @@ async function fetchAllMovies(): Promise<XTvSeriesItem[]> {
   }
 }
 
-const CINEPRO_AUTO_WAIT_MS = 25_000;
-
 type ProviderAttempt = { provider: string; status: string; reason?: string };
 
 class StreamResolutionError extends Error {
@@ -180,13 +178,10 @@ function WatchPage() {
   const navigate = useNavigate();
   const { id } = Route.useSearch();
   const warmup = useCineproWarmup();
-  const [autoWaitElapsed, setAutoWaitElapsed] = useState(false);
-  const warmupSettled = warmup.state === "awake" || warmup.state === "unavailable" || autoWaitElapsed;
+  const warmupSettled = warmup.state === "awake";
 
   useEffect(() => {
     void startCineproWarmup();
-    const timer = window.setTimeout(() => setAutoWaitElapsed(true), CINEPRO_AUTO_WAIT_MS);
-    return () => window.clearTimeout(timer);
   }, []);
   const [titleExpanded, setTitleExpanded] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
@@ -231,7 +226,7 @@ function WatchPage() {
     retry: 2,
     staleTime: 10 * 60 * 1000,
   });
-  const isStreamLoading = Boolean(activeId) && (!warmupSettled || isStreamQueryLoading);
+  const isStreamLoading = Boolean(activeId) && (warmup.state !== "awake" || isStreamQueryLoading);
   const activeStreamData = fallbackStream || streamData;
   const streamUrl = activeStreamData?.streamUrl || "";
   const originalUrl = activeStreamData?.originalUrl || streamUrl;
@@ -479,7 +474,15 @@ function WatchPage() {
       <main className="xora-watch-main">
         <div className="xora-watch-player-sticky">
           <div className="xora-watch-player">
-            {isStreamLoading && !streamUrl ? (
+            {warmup.state === "unavailable" && !streamUrl ? (
+              <div className="xora-watch-player-message">
+                <Film size={30} aria-hidden="true" />
+                <p>Source 1 has not confirmed readiness yet. It remains selected; no alternate source was started.</p>
+                <button type="button" className="xora-watch-primary" onClick={() => void startCineproWarmup()}>
+                  Retry Source 1
+                </button>
+              </div>
+            ) : isStreamLoading && !streamUrl ? (
               <CinemaLoader
                 stage="resolving"
                 title={displayTitle}
@@ -511,6 +514,11 @@ function WatchPage() {
                 source={activeStreamData?.sourceType || activeMovie?.provider}
                 onPlaybackError={() => {
                   setPlaybackFailed(true);
+                  if (activeStreamData?.provider === "cinepro") {
+                    setFallbackMessage("Source 1 playback failed. Source 1 remains selected; retry it or manually choose another source.");
+                    setProviderSwitchMessage("Source 1 is still selected. No automatic source switch was made.");
+                    return;
+                  }
                   setProviderSwitchMessage("Playback failed. XoraTV is looking for another source…");
                   void tryAnotherSource();
                 }}
