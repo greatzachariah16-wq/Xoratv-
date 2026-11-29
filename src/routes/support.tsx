@@ -74,7 +74,11 @@ function SupportHero() {
 function UserTicketsList() {
   const { user } = useAuth();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
-  useEffect(() => { if (!user) { setTickets([]); return; } return subscribeToUserSupportTickets(user.id, setTickets); }, [user?.id]);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) { setTickets([]); return; }
+    return subscribeToUserSupportTickets(userId, setTickets);
+  }, [userId]);
   if (!user || tickets.length === 0) return null;
   return <section className="mt-7 rounded-[26px] border border-[#e8d9cd] bg-[#fffdf9] p-5 shadow-[0_15px_40px_-35px_rgba(55,37,27,.35)] sm:p-7">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="inline-flex items-center gap-2 text-[9px] font-bold uppercase tracking-[.2em] text-[#a65337]"><MessageSquare className="size-3.5"/>Your support inbox</p><h2 className="mt-2 font-editorial text-2xl text-[#3d3029]">My support requests</h2><p className="mt-1 text-xs text-[#8a786c]">Your ticket history and replies from the Xora team.</p></div><span className="rounded-full border border-[#eadbd0] bg-[#f8f0e9] px-3 py-1.5 text-[10px] font-semibold text-[#956047]">{tickets.length} {tickets.length === 1 ? "request" : "requests"}</span></div>
