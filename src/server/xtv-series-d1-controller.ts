@@ -14,7 +14,7 @@ interface TitleRow {
   id: number; tmdb_id: number; media_type: "movie" | "tv"; title: string;
   original_title: string | null; overview: string | null; release_date: string | null;
   release_year: number | null; poster_path: string | null; backdrop_path: string | null;
-  genres_json: string; vote_average: number | null; runtime_minutes: number | null;
+  genres_json: string; vote_average: number | null; popularity: number | null; vote_count: number | null; runtime_minutes: number | null;
   category: string | null; match_status: string; is_published: number;
   created_at: string; updated_at: string;
 }
