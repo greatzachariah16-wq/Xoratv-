@@ -161,3 +161,22 @@
 .xsp-loading-title{width:78%}
 .xsp-loading-subtitle{width:48%;height:7px;margin-top:7px}
 @media(prefers-reduced-motion:reduce){.xsp-hero-skeleton::before,.xsp-loading-poster,.xsp-loading-title,.xsp-loading-subtitle{animation:none}}
+
+
+/* XSeries discovery: vertical infinite shelves with independent horizontal swipe. */
+.xsp-infinite-shelves{display:grid;gap:26px;min-width:0;margin-top:22px;padding-bottom:12px}
+.xsp-category-section{min-width:0;overflow:visible}
+.xsp-category-section .xsp-row-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px;padding-inline:1px}
+.xsp-category-section .xsp-row-heading h2{margin:0;color:var(--xsp-ink);font-size:19px;font-weight:820;letter-spacing:-.04em}
+.xsp-card-rail{display:flex;width:calc(100% + 32px);gap:13px;overflow-x:auto;overflow-y:visible;margin:0 -16px;padding:8px 16px 18px;scroll-padding-inline:16px;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.xsp-card-rail::-webkit-scrollbar{display:none}
+.xsp-card-rail>.xsp-card{width:44vw;max-width:204px;min-width:0;flex:0 0 44vw;scroll-snap-align:start}
+.xsp-card-rail .xsp-card-image{aspect-ratio:2/3}
+.xsp-card-rail .xsp-card-copy{padding:8px 2px 0}
+.xsp-card-rail .xsp-card-title{font-size:13px;line-height:18px;min-height:36px}
+.xsp-search-results-rail{display:flex;gap:13px;overflow-x:auto;margin:0 -16px;padding:8px 16px 18px;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.xsp-search-results-rail::-webkit-scrollbar{display:none}
+.xsp-search-results-rail>.xsp-card{width:44vw;max-width:204px;flex:0 0 44vw;scroll-snap-align:start}
+.xsp-catalogue-sentinel{display:block;width:100%;height:2px;min-height:2px;pointer-events:none}
+@media(min-width:640px){.xsp-infinite-shelves{gap:32px}.xsp-card-rail>.xsp-card,.xsp-search-results-rail>.xsp-card{width:190px;flex-basis:190px}.xsp-card-rail,.xsp-search-results-rail{gap:16px}}
+@media(max-width:380px){.xsp-card-rail>.xsp-card,.xsp-search-results-rail>.xsp-card{width:47vw;flex-basis:47vw}}
