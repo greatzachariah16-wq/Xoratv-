@@ -177,13 +177,14 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       const parsed = rawId.match(/^(movie|tv)_(\d+)$/);
       const fallbackTmdbId = /^\d+$/.test(rawId) ? Number(rawId) : 0;
       const tmdbId = parsed ? Number(parsed[2]) : fallbackTmdbId;
-      const requestedType: "movie" | "tv" = parsed?.[1] === "tv" ? "tv" : text(url.searchParams.get("mediaType")) === "tv" ? "tv" : "movie";
+      const isTvRequest = parsed?.[1] === "tv" || text(url.searchParams.get("mediaType")) === "tv";
+      const requestedType: "movie" | "tv" = isTvRequest ? "tv" : "movie";
       const season = int(url.searchParams.get("season"), 0);
       const episode = int(url.searchParams.get("episode"), 0);
       if (!tmdbId || !Number.isSafeInteger(tmdbId) || tmdbId < 1) {
         return json({ ok: false, error: "A valid XSeries title ID is required." }, 400);
       }
-      if (requestedType === "tv" && (season < 1 || episode < 1)) {
+      if (isTvRequest && (season < 1 || episode < 1)) {
         return json({ ok: false, error: "TV playback requires a season and episode number." }, 400);
       }
 
@@ -197,10 +198,10 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
 
       const lookup: XSeriesLookup = {
         tmdbId,
-        mediaKind: requestedType === "movie" ? "movie" as const : "episode" as const,
+        mediaKind: isTvRequest ? "episode" as const : "movie" as const,
         title: titleRow.title,
         ...(titleRow.release_year ? { releaseYear: titleRow.release_year } : {}),
-        ...(requestedType === "tv" ? { season, episode } : {}),
+        ...(isTvRequest ? { season, episode } : {}),
         platform: url.searchParams.get("platform") === "native" ? "native" : "web",
       };
       const sourceSlotRaw = url.searchParams.get("source");
