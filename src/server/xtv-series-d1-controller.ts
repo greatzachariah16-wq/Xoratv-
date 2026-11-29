@@ -215,7 +215,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       };
       const sourceSlotRaw = url.searchParams.get("source");
       const sourceSlot = sourceSlotRaw === null ? null : Number(sourceSlotRaw);
-      if (sourceSlot !== null && (!Number.isInteger(sourceSlot) || sourceSlot < 0 || sourceSlot >= XSERIES_PROVIDER_SLOT_ORDER.length)) {
+      if (sourceSlot !== null && (!Number.isInteger(sourceSlot) || sourceSlot < 2 || sourceSlot >= XSERIES_PROVIDER_SLOT_ORDER.length || !XSERIES_PROVIDER_SLOT_ORDER[sourceSlot])) {
         return json({ ok: false, error: "Invalid playback source selection." }, 400);
       }
       const excludedProviders = url.searchParams.getAll("exclude")
@@ -223,7 +223,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
         .map((value) => value.trim())
         .filter((value): value is "twoembed" | "cinesrc" | "bingeapi" =>
           ["twoembed", "cinesrc", "bingeapi"].includes(value));
-      const selectedProvider = sourceSlot === null ? undefined : XSERIES_PROVIDER_SLOT_ORDER[sourceSlot];
+      const selectedProvider = sourceSlot === null ? undefined : XSERIES_PROVIDER_SLOT_ORDER[sourceSlot] || undefined;
       // Sources 1 and 2 have been retired. Automatic and manual resolution can
       // only reach the three retained providers (former Sources 3, 4 and 5).
       const resolution = await resolveXSeriesWithFallback(
