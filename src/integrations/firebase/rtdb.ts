@@ -542,6 +542,7 @@ export interface XTvSeriesItem {
   videoUrl?: string;
   streamUrl?: string;
   thumbnailUrl?: string;
+  backdropUrl?: string;
   provider?: "youtube" | "vimeo" | "dailymotion" | "open" | "xseries" | string;
   durationSeconds?: number;
   createdAt: string;
