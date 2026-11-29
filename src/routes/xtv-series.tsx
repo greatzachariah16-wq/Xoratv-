@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Film, Play, Search, X } from "lucide-react";
+import { ArrowLeft, Film, Play, Search, X } from "lucide-react";
 import { AppShell } from "@/components/xora/AppShell";
 import type { XTvSeriesItem } from "@/integrations/firebase/rtdb";
 import { XoraInHouseAd } from "@/components/ads/XoraInHouseAd";
@@ -222,20 +222,6 @@ function XTvSeriesPage() {
   const hasMoreSearchResults = tmdbSearchData ? tmdbSearchData.page < tmdbSearchData.totalPages : isSearchPending;
   const featured = filtered[0];
   const shelves = filtered.slice(featured ? 1 : 0);
-  const categoryRows = useMemo(() => {
-    const grouped = new Map<string, XTvSeriesItem[]>();
-    shelves.forEach((item) => {
-      const category = primaryCategory(item);
-      grouped.set(category, [...(grouped.get(category) || []), item]);
-    });
-    return Array.from(grouped.entries()).sort(([a], [b]) => {
-      const ai = CATEGORY_ORDER.indexOf(a), bi = CATEGORY_ORDER.indexOf(b);
-      if (ai < 0 && bi < 0) return a.localeCompare(b);
-      if (ai < 0) return 1;
-      if (bi < 0) return -1;
-      return ai - bi;
-    });
-  }, [shelves]);
   const gridItems = activeGridCategory ? filtered.filter((item) => (item.categories?.length ? item.categories : [primaryCategory(item)]).includes(activeGridCategory)) : [];
 
   useEffect(() => {
@@ -341,6 +327,8 @@ function XTvSeriesPage() {
                 </div>
                 <h2>{activeGridCategory}</h2>
                 <div className="xsp-grid">{gridItems.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl || item.backdropUrl} grid />)}</div>
+                <div ref={catalogueSentinelRef} className="xsp-catalogue-sentinel" aria-hidden="true" />
+                {isFetching ? <p className="xsp-muted" role="status">Loading more movies…</p> : null}
               </section>
             ) : (
               <>
@@ -374,18 +362,13 @@ function XTvSeriesPage() {
                   <XoraInHouseAd placement="xseries_feed" variant="banner" className="xsp-sponsored-ad" collapseWhenEmpty onAvailabilityChange={setLibraryAdAvailable} />
                 </div>
 
-                {categoryRows.length ? (
-                  <section className="xsp-rows" aria-label="More to watch">
-                    <div className="xsp-rows-title"><h2>More to watch</h2></div>
-                    {categoryRows.map(([category, items]) => (
-                      <section className="xsp-category-section" key={category} aria-label={category + " titles"}>
-                        <div className="xsp-row-heading">
-                          <h2>{category}</h2>
-                          <button type="button" onClick={() => setActiveGridCategory(category)}>See all <ChevronRight size={15} /></button>
-                        </div>
-                        <div className="xsp-card-rail">{items.slice(0, 10).map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl || item.backdropUrl} />)}</div>
-                      </section>
-                    ))}
+                {shelves.length ? (
+                  <section className="xsp-grid-view" aria-label="More movies">
+                    <div className="xsp-section-heading"><h2>More to watch</h2><span className="xsp-muted">{filtered.length.toLocaleString()} loaded</span></div>
+                    <div className="xsp-grid">{shelves.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl || item.backdropUrl} grid />)}</div>
+                    <div ref={catalogueSentinelRef} className="xsp-catalogue-sentinel" aria-hidden="true" />
+                    {isFetching ? <p className="xsp-muted" role="status">Loading more movies…</p> : null}
+                    {!catalogueData?.hasMore && catalogueData?.seedComplete ? <p className="xsp-muted">You’re all caught up.</p> : null}
                   </section>
                 ) : isFetching ? (
                   <section className="xsp-loading-rows" aria-label="Loading movie categories">
