@@ -83,7 +83,7 @@ function MenuPage() {
       {filteredGroups.map(group => <section key={group.label} className="mb-7">
         <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-[.16em] text-muted-foreground">{group.label}</h2>
         <div className="overflow-hidden rounded-[20px] border border-border bg-surface shadow-sm">
-          {group.items.map((item, index) => { const Icon = item.icon; const target = item.to === "/profile" ? (username ? "/profile/$username" : "/auth") : item.to; return <Link key={item.to} to={target as never} params={item.to === "/profile" && username ? { username } : undefined} className={"flex min-h-[68px] items-center gap-3 px-4 transition hover:bg-secondary/70 " + (index ? "border-t border-border/70" : "")}>
+          {group.items.map((item, index) => { const Icon = item.icon; const target = item.to === "/profile" ? (username ? "/profile/$username" : "/auth") : item.to; return <Link key={item.to} to={target as never} params={(item.to === "/profile" && username ? { username } : undefined) as never} className={"flex min-h-[68px] items-center gap-3 px-4 transition hover:bg-secondary/70 " + (index ? "border-t border-border/70" : "")}>
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-foreground"><Icon className="size-[19px]"/></span>
             <span className="min-w-0 flex-1"><strong className="block text-sm">{item.label}</strong><span className="mt-0.5 block text-[11px] text-muted-foreground">{item.detail}</span></span>
             {item.to === "/wallet" && balance > 0 ? <span className="text-xs font-semibold tabular-nums">₦{balance.toLocaleString()}</span> : null}
