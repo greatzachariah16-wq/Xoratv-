@@ -66,11 +66,6 @@ function embedUrl(provider: "twoembed" | "cinesrc" | "bingeapi", lookup: XSeries
       ? `https://cinesrc.st/embed/movie/${id}`
       : `https://cinesrc.st/embed/tv/${id}?s=${lookup.season}&e=${lookup.episode}`;
   }
-  if (provider === "bingeapi") {
-    return lookup.mediaKind === "movie"
-      ? `https://bingeapi.st/embed/movie/${id}`
-      : `https://bingeapi.st/embed/tv/${id}/${lookup.season}/${lookup.episode}`;
-  }
   return lookup.mediaKind === "movie"
     ? `https://bingeapi.st/embed/movie/${id}`
     : `https://bingeapi.st/embed/tv/${id}/${lookup.season}/${lookup.episode}`;
