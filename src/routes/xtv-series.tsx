@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Film, Play, Search, X } from "lucide-react";
+import { Film, Play, Search, X } from "lucide-react";
 import { AppShell } from "@/components/xora/AppShell";
 import type { XTvSeriesItem } from "@/integrations/firebase/rtdb";
 import { XoraInHouseAd } from "@/components/ads/XoraInHouseAd";
@@ -141,7 +141,6 @@ function XTvSeriesPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [searchResults, setSearchResults] = useState<XTvSeriesItem[]>([]);
   const [activeSection, setActiveSection] = useState<"library" | "cinema">("library");
-  const [activeGridCategory, setActiveGridCategory] = useState<string | null>(null);
   const [libraryAdAvailable, setLibraryAdAvailable] = useState(false);
   const [catalogueVisitKey] = useState(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
   const [cataloguePage, setCataloguePage] = useState(1);
@@ -219,7 +218,13 @@ function XTvSeriesPage() {
   const hasMoreSearchResults = tmdbSearchData ? tmdbSearchData.page < tmdbSearchData.totalPages : isSearchPending;
   const featured = filtered[0];
   const shelves = filtered.slice(featured ? 1 : 0);
-  const gridItems = activeGridCategory ? filtered.filter((item) => (item.categories?.length ? item.categories : [primaryCategory(item)]).includes(activeGridCategory)) : [];
+  const categoryShelves = useMemo(() => {
+    if (genre !== "All") return shelves.length ? [{ category: genre, items: shelves }] : [];
+    return categories.slice(1).map((category) => ({
+      category,
+      items: shelves.filter((item) => (item.categories?.length ? item.categories : [primaryCategory(item)]).some((value) => value.toLowerCase() === category.toLowerCase())),
+    })).filter((shelf) => shelf.items.length > 0);
+  }, [categories, genre, shelves]);
 
   useEffect(() => {
     const sentinel = catalogueSentinelRef.current;
@@ -232,7 +237,7 @@ function XTvSeriesPage() {
     }, { rootMargin: "900px 0px" });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [catalogueData?.hasMore, isFetching, search, activeGridCategory]);
+  }, [catalogueData?.hasMore, isFetching, search]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -242,7 +247,7 @@ function XTvSeriesPage() {
     return () => { window.cancelAnimationFrame(frame); window.removeEventListener("keydown", onKey); };
   }, [searchOpen]);
 
-  const openSearch = () => { setSearchOpen(true); setSearchPage(1); setActiveGridCategory(null); };
+  const openSearch = () => { setSearchOpen(true); setSearchPage(1); };
 
   const selectSearchMovie = async (item: XTvSeriesItem) => {
     if (selectingMovieId) return;
@@ -280,7 +285,7 @@ function XTvSeriesPage() {
             {searchOpen ? (
               <div className="xsp-search-overlay" role="search">
                 <Search size={18} aria-hidden="true" />
-                <input ref={searchRef} value={search} onChange={(event) => { setSearch(event.target.value); setSearchPage(1); setActiveGridCategory(null); }} placeholder="Search movies by title" aria-label="Search movies" />
+                <input ref={searchRef} value={search} onChange={(event) => { setSearch(event.target.value); setSearchPage(1); }} placeholder="Search movies by title" aria-label="Search movies" />
                 <button type="button" onClick={() => setSearchOpen(false)} aria-label="Close search"><X size={18} /></button>
               </div>
             ) : null}
@@ -309,23 +314,12 @@ function XTvSeriesPage() {
                 {selectingMovieId ? <p className="xsp-muted" role="status">Saving movie to XSeries…</p> : null}
                 {searchResults.length ? (
                   <>
-                    <div className="xsp-grid">{searchResults.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl} grid onSelect={selectSearchMovie} />)}</div>
+                    <div className="xsp-search-results-rail">{searchResults.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl} onSelect={selectSearchMovie} />)}</div>
                     {hasMoreSearchResults ? (
                       <button type="button" className="xsp-load-more" disabled={isSearchPending} onClick={() => setSearchPage((value) => value + 1)}>Load more results</button>
                     ) : <p className="xsp-muted">You’re all caught up with TMDB results.</p>}
                   </>
                 ) : !isSearchPending && !searchError ? <p className="xsp-empty-state">No matching movies found. Try another title.</p> : null}
-              </section>
-            ) : activeGridCategory ? (
-              <section className="xsp-grid-view" aria-label={activeGridCategory + " titles"}>
-                <div className="xsp-section-heading">
-                  <button type="button" className="xsp-back-link" onClick={() => setActiveGridCategory(null)}><ArrowLeft size={16} /> Back to X-Series</button>
-                  <span>{gridItems.length} titles</span>
-                </div>
-                <h2>{activeGridCategory}</h2>
-                <div className="xsp-grid">{gridItems.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl || item.backdropUrl} grid />)}</div>
-                <div ref={catalogueSentinelRef} className="xsp-catalogue-sentinel" aria-hidden="true" />
-                {isFetching ? <p className="xsp-muted" role="status">Loading more movies…</p> : null}
               </section>
             ) : (
               <>
@@ -359,14 +353,23 @@ function XTvSeriesPage() {
                   <XoraInHouseAd placement="xseries_feed" variant="banner" className="xsp-sponsored-ad" collapseWhenEmpty onAvailabilityChange={setLibraryAdAvailable} />
                 </div>
 
-                {shelves.length ? (
-                  <section className="xsp-grid-view" aria-label="More movies">
-                    <div className="xsp-section-heading"><h2>More to watch</h2><span className="xsp-muted">{filtered.length.toLocaleString()} loaded</span></div>
-                    <div className="xsp-grid">{shelves.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl || item.backdropUrl} grid />)}</div>
+                {categoryShelves.length ? (
+                  <div className="xsp-infinite-shelves" aria-label="Browse movie shelves">
+                    {categoryShelves.map((shelf) => (
+                      <section className="xsp-category-section" key={shelf.category} aria-label={shelf.category + " movies"}>
+                        <div className="xsp-row-heading">
+                          <h2>{shelf.category}</h2>
+                          <span className="xsp-muted">{shelf.items.length.toLocaleString()} titles</span>
+                        </div>
+                        <div className="xsp-card-rail" role="region" aria-label={"Slide through " + shelf.category + " movies"} tabIndex={0}>
+                          {shelf.items.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl || item.backdropUrl} />)}
+                        </div>
+                      </section>
+                    ))}
                     <div ref={catalogueSentinelRef} className="xsp-catalogue-sentinel" aria-hidden="true" />
-                    {isFetching ? <p className="xsp-muted" role="status">Loading more movies…</p> : null}
-                    {!catalogueData?.hasMore && catalogueData?.seedComplete ? <p className="xsp-muted">You’re all caught up.</p> : null}
-                  </section>
+                    {isFetching ? <p className="xsp-muted" role="status">Loading more movie shelves…</p> : null}
+                    {!catalogueData?.hasMore && catalogueData?.seedComplete ? <p className="xsp-muted">The current catalogue has reached its end.</p> : null}
+                  </div>
                 ) : isFetching ? (
                   <section className="xsp-loading-rows" aria-label="Loading movie categories">
                     {["Discovering movies", "Popular picks", "More to explore"].map((label) => (
