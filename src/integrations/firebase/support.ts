@@ -84,15 +84,14 @@ export function subscribeToSupportTickets(
         return;
       }
       const raw = snapshot.val() as Record<string, SupportTicket>;
-      const list = Object.entries(raw).map(([key, val]) => ({
-        ...val,
-        rtdbKey: key,
-        replies: val.replies
+      const list = Object.entries(raw).map(([key, val]) => {
+        const replies = val.replies
           ? Array.isArray(val.replies)
-            ? val.replies
-            : Object.values(val.replies)
-          : [],
-      }));
+            ? val.replies as SupportTicketReply[]
+            : Object.values(val.replies as unknown as Record<string, SupportTicketReply>)
+          : [];
+        return { ...val, rtdbKey: key, replies };
+      });
       list.sort((a, b) => b.created_at - a.created_at);
       callback(list);
     });
@@ -121,11 +120,14 @@ export function subscribeToUserSupportTickets(
     const unsub = onValue(userTicketsRef, (snapshot) => {
       if (!snapshot.exists()) { callback([]); return; }
       const raw = snapshot.val() as Record<string, SupportTicket>;
-      const list = Object.entries(raw).map(([key, value]) => ({
-        ...value,
-        rtdbKey: value.rtdbKey || key,
-        replies: value.replies ? (Array.isArray(value.replies) ? value.replies : Object.values(value.replies)) : [],
-      }));
+      const list = Object.entries(raw).map(([key, value]) => {
+        const replies = value.replies
+          ? Array.isArray(value.replies)
+            ? value.replies as SupportTicketReply[]
+            : Object.values(value.replies as unknown as Record<string, SupportTicketReply>)
+          : [];
+        return { ...value, rtdbKey: value.rtdbKey || key, replies };
+      });
       list.sort((a, b) => b.created_at - a.created_at);
       callback(list);
     });
