@@ -60,7 +60,7 @@ function MenuPage() {
         <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-primary">XoraTV</p><h1 className="font-display text-2xl font-semibold tracking-tight">Explore menu</h1></div>
       </header>
 
-      {user ? <Link to={username ? "/profile/$username" : "/settings"} params={username ? { username } : undefined} className="mb-5 flex items-center gap-3 rounded-[22px] border border-border bg-surface p-4 shadow-sm transition hover:border-primary/30">
+      {user ? <Link to={username ? "/profile/$username" : "/settings"} params={(username ? { username } : undefined) as never} className="mb-5 flex items-center gap-3 rounded-[22px] border border-border bg-surface p-4 shadow-sm transition hover:border-primary/30">
         <UserAvatar path={profile?.avatar_url || user.photoURL || ""} name={profile?.display_name || user.displayName || user.email || "Your profile"} size={48}/>
         <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{profile?.display_name || user.displayName || "Your profile"}</strong><span className="mt-0.5 block text-xs text-muted-foreground">View your profile and channel</span></span>
         <ChevronRight className="size-5 text-muted-foreground"/>
