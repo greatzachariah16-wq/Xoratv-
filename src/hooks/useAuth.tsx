@@ -42,14 +42,16 @@ export function AuthProvider({children}:{children:ReactNode}) {
     window.addEventListener("focus",changed);
     return ()=>{alive=false;window.removeEventListener("xora-auth-changed",changed);window.removeEventListener("focus",changed);};
   },[]);
-  const session=authUser?{user:mapUser(authUser)}:null;
   const profile=(authUser?.profile as Profile|null)??null;
   const adminUids=useMemo(()=>((import.meta.env?.VITE_ADMIN_UIDS as string|undefined)||"").split(",").map(v=>v.trim()).filter(Boolean),[]);
   const isAdmin=Boolean(profile?.is_admin===true || (authUser && adminUids.includes(authUser.id)));
-  const value=useMemo<AuthContextValue>(()=>({
-    session,user:session?.user??null,profile,isAdmin,loading,authUnavailable,
-    signOut:async()=>{await customSignOut();setAuthUser(null);}
-  }),[session,profile,isAdmin,loading,authUnavailable]);
+  const value=useMemo<AuthContextValue>(() => {
+    const session = authUser ? { user: mapUser(authUser) } : null;
+    return {
+      session,user:session?.user??null,profile,isAdmin,loading,authUnavailable,
+      signOut:async()=>{await customSignOut();setAuthUser(null);}
+    };
+  },[authUser,profile,isAdmin,loading,authUnavailable]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 export function useAuth(){return useContext(AuthContext);}
