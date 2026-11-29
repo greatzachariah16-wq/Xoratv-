@@ -26,7 +26,7 @@ function Learn() {
   const { data, isPending, refetch } = useQuery(coursesMarketQuery());
   const points = useQuery(xoraPointsQuery(user?.id));
   const purchased = useQuery(purchasedCoursesQuery(user?.id));
-  const courses = data?.courses || [];
+  const courses = useMemo(() => data?.courses ?? [], [data?.courses]);
   const balance = Number(points.data?.wallet?.points || 0);
   const pointValue = Number(points.data?.wallet?.pointsNgnValue || 0.1);
   const owned = useMemo(() => new Set([...(purchased.data?.courseIds || []), ...unlocked]), [purchased.data, unlocked]);
