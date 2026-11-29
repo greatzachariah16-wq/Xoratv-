@@ -343,7 +343,7 @@ function XTvSeriesPage() {
                 {selectingMovieId ? <p className="xsp-muted" role="status">Saving movie to XSeries…</p> : null}
                 {searchResults.length ? (
                   <>
-                    <div className="xsp-grid">{searchResults.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={posterArtwork(item, genericArtworks)} grid onSelect={selectSearchMovie} />)}</div>
+                    <div className="xsp-grid">{searchResults.map((item) => <SeriesCard key={item.id} item={item} artworkUrl={item.thumbnailUrl} grid onSelect={selectSearchMovie} />)}</div>
                     {hasMoreSearchResults ? (
                       <button type="button" className="xsp-load-more" disabled={isSearchPending} onClick={() => setSearchPage((value) => value + 1)}>Load more results</button>
                     ) : <p className="xsp-muted">You’re all caught up with TMDB results.</p>}
