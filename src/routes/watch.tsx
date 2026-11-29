@@ -226,7 +226,7 @@ function WatchPage() {
     refetch: refetchStream,
   } = useQuery({
     queryKey: ["movie-stream-resolve", activeId],
-    queryFn: () => fetchMovieStream(activeId),
+    queryFn: () => fetchMovieStream(activeId, undefined, undefined, { waitForColdStart: true }),
     enabled: Boolean(activeId) && warmupSettled,
     retry: 2,
     staleTime: 10 * 60 * 1000,
