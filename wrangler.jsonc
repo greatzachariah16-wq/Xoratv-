@@ -19,5 +19,8 @@
   ],
   "vars": {
     "CINEPRO_API_BASE_URL": "https://cinepro-core-t8pk.onrender.com"
+  },
+  "triggers": {
+    "crons": ["*/10 * * * *"]
   }
 }

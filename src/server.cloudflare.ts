@@ -6,6 +6,7 @@ import { handleCpxRewardsRoute } from "./server/cpx-rewards-controller";
 import { handleSurveyWalletRoute } from "./server/survey-wallet-controller";
 import { handleTvCatalogueRoute } from "./server/tv-catalog-controller";
 import { handleXtvSeriesRoute } from "./server/xtv-series-d1-controller";
+import { probeCineproAwake } from "./server/xseries-provider-manager";
 import { executeYouTubeApiSearch } from "./integrations/providers/youtube";
 
 type Env = Record<string, unknown>;
@@ -94,5 +95,8 @@ export default {
     // Node server startup jobs, Python crawlers, HLS relay/proxy, and local
     // filesystem media routes are intentionally not imported into this Worker.
     return handler.fetch(request, env);
+  },
+  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    ctx.waitUntil(probeCineproAwake(env as { CINEPRO_API_BASE_URL?: string }));
   },
 };

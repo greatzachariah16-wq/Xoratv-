@@ -7,6 +7,7 @@ import type { XTvSeriesItem } from "@/integrations/firebase/rtdb";
 import { XoraInHouseAd } from "@/components/ads/XoraInHouseAd";
 import { cn } from "@/lib/utils";
 import { XSeriesChannelShelf } from "@/components/xora/XSeriesChannelShelf";
+import { startCineproWarmup } from "@/lib/xseris/cinepro-warmup";
 import "./xseries-premium.css";
 
 export const Route = createFileRoute("/xtv-series")({
@@ -166,6 +167,10 @@ function SeriesCard({ item, artworkUrl, grid = false, onSelect }: { item: XTvSer
 
 function XTvSeriesPage() {
   const navigate = useNavigate();
+
+  useEffect(() => {
+    void startCineproWarmup();
+  }, []);
   const [selectingMovieId, setSelectingMovieId] = useState<string | null>(null);
   const [selectionError, setSelectionError] = useState("");
   const [genre, setGenre] = useState("All");

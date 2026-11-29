@@ -17,6 +17,7 @@ export interface XSeriesLookup {
   season?: number;
   episode?: number;
   platform?: "web" | "native";
+  waitForColdStart?: boolean;
 }
 
 export type XSeriesPlaybackSource =
@@ -51,14 +52,19 @@ export interface XSeriesResolution {
   attempts: XSeriesProviderAttempt[];
 }
 
-type ProviderEnv = {
+export type ProviderEnv = {
   CINEPRO_API_BASE_URL?: string;
 };
 
 const timeoutSignal = (milliseconds = 9000) => AbortSignal.timeout(milliseconds);
-// Render may have suspended CinePro Core between requests. Give its first
-// cold-start resolution enough time to boot before treating it as unavailable.
-const CINEPRO_RESOLVE_TIMEOUT_MS = 8000;
+
+// Fast mode preserves quick automatic fallback; wait mode budgets extra time for
+// a suspended Render instance to wake before CinePro is marked unreachable.
+const CINEPRO_FAST_TIMEOUT_MS = 8000;
+const CINEPRO_COLD_START_BUDGET_MS = 75000;
+const CINEPRO_ATTEMPT_TIMEOUT_MS = 40000;
+const CINEPRO_RETRY_DELAY_MS = 2500;
+const CINEPRO_PROBE_TIMEOUT_MS = 6000;
 
 function secureUrl(value: unknown, base?: string): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -97,6 +103,36 @@ async function probeEmbed(url: string): Promise<XSeriesProviderResult> {
   }
 }
 
+export async function probeCineproAwake(
+  env: ProviderEnv,
+): Promise<{ state: "awake" | "waking" | "unconfigured"; status?: number; elapsedMs: number }> {
+  const startedAt = Date.now();
+  const base = secureUrl(env.CINEPRO_API_BASE_URL || "");
+  if (!base) return { state: "unconfigured", elapsedMs: Date.now() - startedAt };
+
+  try {
+    const signal = AbortSignal.timeout(CINEPRO_PROBE_TIMEOUT_MS);
+    let response = await fetch(new URL("/v1/health", base), {
+      method: "GET", headers: { Accept: "application/json", "Cache-Control": "no-cache" }, signal,
+    });
+    if (response.status === 404) {
+      await response.body?.cancel().catch(() => undefined);
+      response = await fetch(new URL("/", base), {
+        method: "GET", headers: { Accept: "application/json", "Cache-Control": "no-cache" }, signal,
+      });
+    }
+    const status = response.status;
+    await response.body?.cancel().catch(() => undefined);
+    return {
+      state: status < 500 ? "awake" : "waking",
+      status,
+      elapsedMs: Date.now() - startedAt,
+    };
+  } catch {
+    return { state: "waking", elapsedMs: Date.now() - startedAt };
+  }
+}
+
 function embedUrl(provider: "twoembed" | "cinesrc" | "bingeapi" | "vidsrc", lookup: XSeriesLookup): string {
   const id = String(lookup.tmdbId);
   if (provider === "twoembed") {
@@ -132,29 +168,51 @@ const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
     const requestUrl = new URL(endpoint, base);
     requestUrl.searchParams.set("platform", lookup.platform === "native" ? "native" : "web");
     try {
-      // Render can return a transient gateway error while a suspended service wakes.
-      // Keep the request alive for a full cold start, then retry one transient failure.
+      const waitMode = lookup.waitForColdStart === true;
+      const deadline = waitMode ? Date.now() + CINEPRO_COLD_START_BUDGET_MS : 0;
       let response: Response | null = null;
-      for (let attempt = 0; attempt < 1; attempt += 1) {
+
+      for (const attempt of (waitMode ? [0, 1] : [0])) {
+        const remainingMs = waitMode ? deadline - Date.now() : CINEPRO_FAST_TIMEOUT_MS;
+        if (remainingMs <= 0) break;
+        const attemptTimeoutMs = waitMode
+          ? Math.min(CINEPRO_ATTEMPT_TIMEOUT_MS, remainingMs)
+          : CINEPRO_FAST_TIMEOUT_MS;
         try {
           response = await fetch(requestUrl, {
             headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-            signal: timeoutSignal(attempt === 0 ? CINEPRO_RESOLVE_TIMEOUT_MS : 45000),
+            signal: timeoutSignal(attemptTimeoutMs),
           });
-        } catch (error) {
-          if (attempt === 1) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 2500));
+        } catch {
+          if (!waitMode || attempt === 1 || deadline - Date.now() < 5000) break;
+          await new Promise((resolve) => setTimeout(resolve, CINEPRO_RETRY_DELAY_MS));
           continue;
         }
-        if (![502, 503, 504].includes(response.status) || attempt === 1) break;
-        await response.body?.cancel();
-        await new Promise((resolve) => setTimeout(resolve, 2500));
+
+        if (![502, 503, 504].includes(response.status) || !waitMode || attempt === 1) break;
+        await response.body?.cancel().catch(() => undefined);
+        response = null;
+        if (deadline - Date.now() < 5000) break;
+        await new Promise((resolve) => setTimeout(resolve, CINEPRO_RETRY_DELAY_MS));
       }
+
       if (!response) return { status: "unavailable", reason: "provider-unreachable" };
-      if (response.status === 404) return { status: "unavailable", reason: "not-found" };
-      if (response.status === 401 || response.status === 403) return { status: "error", reason: "unauthorized" };
-      if (response.status === 429) return { status: "error", reason: "rate-limited" };
-      if (!response.ok) return { status: "unavailable", reason: "provider-unreachable" };
+      if (response.status === 404) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "unavailable", reason: "not-found" };
+      }
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "error", reason: "unauthorized" };
+      }
+      if (response.status === 429) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "error", reason: "rate-limited" };
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        return { status: "unavailable", reason: "provider-unreachable" };
+      }
 
       const data = await response.json() as {
         sources?: Array<{ url?: unknown; type?: unknown; streamable?: unknown; headers?: unknown; quality?: unknown }>;
@@ -177,7 +235,12 @@ const cineproAdapter: XSeriesProviderAdapter<ProviderEnv> = {
           return null;
         })
         .filter((item): item is NonNullable<typeof item> => Boolean(item));
-      const source = candidates[0];
+      // Prefer direct media so the Play gesture starts playback without waiting
+      // for an embedded provider UI to initialize (restored from e564968).
+      const rankedCandidates = [...candidates].sort((left, right) =>
+        Number(left.kind === "embed") - Number(right.kind === "embed"),
+      );
+      const source = rankedCandidates[0];
       return source
         ? { status: "available", source }
         : { status: "unavailable", reason: "not-found" };
