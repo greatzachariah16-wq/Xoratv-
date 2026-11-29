@@ -117,11 +117,11 @@ async function seedPopularTmdb(db: D1Database, apiKey: string, startPage: number
     const title = text(item.title);
     const ids = Array.isArray(item.genre_ids) ? item.genre_ids.map(Number) : [];
     const genres = ids.map((id) => MOVIE_GENRES[id]).filter((genre) => genre && genre !== "Animation" && genre !== "TV Movie");
-    return db.prepare("INSERT OR IGNORE INTO xseries_titles (tmdb_id, media_type, title, original_title, overview, release_date, release_year, poster_path, backdrop_path, genres_json, vote_average, runtime_minutes, category, match_status, is_published, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'confirmed', 1, CURRENT_TIMESTAMP)")
+    return db.prepare("INSERT INTO xseries_titles (tmdb_id, media_type, title, original_title, overview, release_date, release_year, poster_path, backdrop_path, genres_json, vote_average, popularity, vote_count, runtime_minutes, category, match_status, is_published, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'confirmed', 1, CURRENT_TIMESTAMP) ON CONFLICT(tmdb_id) DO UPDATE SET vote_average=excluded.vote_average, popularity=excluded.popularity, vote_count=excluded.vote_count, poster_path=COALESCE(excluded.poster_path, xseries_titles.poster_path), backdrop_path=COALESCE(excluded.backdrop_path, xseries_titles.backdrop_path), genres_json=excluded.genres_json, updated_at=CURRENT_TIMESTAMP")
       .bind(Number(item.id), "movie", title, text(item.original_title) || null,
         text(item.overview) || null, date, date ? Number(date.slice(0, 4)) || null : null,
         text(item.poster_path) || null, text(item.backdrop_path) || null, JSON.stringify(genres),
-        Number(item.vote_average) || null, genres[0] || "More");
+        Number(item.vote_average) || null, Number(item.popularity) || null, Number(item.vote_count) || null, genres[0] || "More");
   });
   let inserted = 0;
   for (let offset = 0; offset < statements.length; offset += 80) {
@@ -279,6 +279,10 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       const apiKey = text(env.TMDB_API_KEY);
       // X-Series is a live-action movie catalogue, not a TV or animation feed.
       await db.prepare("DELETE FROM xseries_titles WHERE media_type != 'movie' OR EXISTS (SELECT 1 FROM json_each(xseries_titles.genres_json) WHERE LOWER(value) = 'animation')").run();
+      const titleColumns = await db.prepare("PRAGMA table_info(xseries_titles)").all<{ name: string }>();
+      const columnNames = new Set(titleColumns.results.map((column) => column.name));
+      if (!columnNames.has("popularity")) await db.prepare("ALTER TABLE xseries_titles ADD COLUMN popularity REAL").run();
+      if (!columnNames.has("vote_count")) await db.prepare("ALTER TABLE xseries_titles ADD COLUMN vote_count INTEGER").run();
       await db.prepare("CREATE TABLE IF NOT EXISTS xseries_import_state (state_key TEXT PRIMARY KEY, state_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
       let count = await db.prepare("SELECT COUNT(*) AS total FROM xseries_titles WHERE is_published = 1 AND media_type = 'movie'").first<{ total: number }>();
       const importState = await db.prepare("SELECT state_value FROM xseries_import_state WHERE state_key = 'tmdb_movie_seed_page'").first<{ state_value: string }>();
@@ -296,7 +300,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       }
       const genre = text(url.searchParams.get("genre"));
       const query = text(url.searchParams.get("q"));
-      const limit = Math.min(1000, Math.max(1, int(url.searchParams.get("limit"), 1000)));
+      const limit = Math.min(60, Math.max(1, int(url.searchParams.get("limit"), 40)));
       const page = Math.max(1, int(url.searchParams.get("page"), 1));
       const where = ["is_published = 1", "media_type = 'movie'", "NOT EXISTS (SELECT 1 FROM json_each(xseries_titles.genres_json) WHERE LOWER(value) = 'animation')"];
       const values: unknown[] = [];
@@ -309,7 +313,7 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
         values.push("%" + query + "%", "%" + query + "%");
       }
       const result = await db.prepare("SELECT * FROM xseries_titles WHERE " + where.join(" AND ") +
-        " ORDER BY COALESCE(vote_average, 0) DESC, COALESCE(release_date, created_at) DESC, title COLLATE NOCASE ASC LIMIT ? OFFSET ?")
+        " ORDER BY (COALESCE(popularity, 0) * 0.55 + COALESCE(vote_average, 0) * 0.8 + MIN(COALESCE(vote_count, 0), 10000) / 1000.0 + CASE WHEN poster_path IS NOT NULL THEN 1.5 ELSE 0 END + CASE WHEN backdrop_path IS NOT NULL THEN 0.75 ELSE 0 END + CASE WHEN release_year >= CAST(strftime('%Y', 'now') AS INTEGER) - 2 THEN 0.5 ELSE 0 END) DESC, COALESCE(release_date, created_at) DESC, title COLLATE NOCASE ASC LIMIT ? OFFSET ?")
         .bind(...values, limit, (page - 1) * limit).all<TitleRow>();
       return json({ ok: true, items: result.results.map(publicItem), page, limit, hasMore: result.results.length === limit,
         catalogTotal: count?.total || 0, importedThisRequest, seedComplete, seedNextPage: nextPage }, 200, {
@@ -357,15 +361,15 @@ export async function handleXtvSeriesRoute(request: Request, url: URL, rawEnv: R
       const runtime = int(details.runtime, 0) || null;
       const category = genres[0] || "More";
       await db.prepare(
-        "INSERT INTO xseries_titles (tmdb_id, media_type, title, original_title, overview, release_date, release_year, poster_path, backdrop_path, genres_json, vote_average, runtime_minutes, category, match_status, is_published, updated_at) " +
-        "VALUES (?, 'movie', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', 1, CURRENT_TIMESTAMP) " +
+        "INSERT INTO xseries_titles (tmdb_id, media_type, title, original_title, overview, release_date, release_year, poster_path, backdrop_path, genres_json, vote_average, popularity, vote_count, runtime_minutes, category, match_status, is_published, updated_at) " +
+        "VALUES (?, 'movie', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', 1, CURRENT_TIMESTAMP) " +
         "ON CONFLICT(tmdb_id) DO UPDATE SET media_type='movie', title=excluded.title, original_title=excluded.original_title, overview=excluded.overview, " +
         "release_date=excluded.release_date, release_year=excluded.release_year, poster_path=excluded.poster_path, backdrop_path=excluded.backdrop_path, " +
-        "genres_json=excluded.genres_json, vote_average=excluded.vote_average, runtime_minutes=excluded.runtime_minutes, " +
+        "genres_json=excluded.genres_json, vote_average=excluded.vote_average, popularity=excluded.popularity, vote_count=excluded.vote_count, runtime_minutes=excluded.runtime_minutes, " +
         "category=COALESCE(excluded.category, xseries_titles.category), match_status='confirmed', is_published=1, updated_at=CURRENT_TIMESTAMP"
       ).bind(tmdbId, title, text(details.original_title) || null, text(details.overview) || null,
         releaseDate, year, text(details.poster_path) || null, text(details.backdrop_path) || null,
-        JSON.stringify(genres), Number(details.vote_average) || null, runtime, category).run();
+        JSON.stringify(genres), Number(details.vote_average) || null, Number(details.popularity) || null, Number(details.vote_count) || null, runtime, category).run();
       return json({ ok: true, item: publicItem(await db.prepare(
         "SELECT * FROM xseries_titles WHERE tmdb_id = ? AND is_published = 1 LIMIT 1"
       ).bind(tmdbId).first<TitleRow>() as TitleRow), saved: true }, 200, { "Cache-Control": "no-store" });
