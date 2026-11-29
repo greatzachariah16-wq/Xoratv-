@@ -21,6 +21,24 @@
     "CINEPRO_API_BASE_URL": "https://cinepro-core-t8pk.onrender.com"
   },
   "triggers": {
-    "crons": ["*/10 * * * *"]
-  }
-}
+    "crons": [
+      "*/10 * * * *"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CINEPRO_WAKE_COORDINATOR",
+        "class_name": "CineproWakeCoordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1-cinepro-wake-coordinator",
+      "new_sqlite_classes": [
+        "CineproWakeCoordinator"
+      ]
+    }
+  ]
+}\n
