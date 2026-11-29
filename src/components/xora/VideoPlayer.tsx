@@ -251,7 +251,7 @@ function NativeVideoPlayerCore({
         void closeNativeVlc();
       }
     };
-  }, [nativeVlcOnly]);
+  }, [nativeVlcOnly, cinemaMode]);
 
   // Keep the native LibVLC surface aligned with its DOM stage. Crucially,
   // bounds must be sent again AFTER openNativeVlc creates the Android surface;
@@ -772,15 +772,16 @@ function NativeVideoPlayerCore({
 
   useEffect(() => {
     if (!cinemaMode || nativeVlcOnly) return;
+    const stageElement = nativeStageRef.current;
     const syncFullscreen = () => {
-      const active = document.fullscreenElement === nativeStageRef.current;
+      const active = document.fullscreenElement === stageElement;
       setCinemaFullscreen(active);
       if (!document.fullscreenElement) void unlockOrientation();
     };
     document.addEventListener("fullscreenchange", syncFullscreen);
     return () => {
       document.removeEventListener("fullscreenchange", syncFullscreen);
-      if (document.fullscreenElement === nativeStageRef.current) {
+      if (document.fullscreenElement === stageElement) {
         void document.exitFullscreen().catch(() => {});
       }
       void unlockOrientation();
