@@ -1,5 +1,6 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { verifyAdminSession } from "./admin-auth";
+import { queryRtdb } from "./xseries-service-account";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -26,8 +27,10 @@ async function ensureTables(db: D1Database) {
     click_id TEXT PRIMARY KEY, creator_id TEXT NOT NULL, offer_key TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'clicked', mode TEXT NOT NULL DEFAULT 'live',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, converted_at TEXT,
-    payout_minor INTEGER, currency TEXT NOT NULL DEFAULT 'NGN'
+    payout_minor INTEGER, currency TEXT NOT NULL DEFAULT 'NGN', prize_id TEXT
   )`).run();
+  // Older D1 databases need this additive column migration.
+  await db.prepare("ALTER TABLE gg_clicks ADD COLUMN prize_id TEXT").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_creator_created ON gg_clicks(creator_id, created_at)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_offer ON gg_clicks(offer_key)").run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_postback_events (
@@ -115,15 +118,26 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
       const offerKey = clean(body.offerKey, 80);
       const mode = body.mode === "test" ? "test" : "live";
-      const offer = await db.prepare("SELECT offer_key, destination_url FROM gg_offers WHERE offer_key = ? AND is_active = 1")
-        .bind(offerKey).first<{ offer_key: string; destination_url: string }>();
+      const offer = await db.prepare("SELECT offer_key FROM gg_offers WHERE offer_key = ? AND is_active = 1")
+        .bind(offerKey).first<{ offer_key: string }>();
       if (!offer) return json({ ok: false, error: "This Golden Goose offer is not active." }, 404);
+      const specialPrizeId = clean(body.specialPrizeId, 100);
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(specialPrizeId)) {
+        return json({ ok: false, error: "Select a valid Special Prize before starting this promotion." }, 400);
+      }
+      const prize = await queryRtdb("commerce/specialPrizes/" + specialPrizeId) as Record<string, unknown> | null;
+      if (!prize || prize.status !== "active") return json({ ok: false, error: "This Special Prize is not active." }, 404);
+      const campaignId = clean(prize.campaignId, 100);
+      if (!/^[A-Za-z0-9_-]{4,100}$/.test(campaignId)) {
+        return json({ ok: false, error: "This Special Prize does not have a valid Golden Goose campaign ID configured." }, 409);
+      }
       const clickId = newClickId();
-      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode) VALUES (?, ?, ?, 'clicked', ?)")
-        .bind(clickId, creatorId, offer.offer_key, mode).run();
-      const destination = new URL(offer.destination_url);
+      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id) VALUES (?, ?, ?, 'clicked', ?, ?)")
+        .bind(clickId, creatorId, offer.offer_key, mode, specialPrizeId).run();
+      const destination = new URL("https://lzygaeg.pro/cl/" + encodeURIComponent(campaignId) + "?force_https=1");
       destination.searchParams.set("p1", clickId);
-      return json({ ok: true, clickId, redirectUrl: destination.toString(), tracking: "p1_pending_partner_confirmation" });
+      destination.searchParams.set("p2", specialPrizeId);
+      return json({ ok: true, clickId, redirectUrl: destination.toString(), tracking: "p1_p2_pending_partner_confirmation" });
     }
 
     if (path === "/api/gg/creator-stats" && request.method === "GET") {
@@ -158,10 +172,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       return json({ ok: true, testOnly: true, message: "Test conversion recorded. It does not activate XPRIME or create payable earnings." });
     }
 
-    // Golden Goose documented postback macros: {p1}, {p2}, {event_id},
-    // {event}, {profit}, {campaign_id}, {landing_id}, {operator}, {source},
-    // {site}, and {prelanding_id}. No partner secret/signature is required by
-    // the documented integration. Events are logged, not financially trusted.
+    // Preserve partner callback fields as supplied. Enforce Xora's p1/p2
+    // relationship without assuming an undocumented event vocabulary.
     if (path === "/api/gg/postback" || path === "/gg/postback") {
       if (request.method !== "GET" && request.method !== "POST") {
         return json({ ok: false, error: "Use GET or POST for Golden Goose postbacks." }, 405);
@@ -186,11 +198,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         }
       }
 
-      const clickId = clean(fields.p1, 512) || clean(fields.p2, 512);
-      const secondaryClickId = clean(fields.p2, 512) || null;
+      const clickId = clean(fields.p1, 64);
+      const secondaryClickId = clean(fields.p2, 100) || null;
       const partnerEventId = clean(fields.event_id, 128) || null;
-      const eventType = clean(fields.event, 40).toLowerCase();
-      const allowedEvents = new Set(["subs", "unsubs", "redeem", "iclick", "rebill", "hold", "hold-canceled", "hold-aproved"]);
+      const eventType = clean(fields.event, 80);
       const profitText = clean(fields.profit, 32) || null;
       const campaignId = clean(fields.campaign_id, 128) || null;
       const landingId = clean(fields.landing_id, 128) || null;
@@ -199,17 +210,19 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const site = clean(fields.site, 64) || null;
       const prelandingId = clean(fields.prelanding_id, 128) || null;
 
-      if (!clickId || clickId.length > 512) return json({ ok: false, error: "Missing Golden Goose p1 or p2 click identifier." }, 400);
-      if (!allowedEvents.has(eventType)) return json({ ok: false, error: "Unsupported Golden Goose event type." }, 400);
-      if (profitText && !/^-?\\d{1,12}(?:\\.\\d{1,6})?$/.test(profitText)) {
+      if (!/^[a-f0-9]{32}$/.test(clickId)) return json({ ok: false, error: "A valid XoraTV click ID is required in p1. p2 is the Special Prize ID, not a click ID." }, 400);
+      if (!secondaryClickId || !/^[A-Za-z0-9_-]{1,100}$/.test(secondaryClickId)) return json({ ok: false, error: "The Special Prize ID is required in p2." }, 400);
+      if (!eventType) return json({ ok: false, error: "The partner event field is required." }, 400);
+      if (profitText && !/^-?\d{1,12}(?:\.\d{1,6})?$/.test(profitText)) {
         return json({ ok: false, error: "Invalid Golden Goose profit value." }, 400);
       }
 
-      // Xora currently sends its own 32-character click ID as p1. p2 is
-      // accepted for the partner's documented alternate tracking parameter.
-      const click = await db.prepare("SELECT click_id, creator_id, offer_key, mode FROM gg_clicks WHERE click_id = ? LIMIT 1")
-        .bind(clickId).first<{ click_id: string; creator_id: string; offer_key: string; mode: string }>();
+      // p1 resolves to a recorded Xora click; p2 must match its Special Prize.
+      // Never fall back from p1 to p2.
+      const click = await db.prepare("SELECT click_id, creator_id, offer_key, mode, prize_id FROM gg_clicks WHERE click_id = ? LIMIT 1")
+        .bind(clickId).first<{ click_id: string; creator_id: string; offer_key: string; mode: string; prize_id: string | null }>();
       if (!click) return json({ ok: false, error: "Unknown XoraTV click identifier." }, 404);
+      if (!click.prize_id || click.prize_id !== secondaryClickId) return json({ ok: false, error: "p2 does not match the Special Prize assigned to this p1 click." }, 409);
       if (click.mode !== "live") return json({ ok: false, error: "Test clicks are not accepted as live partner events." }, 409);
 
       // event_id is the partner's documented event identity. If absent, retain
