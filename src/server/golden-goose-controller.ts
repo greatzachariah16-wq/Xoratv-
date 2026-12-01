@@ -173,34 +173,12 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .bind(offerKey).first<{ title: string; deleted_at: string | null }>();
       if (!offer) return json({ ok: false, error: "Offer not found." }, 404);
 
-      // Notify every creator who was issued a link for this offer. The notification
-      // key is deterministic for this deletion, so retries do not create duplicates.
-      const creators = await db.prepare("SELECT DISTINCT creator_id FROM gg_clicks WHERE offer_key = ?")
-        .bind(offerKey).all<{ creator_id: string }>();
+      // Retire the offer in D1. This endpoint deliberately does not call the legacy RTDB.
       if (!offer.deleted_at) {
         await db.prepare("UPDATE gg_offers SET is_active = 0, deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE offer_key = ? AND deleted_at IS NULL")
           .bind(offerKey).run();
       }
-      const deletedAt = offer.deleted_at || (await db.prepare("SELECT deleted_at FROM gg_offers WHERE offer_key = ?")
-        .bind(offerKey).first<{ deleted_at: string | null }>())?.deleted_at || new Date().toISOString();
-      const notificationId = ("gg-offer-deleted-" + offerKey + "-" + deletedAt).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
-      const message = 'The Golden Goose offer "' + offer.title + '" has been removed from XoraTV. Please stop sharing its promotion link. Your previous click activity has been retained.';
-      const notified: string[] = [];
-      const failures: string[] = [];
-      for (const row of creators.results) {
-        const creatorId = clean(row.creator_id, 180);
-        if (!creatorId) continue;
-        try {
-          // Do not write creator notifications to the legacy RTDB from this Worker.
-          failures.push(creatorId);
-        } catch {
-          failures.push(creatorId);
-        }
-      }
-      if (failures.length) {
-        return json({ ok: false, deleted: true, offerKey, notificationError: "The offer was deleted, but some creator notifications could not be delivered. Retry this delete request to retry notifications.", notifiedCount: notified.length, failedCount: failures.length }, 503);
-      }
-      return json({ ok: true, offerKey, deleted: true, creatorLinksPreserved: true, notifiedCount: notified.length });
+      return json({ ok: true, offerKey, deleted: true, creatorLinksPreserved: true, notificationsSent: 0 });
     }
 
     if (path.startsWith("/api/gg/admin/offers/") && request.method === "PATCH") {
