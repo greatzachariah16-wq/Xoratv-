@@ -60,10 +60,19 @@ async function ensureTables(db: D1Database) {
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-main', 'Golden Goose offer', '1f93070699527f40',
     'https://lzygaeg.pro/cl/1f93070699527f40?force_https=1', 1)`).run();
-  await db.prepare(`INSERT OR IGNORE INTO gg_offers
+  // Keep the dedicated test campaign available to creators even if an older
+  // database row was previously saved inactive or soft-deleted.
+  await db.prepare(`INSERT INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-test-offer', 'Golden Goose Test Offer', '1f93070699527f40',
-    'https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1', 1)`).run();
+    'https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1', 1)
+    ON CONFLICT(offer_key) DO UPDATE SET
+      title=excluded.title,
+      campaign_code=excluded.campaign_code,
+      destination_url=excluded.destination_url,
+      is_active=1,
+      deleted_at=NULL,
+      updated_at=CURRENT_TIMESTAMP`).run();
   await ensureGoldenGooseTestPrize();
 }
 
@@ -80,8 +89,9 @@ async function ensureGoldenGooseTestPrize() {
       campaignId: "1f93070699527f40",
       scriptSnippet: '<script src="https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1"></script>',
       currency: "NGN",
-      // Preserve an intentional admin pause; otherwise repair the seeded offer as active.
-      status: existing?.status === "paused" ? "paused" : "active",
+      // This dedicated test offer must be active so creators can generate
+      // ordinary affiliate links; it is not a user-created prize campaign.
+      status: "active",
     });
   }
 }
