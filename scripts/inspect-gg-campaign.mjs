@@ -64,8 +64,41 @@ try {
       .map((entry) => entry.name)
       .filter((name) => name.includes("lzygaeg.pro/bc/")),
   }));
+  const promoPage = await browser.newPage();
+  const promoEvents = [];
+  promoPage.on("request", (request) => {
+    promoEvents.push({
+      kind: "request",
+      url: request.url(),
+      method: request.method(),
+      headers: request.headers(),
+      redirectChain: request.redirectChain().map((item) => item.url()),
+    });
+  });
+  promoPage.on("response", (response) => {
+    promoEvents.push({
+      kind: "response",
+      url: response.url(),
+      status: response.status(),
+      location: response.headers().location ?? null,
+    });
+  });
+  const promoUrl = "https://lzygaeg.pro/cl/1f93070699527f40?force_https=1&p1=0123456789abcdef0123456789abcdef&p2=TEST-PRIZE-001";
+  let promoFinalUrl = null;
+  let promoStatus = null;
+  try {
+    const promoResponse = await promoPage.goto(promoUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+    promoFinalUrl = promoPage.url();
+    promoStatus = promoResponse?.status() ?? null;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    promoFinalUrl = promoPage.url();
+  } catch (error) {
+    promoEvents.push({ kind: "navigation-error", text: String(error), finalUrl: promoPage.url() });
+    promoFinalUrl = promoPage.url();
+  }
+  await promoPage.close();
   console.log("GG_PROBE_CAPTURE_BEGIN");
-  console.log(JSON.stringify({ target, pageStatus: navigationResponse?.status(), pageState, captures }, null, 2));
+  console.log(JSON.stringify({ target, pageStatus: navigationResponse?.status(), pageState, captures, promoTest: { promoUrl, promoStatus, promoFinalUrl, promoEvents } }, null, 2));
   console.log("GG_PROBE_CAPTURE_END");
   if (!navigationResponse?.ok()) process.exitCode = 1;
   if (captures.length === 0) process.exitCode = 2;
