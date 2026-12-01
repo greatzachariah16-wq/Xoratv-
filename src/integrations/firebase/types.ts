@@ -97,7 +97,7 @@ export interface NotificationRecord {
   id: string;
   user_id: string;
   actor_id: string;
-  kind: "like" | "comment" | "follow" | "support_reply";
+  kind: "like" | "comment" | "follow" | "support_reply" | "system";
   post_id: string | null;
   read: boolean;
   created_at: string;
