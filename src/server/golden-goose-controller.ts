@@ -99,12 +99,13 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!creatorId) return json({ ok: false, error: "Sign in before starting a promotion." }, 401);
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
       const offerKey = clean(body.offerKey, 80);
+      const mode = body.mode === "test" ? "test" : "live";
       const offer = await db.prepare("SELECT offer_key, destination_url FROM gg_offers WHERE offer_key = ? AND is_active = 1")
         .bind(offerKey).first<{ offer_key: string; destination_url: string }>();
       if (!offer) return json({ ok: false, error: "This Golden Goose offer is not active." }, 404);
       const clickId = newClickId();
-      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode) VALUES (?, ?, ?, 'clicked', 'live')")
-        .bind(clickId, creatorId, offer.offer_key).run();
+      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode) VALUES (?, ?, ?, 'clicked', ?)")
+        .bind(clickId, creatorId, offer.offer_key, mode).run();
       const destination = new URL(offer.destination_url);
       destination.searchParams.set("p1", clickId);
       return json({ ok: true, clickId, redirectUrl: destination.toString(), tracking: "p1_pending_partner_confirmation" });
