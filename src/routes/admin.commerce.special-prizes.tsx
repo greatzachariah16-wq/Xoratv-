@@ -16,7 +16,7 @@ type Offer = {
   createdAt: string;
 };
 
-const POSTBACK_URL = "https://app.xoratv.workers.dev/api/gg/postback?p1={p1}&p2={p2}&event_id={event_id}&event={event}&eup={eup}&profit={profit}";
+const POSTBACK_URL = "https://app.xoratv.workers.dev/api/webhooks/goldengoose?event_id={event_id}&event={event}&p1={p1}&p2={p2}&profit={profit}";
 
 function GoldenGooseOffersAdmin() {
   const [offerKey, setOfferKey] = useState("");

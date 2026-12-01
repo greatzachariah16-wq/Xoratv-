@@ -421,10 +421,8 @@ function CourseShelf({courses,isOwner=true}:{courses:any[];isOwner?:boolean}){re
 
 
 function GoldenGoosePanel(){
-  const [offerKey,setOfferKey]=useState("golden-goose-main");
-  const [specialPrizeId,setSpecialPrizeId]=useState("");
-  const [lastClickId,setLastClickId]=useState("");
-  const [testLinkUrl,setTestLinkUrl]=useState("");
+  const [offerKey,setOfferKey]=useState("golden-goose-test-offer");
+  const [specialPrizeId,setSpecialPrizeId]=useState("golden-goose-test-offer");
   const [liveLinkUrl,setLiveLinkUrl]=useState("");
   const [busy,setBusy]=useState("");
   const [message,setMessage]=useState("");
@@ -444,35 +442,19 @@ function GoldenGoosePanel(){
   const offers=offersData?.offers||[];
   const activeOffers=offers.filter((offer)=>offer.active);
   const activePrizes=prizesData?.prizes||[];
-  async function createClick(mode:"live"|"test"){
-    setBusy(mode);setMessage("");
-    if(mode==="test"){setTestLinkUrl("");setLastClickId("");}
-    else setLiveLinkUrl("");
+  async function createClick(){
+    setBusy("live");setMessage("");setLiveLinkUrl("");
     try{
-      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey,specialPrizeId,mode})});
-      if(mode==="test"){
-        setLastClickId(result.clickId);setTestLinkUrl(result.redirectUrl);
-        setMessage("Test link created. Test clicks cannot create XPRIME membership or payable earnings.");
-      } else {
-        setLiveLinkUrl(result.redirectUrl);
-        setMessage("Live affiliate link created. Copy it and share it with your audience.");
-      }
+      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey,specialPrizeId,mode:"live"})});
+      setLiveLinkUrl(result.redirectUrl);
+      setMessage("Affiliate link created. Copy it and share it with your audience.");
       await refetchStats();
-    }catch(error){setMessage(error instanceof Error?error.message:mode==="test"?"Could not create the test link.":"Could not create the affiliate link.");}
+    }catch(error){setMessage(error instanceof Error?error.message:"Could not create the affiliate link.");}
     finally{setBusy("");}
   }
   async function copyAffiliateLink(value:string){
     try{await navigator.clipboard.writeText(value);setMessage("Affiliate link copied.");}
     catch{window.prompt("Copy your affiliate link",value);}
-  }
-  async function recordTestConversion(){
-    if(!lastClickId)return;
-    setBusy("conversion");setMessage("");
-    try{
-      const result=await commerceFetch<{ok:true;message:string}>("/api/gg/test-conversion",{method:"POST",body:JSON.stringify({clickId:lastClickId})});
-      setMessage(result.message);setLastClickId("");await refetchStats();
-    }catch(error){setMessage(error instanceof Error?error.message:"Could not record test conversion.");}
-    finally{setBusy("");}
   }
   async function removeCreatorLink(clickId:string){
     if(!window.confirm("Revoke this affiliate link? Anyone opening it later will no longer reach the offer. Existing click and postback records are retained."))return;
@@ -486,7 +468,7 @@ function GoldenGoosePanel(){
   }
   const stats=statsData?.stats;
   return <section className="space-y-4">
-    <PanelTitle eyebrow="Creator Studio · Affiliate Program" title="Affiliate offers" text="Choose an active offer, create a trackable link for your audience, and manage your links and conversion activity. Test links never create earnings."/>
+    <PanelTitle eyebrow="Creator Studio · Affiliate Offers" title="Affiliate offers" text="Choose an active offer, create a trackable affiliate link, and manage your clicks and conversion activity."/>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <Metric label="Clicks" value={stats?.clicks||0}/>
       <Metric label="Verified conversions" value={stats?.verifiedConversions||0}/>
@@ -501,9 +483,7 @@ function GoldenGoosePanel(){
       {activeOffers.length? <p className="text-[10px] text-muted-foreground">Campaign code: {activeOffers.find((offer)=>offer.offerKey===offerKey)?.campaignCode||activeOffers[0].campaignCode}</p>:<p className="text-xs text-muted-foreground">No active Golden Goose offers are configured.</p>}
       <label className="block space-y-1.5"><span className="text-xs font-semibold">XoraTV Special Prize</span><select value={specialPrizeId} onChange={(event)=>setSpecialPrizeId(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-3 text-sm" disabled={!activePrizes.length}><option value="">Select a Special Prize</option>{activePrizes.map((prize)=><option key={prize.id} value={prize.id}>{prize.title} · {prize.id}</option>)}</select></label>
       {!activePrizes.length?<p className="text-xs text-muted-foreground">No active Special Prizes with campaign details are available.</p>:null}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><button type="button" onClick={()=>void createClick("live")} disabled={!activeOffers.length||!specialPrizeId||!!busy} className="min-h-11 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="live"?"Creating affiliate link…":"Create affiliate link"}</button><button type="button" onClick={()=>void createClick("test")} disabled={!activeOffers.length||!specialPrizeId||!!busy} className="min-h-11 rounded-xl border border-border bg-background px-4 text-xs font-semibold disabled:opacity-50">{busy==="test"?"Creating test link…":"Create test link"}</button></div>{liveLinkUrl?<div className="rounded-xl border border-primary/20 bg-primary/5 p-3"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold">Your live affiliate link</p><span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">LIVE</span></div><p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{liveLinkUrl}</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>void copyAffiliateLink(liveLinkUrl)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"><Copy className="size-3.5"/>Copy link</button><a href={liveLinkUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-semibold"><ExternalLink className="size-3.5"/>Open offer</a></div></div>:null}
-      {testLinkUrl?<div className="rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Your test link</p><a href={testLinkUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block break-all text-xs font-medium text-primary underline">Open test offer</a><button type="button" onClick={()=>void copyAffiliateLink(testLinkUrl)} className="mt-2 min-h-9 w-full rounded-lg border border-border px-3 text-xs font-semibold">Copy test link</button></div>:null}
-      {lastClickId?<div className="rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Latest test click</p><p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">{lastClickId}</p><button type="button" onClick={()=>void recordTestConversion()} disabled={!!busy} className="mt-3 min-h-10 w-full rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="conversion"?"Recording…":"Simulate test conversion"}</button></div>:null}
+      <button type="button" onClick={()=>void createClick()} disabled={!activeOffers.length||!specialPrizeId||!!busy} className="min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="live"?"Creating affiliate link…":"Create affiliate link"}</button>{liveLinkUrl?<div className="rounded-xl border border-primary/20 bg-primary/5 p-3"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold">Your live affiliate link</p><span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">LIVE</span></div><p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{liveLinkUrl}</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>void copyAffiliateLink(liveLinkUrl)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"><Copy className="size-3.5"/>Copy link</button><a href={liveLinkUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-semibold"><ExternalLink className="size-3.5"/>Open offer</a></div></div>:null}
       {message?<p role="status" className="rounded-xl bg-background p-3 text-xs leading-5 text-muted-foreground">{message}</p>:null}
     </div>
     <div className="rounded-2xl border border-border bg-surface p-5 shadow-card">
