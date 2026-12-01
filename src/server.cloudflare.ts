@@ -6,6 +6,7 @@ import { handleCpxRewardsRoute } from "./server/cpx-rewards-controller";
 import { handleSurveyWalletRoute } from "./server/survey-wallet-controller";
 import { handleTvCatalogueRoute } from "./server/tv-catalog-controller";
 import { handleXtvSeriesRoute } from "./server/xtv-series-d1-controller";
+import { handleGoldenGooseRoute } from "./server/golden-goose-controller";
 import { executeYouTubeApiSearch } from "./integrations/providers/youtube";
 import { CineproWakeCoordinator } from "./server/xseries-provider-manager";
 
@@ -53,6 +54,10 @@ export default {
         }), { status: 502, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
       }
     }
+
+    // Golden Goose creator promotion tracking uses the existing Xora D1 binding.
+    const goldenGooseResponse = await handleGoldenGooseRoute(request, url, env);
+    if (goldenGooseResponse) return goldenGooseResponse;
 
     // X-Series catalogue, TMDB movie search, selection, and playback share the D1 controller.
     const xSeriesResponse = await handleXtvSeriesRoute(request, url, env);
