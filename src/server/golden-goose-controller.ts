@@ -21,17 +21,22 @@ const clean = (value: unknown, max = 120) => typeof value === "string" ? value.t
 async function ensureTables(db: D1Database) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_offers (
     offer_key TEXT PRIMARY KEY, title TEXT NOT NULL, campaign_code TEXT NOT NULL,
-    destination_url TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 0,
+    destination_url TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 0, deleted_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`).run();
+  await db.prepare("ALTER TABLE gg_offers ADD COLUMN deleted_at TEXT").run().catch(() => undefined);
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_clicks (
     click_id TEXT PRIMARY KEY, creator_id TEXT NOT NULL, offer_key TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'clicked', mode TEXT NOT NULL DEFAULT 'live',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, converted_at TEXT,
-    payout_minor INTEGER, currency TEXT NOT NULL DEFAULT 'NGN', prize_id TEXT
+    payout_minor INTEGER, currency TEXT NOT NULL DEFAULT 'NGN', prize_id TEXT, campaign_id TEXT,
+    link_revoked_at TEXT, creator_hidden_at TEXT
   )`).run();
-  // Older D1 databases need this additive column migration.
+  // Additive migrations keep previously recorded creator clicks and links intact.
   await db.prepare("ALTER TABLE gg_clicks ADD COLUMN prize_id TEXT").run().catch(() => undefined);
+  await db.prepare("ALTER TABLE gg_clicks ADD COLUMN campaign_id TEXT").run().catch(() => undefined);
+  await db.prepare("ALTER TABLE gg_clicks ADD COLUMN link_revoked_at TEXT").run().catch(() => undefined);
+  await db.prepare("ALTER TABLE gg_clicks ADD COLUMN creator_hidden_at TEXT").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_creator_created ON gg_clicks(creator_id, created_at)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_offer ON gg_clicks(offer_key)").run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_postback_events (
@@ -43,12 +48,13 @@ async function ensureTables(db: D1Database) {
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_postback_click ON gg_postback_events(click_id, received_at)").run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_partner_postbacks (
     event_key TEXT PRIMARY KEY, partner_event_id TEXT, click_id TEXT NOT NULL,
-    secondary_click_id TEXT, event_type TEXT NOT NULL, profit_text TEXT,
+    secondary_click_id TEXT, event_type TEXT NOT NULL, profit_text TEXT, eup_text TEXT,
     campaign_id TEXT, landing_id TEXT, operator TEXT, source TEXT, site TEXT,
     prelanding_id TEXT, source_verified INTEGER NOT NULL DEFAULT 0,
     processing_status TEXT NOT NULL DEFAULT 'unverified_source',
     received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`).run();
+  await db.prepare("ALTER TABLE gg_partner_postbacks ADD COLUMN eup_text TEXT").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_partner_postbacks_click ON gg_partner_postbacks(click_id, received_at)").run();
   await db.prepare(`INSERT OR IGNORE INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
@@ -75,10 +81,21 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
     if (path === "/api/gg/offers" && request.method === "GET") {
       const userId = await getAuthenticatedUserId(request);
       if (!userId) return json({ ok: false, error: "Sign in to access Creator Studio promotions." }, 401);
-      const rows = await db.prepare("SELECT offer_key, title, campaign_code, is_active FROM gg_offers ORDER BY created_at DESC")
+      const rows = await db.prepare("SELECT offer_key, title, campaign_code, is_active FROM gg_offers WHERE deleted_at IS NULL ORDER BY created_at DESC")
         .all<{ offer_key: string; title: string; campaign_code: string; is_active: number }>();
       return json({ ok: true, offers: rows.results.map((row) => ({
         offerKey: row.offer_key, title: row.title, campaignCode: row.campaign_code, active: row.is_active === 1,
+      })) });
+    }
+
+    if (path === "/api/gg/admin/offers" && request.method === "GET") {
+      if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
+      const rows = await db.prepare("SELECT offer_key, title, campaign_code, is_active, deleted_at, created_at, updated_at FROM gg_offers ORDER BY created_at DESC")
+        .all<{ offer_key: string; title: string; campaign_code: string; is_active: number; deleted_at: string | null; created_at: string; updated_at: string }>();
+      return json({ ok: true, offers: rows.results.map((row) => ({
+        offerKey: row.offer_key, title: row.title, campaignCode: row.campaign_code,
+        active: row.is_active === 1 && !row.deleted_at, deletedAt: row.deleted_at,
+        createdAt: row.created_at, updatedAt: row.updated_at,
       })) });
     }
 
@@ -106,20 +123,46 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         VALUES (?, ?, ?, ?, ?) ON CONFLICT(offer_key) DO UPDATE SET
         title=excluded.title, campaign_code=excluded.campaign_code,
         destination_url=excluded.destination_url, is_active=excluded.is_active,
-        updated_at=CURRENT_TIMESTAMP`)
+        deleted_at=NULL, updated_at=CURRENT_TIMESTAMP`)
         .bind(offerKey, title, campaignCode, destination.toString(), isActive ? 1 : 0).run();
       return json({ ok: true, offer: { offerKey, title, campaignCode, active: isActive } });
+    }
+
+    if (path.startsWith("/api/gg/admin/offers/") && request.method === "DELETE") {
+      if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
+      const offerKey = clean(decodeURIComponent(path.slice("/api/gg/admin/offers/".length)), 80);
+      if (!offerKey) return json({ ok: false, error: "Offer key is required." }, 400);
+      const result = await db.prepare("UPDATE gg_offers SET is_active = 0, deleted_at = COALESCE(deleted_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE offer_key = ? AND deleted_at IS NULL")
+        .bind(offerKey).run() as { meta?: { changes?: number } };
+      if (!result.meta?.changes) return json({ ok: false, error: "Offer not found or already in trash." }, 404);
+      // Existing creator links and attribution are intentionally not touched.
+      return json({ ok: true, offerKey, deleted: true, creatorLinksPreserved: true });
     }
 
     if (path.startsWith("/api/gg/admin/offers/") && request.method === "PATCH") {
       if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
       const offerKey = clean(decodeURIComponent(path.slice("/api/gg/admin/offers/".length)), 80);
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
-      if (!offerKey || typeof body.active !== "boolean") return json({ ok: false, error: "Offer key and active status are required." }, 400);
-      const result = await db.prepare("UPDATE gg_offers SET is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE offer_key = ?")
-        .bind(body.active ? 1 : 0, offerKey).run() as { meta?: { changes?: number } };
+      if (!offerKey || (typeof body.active !== "boolean" && body.restore !== true)) return json({ ok: false, error: "Offer key and active status are required." }, 400);
+      const active = body.restore === true ? body.active !== false : body.active === true;
+      const result = await db.prepare("UPDATE gg_offers SET is_active = ?, deleted_at = CASE WHEN ? = 1 THEN NULL ELSE deleted_at END, updated_at = CURRENT_TIMESTAMP WHERE offer_key = ?")
+        .bind(active ? 1 : 0, body.restore === true ? 1 : 0, offerKey).run() as { meta?: { changes?: number } };
       if (!result.meta?.changes) return json({ ok: false, error: "Offer not found." }, 404);
-      return json({ ok: true, offerKey, active: body.active });
+      return json({ ok: true, offerKey, active, restored: body.restore === true });
+    }
+
+    if (path.startsWith("/gg/go/") && request.method === "GET") {
+      const clickId = clean(path.slice("/gg/go/".length), 64).toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(clickId)) return new Response("Promotion link not found.", { status: 404 });
+      const click = await db.prepare("SELECT click_id, prize_id, campaign_id, link_revoked_at FROM gg_clicks WHERE click_id = ? LIMIT 1")
+        .bind(clickId).first<{ click_id: string; prize_id: string | null; campaign_id: string | null; link_revoked_at: string | null }>();
+      if (!click || click.link_revoked_at || !click.prize_id || !click.campaign_id) {
+        return new Response("This creator promotion link is no longer available.", { status: 410, headers: { "Cache-Control": "no-store" } });
+      }
+      const destination = new URL("https://lzygaeg.pro/cl/" + encodeURIComponent(click.campaign_id) + "?force_https=1");
+      destination.searchParams.set("p1", click.click_id);
+      destination.searchParams.set("p2", click.prize_id);
+      return new Response(null, { status: 302, headers: { Location: destination.toString(), "Cache-Control": "no-store" } });
     }
 
     if (path === "/api/gg/click" && request.method === "POST") {
@@ -128,7 +171,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
       const offerKey = clean(body.offerKey, 80);
       const mode = body.mode === "test" ? "test" : "live";
-      const offer = await db.prepare("SELECT offer_key FROM gg_offers WHERE offer_key = ? AND is_active = 1")
+      const offer = await db.prepare("SELECT offer_key FROM gg_offers WHERE offer_key = ? AND is_active = 1 AND deleted_at IS NULL")
         .bind(offerKey).first<{ offer_key: string }>();
       if (!offer) return json({ ok: false, error: "This Golden Goose offer is not active." }, 404);
       const specialPrizeId = clean(body.specialPrizeId, 100);
@@ -142,12 +185,21 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         return json({ ok: false, error: "This Special Prize does not have a valid Golden Goose campaign ID configured." }, 409);
       }
       const clickId = newClickId();
-      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id) VALUES (?, ?, ?, 'clicked', ?, ?)")
-        .bind(clickId, creatorId, offer.offer_key, mode, specialPrizeId).run();
-      const destination = new URL("https://lzygaeg.pro/cl/" + encodeURIComponent(campaignId) + "?force_https=1");
-      destination.searchParams.set("p1", clickId);
-      destination.searchParams.set("p2", specialPrizeId);
-      return json({ ok: true, clickId, redirectUrl: destination.toString(), tracking: "p1_p2_pending_partner_confirmation" });
+      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id) VALUES (?, ?, ?, 'clicked', ?, ?, ?)")
+        .bind(clickId, creatorId, offer.offer_key, mode, specialPrizeId, campaignId).run();
+      const redirectUrl = new URL("/gg/go/" + clickId, url.origin).toString();
+      return json({ ok: true, clickId, redirectUrl, tracking: "p1_p2_pending_partner_confirmation" });
+    }
+
+    if (path.startsWith("/api/gg/creator-clicks/") && request.method === "DELETE") {
+      const creatorId = await getAuthenticatedUserId(request);
+      if (!creatorId) return json({ ok: false, error: "Sign in to manage your promotion links." }, 401);
+      const clickId = clean(decodeURIComponent(path.slice("/api/gg/creator-clicks/".length)), 64).toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(clickId)) return json({ ok: false, error: "A valid click ID is required." }, 400);
+      const result = await db.prepare("UPDATE gg_clicks SET link_revoked_at = COALESCE(link_revoked_at, CURRENT_TIMESTAMP), creator_hidden_at = COALESCE(creator_hidden_at, CURRENT_TIMESTAMP) WHERE click_id = ? AND creator_id = ? AND creator_hidden_at IS NULL")
+        .bind(clickId, creatorId).run() as { meta?: { changes?: number } };
+      if (!result.meta?.changes) return json({ ok: false, error: "Link not found or already removed from your activity." }, 404);
+      return json({ ok: true, clickId, deleted: true, note: "The XoraTV short link is revoked. Historical click and postback records are retained." });
     }
 
     if (path === "/api/gg/creator-stats" && request.method === "GET") {
@@ -160,7 +212,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         SUM(CASE WHEN status = 'converted' AND mode = 'live' THEN COALESCE(payout_minor, 0) ELSE 0 END) AS verified_payout_minor
         FROM gg_clicks WHERE creator_id = ?`).bind(creatorId)
         .first<{ clicks: number; conversions: number | null; test_conversions: number | null; verified_payout_minor: number | null }>();
-      const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at FROM gg_clicks WHERE creator_id = ? ORDER BY created_at DESC LIMIT 30")
+      const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
         .bind(creatorId).all<{ click_id: string; offer_key: string; status: string; mode: string; created_at: string; converted_at: string | null }>();
       return json({ ok: true, stats: {
         clicks: summary?.clicks || 0, verifiedConversions: summary?.conversions || 0,
@@ -213,6 +265,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const partnerEventId = clean(fields.event_id, 128) || null;
       const eventType = clean(fields.event, 80);
       const profitText = clean(fields.profit, 32) || null;
+      const eupText = clean(fields.eup, 128) || null;
       const campaignId = clean(fields.campaign_id, 128) || null;
       const landingId = clean(fields.landing_id, 128) || null;
       const operator = clean(fields.operator, 128) || null;
@@ -241,10 +294,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         ? "gg:" + partnerEventId
         : "gg-no-id:" + newClickId();
       const inserted = await db.prepare(`INSERT OR IGNORE INTO gg_partner_postbacks
-        (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text,
+        (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text,
          campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unverified_source')`)
-        .bind(eventKey, partnerEventId, clickId, secondaryClickId, eventType, profitText,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unverified_source')`)
+        .bind(eventKey, partnerEventId, clickId, secondaryClickId, eventType, profitText, eupText,
           campaignId, landingId, operator, source, site, prelandingId).run() as { meta?: { changes?: number } };
 
       const duplicate = !inserted.meta?.changes;
