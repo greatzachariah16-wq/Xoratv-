@@ -207,7 +207,7 @@ function ChannelPage(){
         <h2 className="mt-2 font-display text-2xl font-semibold">Create your X Channel</h2>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">Your channel is separate from your personal XoraTV profile, but uses the same signed-in account.</p>
         <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-background p-4"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)} className="mt-0.5 size-4 accent-primary"/><span className="text-xs leading-5 text-muted-foreground">I agree to the X Channel creator terms and understand that creator activity may be reviewed by XoraTV.</span></label>
-        <button onClick={()=>void register()} disabled={!terms||busy} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy?<Loader2 className="size-4 animate-spin"/>:<Radio className="size-4"/>}{busy?"Creating channel…":"Create X Channel"}</button><button type="button" onClick={()=>setSection("promotions")} className="mt-3 w-full rounded-xl border border-border bg-background px-4 py-3 text-xs font-semibold text-foreground">Preview Golden Goose promotions</button>
+        <button onClick={()=>void register()} disabled={!terms||busy} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy?<Loader2 className="size-4 animate-spin"/>:<Radio className="size-4"/>}{busy?"Creating channel…":"Create X Channel"}</button>
       </section>
     </div>
   </AppShell>;
@@ -423,6 +423,7 @@ function CourseShelf({courses,isOwner=true}:{courses:any[];isOwner?:boolean}){re
 function GoldenGoosePanel(){
   const [offerKey,setOfferKey]=useState("golden-goose-main");
   const [lastClickId,setLastClickId]=useState("");
+  const [testLinkUrl,setTestLinkUrl]=useState("");
   const [busy,setBusy]=useState("");
   const [message,setMessage]=useState("");
   const {data:offersData,refetch:refetchOffers}=useQuery({
@@ -436,15 +437,15 @@ function GoldenGoosePanel(){
   });
   const offers=offersData?.offers||[];
   const activeOffers=offers.filter((offer)=>offer.active);
-  async function createClick(redirect:boolean){
-    setBusy(redirect?"open":"test");setMessage("");
+  async function createClick(){
+    setBusy("test");setMessage("");setTestLinkUrl("");setLastClickId("");
     try{
-      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey})});
+      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey,mode:"test"})});
       setLastClickId(result.clickId);
-      if(redirect){window.location.assign(result.redirectUrl);return;}
-      setMessage("Test click created. You can now record a sandbox conversion; it will not create earnings.");
+      setTestLinkUrl(result.redirectUrl);
+      setMessage("Your test link is ready. Open it to visit the Golden Goose offer. This click is marked as a test and cannot create earnings.");
       await refetchStats();
-    }catch(error){setMessage(error instanceof Error?error.message:"Could not create the promotion click.");}
+    }catch(error){setMessage(error instanceof Error?error.message:"Could not create the test link.");}
     finally{setBusy("");}
   }
   async function recordTestConversion(){
@@ -471,10 +472,8 @@ function GoldenGoosePanel(){
         {activeOffers.map((offer)=><option key={offer.offerKey} value={offer.offerKey}>{offer.title}</option>)}
       </select>
       {activeOffers.length? <p className="text-[10px] text-muted-foreground">Campaign code: {activeOffers.find((offer)=>offer.offerKey===offerKey)?.campaignCode||activeOffers[0].campaignCode}</p>:<p className="text-xs text-muted-foreground">No active Golden Goose offers are configured.</p>}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <button type="button" onClick={()=>void createClick(false)} disabled={!activeOffers.length||!!busy} className="min-h-11 rounded-xl border border-border bg-background px-4 text-xs font-semibold disabled:opacity-50">{busy==="test"?"Creating test click…":"Create test click"}</button>
-        <button type="button" onClick={()=>void createClick(true)} disabled={!activeOffers.length||!!busy} className="min-h-11 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="open"?"Opening offer…":"Open live offer"}</button>
-      </div>
+      <button type="button" onClick={()=>void createClick()} disabled={!activeOffers.length||!!busy} className="min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="test"?"Creating test link…":"Create test link"}</button>
+      {testLinkUrl?<div className="rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Your Golden Goose test link</p><a href={testLinkUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block break-all text-xs font-medium text-primary underline">Open Golden Goose offer</a><button type="button" onClick={()=>{void navigator.clipboard?.writeText(testLinkUrl);setMessage("Test link copied.");}} className="mt-2 min-h-9 w-full rounded-lg border border-border px-3 text-xs font-semibold">Copy test link</button></div>:null}
       {lastClickId?<div className="rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Latest test click</p><p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">{lastClickId}</p><button type="button" onClick={()=>void recordTestConversion()} disabled={!!busy} className="mt-3 min-h-10 w-full rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="conversion"?"Recording…":"Simulate test conversion"}</button></div>:null}
       {message?<p role="status" className="rounded-xl bg-background p-3 text-xs leading-5 text-muted-foreground">{message}</p>:null}
     </div>
