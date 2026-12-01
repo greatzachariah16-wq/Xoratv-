@@ -2,7 +2,7 @@ import puppeteer from "puppeteer";
 import chromium from "@sparticuz/chromium";
 
 const origin = process.env.GG_PROBE_ORIGIN || "https://app.xoratv.workers.dev";
-const target = new URL("/gg-campaign-probe", origin).toString();
+const target = new URL("/gg-campaign-probe.html", origin).toString();
 const captures = [];
 const browser = await puppeteer.launch({
   args: chromium.args,
