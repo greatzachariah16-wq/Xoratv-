@@ -130,7 +130,15 @@ export const Route = createFileRoute("/api/auth")({
           })});
           const referralToken = referralCookie(request) || String(body.referralToken || "");
           const referralClickId = referralClickCookie(request);
-          if (referralToken) await attachCreatorReferralToUser(String(account.id), referralToken, referralClickId);
+          if (referralToken) {
+            // Creator referral attribution is auxiliary to account creation.
+            // A Firebase/RTDB outage must never roll back a valid XoraTV account.
+            try {
+              await attachCreatorReferralToUser(String(account.id), referralToken, referralClickId);
+            } catch (referralError) {
+              console.error("[Auth API] Creator referral attribution deferred:", referralError instanceof Error ? referralError.message : "Unknown referral error");
+            }
+          }
           const raw = await createSession(account.id);
           const profile = await profileFor(account.id);
           if (!profile) throw new Error("Account profile creation failed.");
