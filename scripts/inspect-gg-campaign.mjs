@@ -45,15 +45,14 @@ try {
   page.on("pageerror", (error) => captures.push({ kind: "page-error", text: error.message }));
   await page.goto(origin + "/", { waitUntil: "domcontentloaded", timeout: 45000 });
   const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 45000 });
-  await page.evaluate((path) => {
+  void page.evaluate((path) => {
     const link = document.createElement("a");
     link.href = path;
     link.textContent = "Open temporary probe";
     document.body.appendChild(link);
     link.click();
-  }, new URL(target).pathname + new URL(target).search);
-  await navigation;
-  const response = await page.evaluate(() => ({ status: document.readyState }));
+  }, new URL(target).pathname + new URL(target).search).catch(() => undefined);
+  const navigationResponse = await navigation;
   await new Promise((resolve) => setTimeout(resolve, 15000));
   const pageState = await page.evaluate(() => ({
     href: location.href,
@@ -66,9 +65,9 @@ try {
       .filter((name) => name.includes("lzygaeg.pro/bc/")),
   }));
   console.log("GG_PROBE_CAPTURE_BEGIN");
-  console.log(JSON.stringify({ target, pageStatus: response?.status(), pageState, captures }, null, 2));
+  console.log(JSON.stringify({ target, pageStatus: navigationResponse?.status(), pageState, captures }, null, 2));
   console.log("GG_PROBE_CAPTURE_END");
-  if (!response?.ok()) process.exitCode = 1;
+  if (!navigationResponse?.ok()) process.exitCode = 1;
   if (captures.length === 0) process.exitCode = 2;
 } finally {
   await browser.close();
