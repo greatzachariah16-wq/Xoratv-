@@ -1,7 +1,7 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { verifyAdminSession } from "./admin-auth";
 import { queryRtdb } from "./xseries-service-account";
-import { listSpecialPrizes } from "./special-prizes-service";
+import { listSpecialPrizes, saveSpecialPrize } from "./special-prizes-service";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -60,6 +60,23 @@ async function ensureTables(db: D1Database) {
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-main', 'Golden Goose offer', '1f93070699527f40',
     'https://lzygaeg.pro/cl/1f93070699527f40?force_https=1', 1)`).run();
+  await db.prepare(`INSERT OR IGNORE INTO gg_offers
+    (offer_key, title, campaign_code, destination_url, is_active)
+    VALUES ('golden-goose-test-offer', 'Golden Goose Test Offer', '1f93070699527f40',
+    'https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1', 1)`).run();
+  const testPrizeId = "golden-goose-test-offer";
+  const existingTestPrize = await queryRtdb("commerce/specialPrizes/" + testPrizeId) as Record<string, unknown> | null;
+  if (!existingTestPrize) {
+    await saveSpecialPrize({
+      id: testPrizeId,
+      title: "Golden Goose Test Offer",
+      description: "Active Golden Goose campaign used for standard creator affiliate links.",
+      campaignId: "1f93070699527f40",
+      scriptSnippet: '<script src="https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1"></script>',
+      currency: "NGN",
+      status: "active",
+    });
+  }
 }
 
 function newClickId(): string {
@@ -70,7 +87,7 @@ function newClickId(): string {
 
 export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv: Record<string, unknown>): Promise<Response | null> {
   const path = url.pathname;
-  if (!path.startsWith("/api/gg/") && !path.startsWith("/gg/")) return null;
+  if (!path.startsWith("/api/gg/") && !path !== "/api/webhooks/goldengoose" && !path.startsWith("/gg/")) return null;
   const env = rawEnv as GoldenGooseEnv;
   const db = env.XORATV_XSERIES_DB;
   if (!db) return json({ ok: false, error: "Golden Goose tracking database is unavailable." }, 503);
@@ -194,10 +211,27 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!click || click.link_revoked_at || !click.prize_id || !click.campaign_id) {
         return new Response("This creator promotion link is no longer available.", { status: 410, headers: { "Cache-Control": "no-store" } });
       }
-      const destination = new URL("https://lzygaeg.pro/cl/" + encodeURIComponent(click.campaign_id) + "?force_https=1");
-      destination.searchParams.set("p1", click.click_id);
-      destination.searchParams.set("p2", click.prize_id);
-      return new Response(null, { status: 302, headers: { Location: destination.toString(), "Cache-Control": "no-store" } });
+      const suppliedP1 = url.searchParams.get("p1");
+      const suppliedP2 = url.searchParams.get("p2");
+      if ((suppliedP1 && suppliedP1 !== click.click_id) || (suppliedP2 && suppliedP2 !== click.prize_id)) {
+        return new Response("Promotion attribution does not match this link.", { status: 400, headers: { "Cache-Control": "no-store" } });
+      }
+      const prize = await queryRtdb("commerce/specialPrizes/" + click.prize_id) as Record<string, unknown> | null;
+      if (!prize || prize.status !== "active") {
+        return new Response("This creator promotion offer is no longer active.", { status: 410, headers: { "Cache-Control": "no-store" } });
+      }
+      const scriptUrl = new URL("https://lzygaeg.pro/bc/" + encodeURIComponent(click.campaign_id) + ".js");
+      scriptUrl.searchParams.set("force_https", "1");
+      scriptUrl.searchParams.set("p1", click.click_id);
+      scriptUrl.searchParams.set("p2", click.prize_id);
+      const scriptSrc = JSON.stringify(scriptUrl.toString()).replace(/</g, "\\u003c");
+      const html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"referrer\" content=\"strict-origin-when-cross-origin\"><title>Opening Golden Goose offer</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fbf7ef;color:#35251e;font:15px system-ui,sans-serif}.card{max-width:360px;margin:24px;padding:28px;border:1px solid #eadfd2;border-radius:22px;background:#fffdf9;text-align:center;box-shadow:0 12px 36px #35251e12}p{color:#78675d;line-height:1.6}</style></head><body><main class=\"card\"><strong>Opening your offer…</strong><p id=\"status\">Connecting you to Golden Goose securely.</p></main><script>(function(){var loader=document.createElement(\"script\");loader.src=" + scriptSrc + ";loader.async=false;loader.onerror=function(){document.getElementById(\"status\").textContent=\"The offer could not be loaded. Please try again later.\";};document.head.appendChild(loader);})();</script></body></html>";
+      return new Response(html, { status: 200, headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Content-Type-Options": "nosniff",
+      }});
     }
 
     if (path === "/api/gg/click" && request.method === "POST") {
@@ -226,8 +260,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const clickId = newClickId();
       await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id) VALUES (?, ?, ?, 'clicked', ?, ?, ?)")
         .bind(clickId, creatorId, offer.offer_key, mode, specialPrizeId, campaignId).run();
-      const redirectUrl = new URL("/gg/go/" + clickId, url.origin).toString();
-      return json({ ok: true, clickId, redirectUrl, tracking: "p1_p2_pending_partner_confirmation" });
+      const redirectUrl = new URL("/gg/go/" + clickId, url.origin);
+      redirectUrl.searchParams.set("p1", clickId);
+      redirectUrl.searchParams.set("p2", specialPrizeId);
+      return json({ ok: true, clickId, redirectUrl: redirectUrl.toString(), tracking: "p1_p2_pending_partner_confirmation" });
     }
 
     if (path.startsWith("/api/gg/creator-clicks/") && request.method === "DELETE") {
@@ -275,7 +311,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
 
     // Preserve partner callback fields as supplied. Enforce Xora's p1/p2
     // relationship without assuming an undocumented event vocabulary.
-    if (path === "/api/gg/postback" || path === "/gg/postback") {
+    if (path === "/api/gg/postback" || path === "/gg/postback" || path === "/api/webhooks/goldengoose") {
       if (request.method !== "GET" && request.method !== "POST") {
         return json({ ok: false, error: "Use GET or POST for Golden Goose postbacks." }, 405);
       }
