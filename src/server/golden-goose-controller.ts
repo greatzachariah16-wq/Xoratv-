@@ -171,8 +171,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
       const offerKey = clean(body.offerKey, 80);
       const mode = body.mode === "test" ? "test" : "live";
-      const offer = await db.prepare("SELECT offer_key FROM gg_offers WHERE offer_key = ? AND is_active = 1 AND deleted_at IS NULL")
-        .bind(offerKey).first<{ offer_key: string }>();
+      const offer = await db.prepare("SELECT offer_key, campaign_code FROM gg_offers WHERE offer_key = ? AND is_active = 1 AND deleted_at IS NULL")
+        .bind(offerKey).first<{ offer_key: string; campaign_code: string }>();
       if (!offer) return json({ ok: false, error: "This Golden Goose offer is not active." }, 404);
       const specialPrizeId = clean(body.specialPrizeId, 100);
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(specialPrizeId)) {
@@ -180,9 +180,13 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       }
       const prize = await queryRtdb("commerce/specialPrizes/" + specialPrizeId) as Record<string, unknown> | null;
       if (!prize || prize.status !== "active") return json({ ok: false, error: "This Special Prize is not active." }, 404);
-      const campaignId = clean(prize.campaignId, 100);
-      if (!/^[A-Za-z0-9_-]{4,100}$/.test(campaignId)) {
-        return json({ ok: false, error: "This Special Prize does not have a valid Golden Goose campaign ID configured." }, 409);
+      const campaignId = clean(offer.campaign_code, 100);
+      const prizeCampaignId = clean(prize.campaignId, 100);
+      if (!/^[A-Za-z0-9_-]{4,100}$/.test(campaignId) || !/^[A-Za-z0-9_-]{4,100}$/.test(prizeCampaignId)) {
+        return json({ ok: false, error: "The selected offer and Special Prize must both have a valid Golden Goose campaign ID." }, 409);
+      }
+      if (campaignId.toLowerCase() !== prizeCampaignId.toLowerCase()) {
+        return json({ ok: false, error: "This Special Prize is assigned to a different Golden Goose campaign. Select the matching prize or correct the campaign ID in Admin." }, 409);
       }
       const clickId = newClickId();
       await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id) VALUES (?, ?, ?, 'clicked', ?, ?, ?)")
