@@ -37,6 +37,7 @@ import { runShortsVerification } from "./server/shorts-verification";
 import { handleSparkleStorageRoute } from "./server/sparkle-storage";
 import { handleCpxLiveTvRoute } from "./server/cpx-live-tv";
 import { handleCpxRewardsRoute } from "./server/cpx-rewards-controller";
+import { handleGoldenGooseRoute } from "./server/golden-goose-controller";
 
 const PLUTO_WRESTLING_DIAGNOSTIC_CHANNELS = new Set([
   "tna-wrestling-pluto",
@@ -565,6 +566,13 @@ export default {
     // Handle CORS preflight
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    // Golden Goose creator offers, click tracking, short-link redirects and partner postbacks.
+    // Mount this controller in the Cloudflare request handler so its API routes are reachable.
+    if (url.pathname.startsWith("/api/gg/") || url.pathname === "/api/webhooks/goldengoose" || url.pathname.startsWith("/gg/")) {
+      const goldenGooseRes = await handleGoldenGooseRoute(request, url, env as Record<string, unknown>);
+      if (goldenGooseRes) return goldenGooseRes;
     }
 
     // CPX Research rewards test postback. Kept separate from Live TV and the live wallet.
