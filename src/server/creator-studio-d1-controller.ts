@@ -138,6 +138,7 @@ export async function handleCreatorStudioRoute(request: Request, url: URL, rawEn
     await schema(db);
     const userId = await getAuthenticatedUserId(request);
     if (!userId) return json({ ok: false, error: "Sign in to XoraTV to use Creator Studio." }, 401);
+    await migrateLegacyCreatorData(db, userId);
 
     if (path === "/api/commerce/creator/register" && request.method === "POST") {
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
