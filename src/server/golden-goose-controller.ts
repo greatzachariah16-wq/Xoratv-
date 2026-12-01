@@ -1,4 +1,5 @@
 import { getAuthenticatedUserId } from "./session-auth";
+import { verifyAdminSession } from "./admin-auth";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -60,6 +61,37 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       return json({ ok: true, offers: rows.results.map((row) => ({
         offerKey: row.offer_key, title: row.title, campaignCode: row.campaign_code, active: row.is_active === 1,
       })) });
+    }
+
+    if (path === "/api/gg/admin/offers" && request.method === "POST") {
+      if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
+      const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+      const offerKey = clean(body.offerKey, 80).toLowerCase();
+      const title = clean(body.title, 120);
+      const campaignCode = clean(body.campaignCode, 64);
+      if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(offerKey) || !title || !/^[a-f0-9]{8,64}$/i.test(campaignCode)) {
+        return json({ ok: false, error: "Provide a valid offer key, title and Golden Goose campaign code." }, 400);
+      }
+      const destination = new URL(`https://lzygaeg.pro/cl/${campaignCode}?force_https=1`);
+      const isActive = body.active === true;
+      await db.prepare(`INSERT INTO gg_offers (offer_key, title, campaign_code, destination_url, is_active)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT(offer_key) DO UPDATE SET
+        title=excluded.title, campaign_code=excluded.campaign_code,
+        destination_url=excluded.destination_url, is_active=excluded.is_active,
+        updated_at=CURRENT_TIMESTAMP`)
+        .bind(offerKey, title, campaignCode, destination.toString(), isActive ? 1 : 0).run();
+      return json({ ok: true, offer: { offerKey, title, campaignCode, active: isActive } });
+    }
+
+    if (path.startsWith("/api/gg/admin/offers/") && request.method === "PATCH") {
+      if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
+      const offerKey = clean(decodeURIComponent(path.slice("/api/gg/admin/offers/".length)), 80);
+      const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+      if (!offerKey || typeof body.active !== "boolean") return json({ ok: false, error: "Offer key and active status are required." }, 400);
+      const result = await db.prepare("UPDATE gg_offers SET is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE offer_key = ?")
+        .bind(body.active ? 1 : 0, offerKey).run() as { meta?: { changes?: number } };
+      if (!result.meta?.changes) return json({ ok: false, error: "Offer not found." }, 404);
+      return json({ ok: true, offerKey, active: body.active });
     }
 
     if (path === "/api/gg/click" && request.method === "POST") {
