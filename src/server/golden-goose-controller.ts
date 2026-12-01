@@ -154,7 +154,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         const creatorId = clean(row.creator_id, 180);
         if (!creatorId) continue;
         try {
-          await queryRtdb("notifications/" + encodeURIComponent(creatorId) + "/" + notificationId, {
+          await queryRtdb("notifications/" + creatorId + "/" + notificationId, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
