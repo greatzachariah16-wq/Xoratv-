@@ -77,5 +77,9 @@ jobs:
             exit 1
           fi
           npx wrangler deploy
+      - name: Inspect Golden Goose campaign loader in deployed Xora page
+        env:
+          GG_PROBE_ORIGIN: https://app.xoratv.workers.dev
+        run: node scripts/inspect-gg-campaign.mjs
       - name: Verify patch formatting
         run: git diff --check
