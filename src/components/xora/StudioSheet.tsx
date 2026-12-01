@@ -1,6 +1,6 @@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
-export type StudioTabId = "manage" | "analytics" | "earnings" | "referrals" | "payout" | "customize";
+export type StudioTabId = "manage" | "analytics" | "earnings" | "referrals" | "promotions" | "payout" | "customize";
 
 type StudioSheetProps = {
   open: boolean;

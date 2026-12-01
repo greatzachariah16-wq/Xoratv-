@@ -48,11 +48,11 @@ export function InviteLinkCard({ url, busy, onCreate }: InviteLinkCardProps) {
     if (!url) return;
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
-      else window.prompt("Copy your XoraTV invite link", url);
+      else window.prompt("Copy your XoraTV affiliate link", url);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("Copy your XoraTV invite link", url);
+      window.prompt("Copy your XoraTV affiliate link", url);
     }
   }
   async function shareLink() {
@@ -71,7 +71,7 @@ export function InviteLinkCard({ url, busy, onCreate }: InviteLinkCardProps) {
   return <section className="w-full min-w-0 max-w-full rounded-2xl border border-border bg-surface p-4 shadow-card">
     <div className="flex min-w-0 items-center gap-3">
       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Users className="size-4"/></span>
-      <div className="min-w-0 flex-1"><h3 className="text-[15px] font-semibold">Your invite link</h3><p className="mt-0.5 break-words text-xs leading-5 text-muted-foreground">One link to share anywhere. Friends can open it and sign up on XoraTV.</p></div>
+      <div className="min-w-0 flex-1"><h3 className="text-[15px] font-semibold">Your affiliate link</h3><p className="mt-0.5 break-words text-xs leading-5 text-muted-foreground">One link to share anywhere. Friends can open it and sign up on XoraTV.</p></div>
     </div>
     {url ? <>
       <div className="mt-3 flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-background p-1">
@@ -85,7 +85,7 @@ export function InviteLinkCard({ url, busy, onCreate }: InviteLinkCardProps) {
       </div>
     </> : <>
       <p className="mt-3 rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">Your link will appear here once you create it.</p>
-      <button type="button" onClick={onCreate} disabled={busy} className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy ? <span className="animate-spin">◌</span> : <Plus className="size-3.5"/>}{busy ? "Creating link…" : "Create invite link"}</button>
+      <button type="button" onClick={onCreate} disabled={busy} className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy ? <span className="animate-spin">◌</span> : <Plus className="size-3.5"/>}{busy ? "Creating link…" : "Create affiliate link"}</button>
     </>}
   </section>;
 }
@@ -100,8 +100,8 @@ export function ReferralList({ pending, eligible }: ReferralListProps) {
   const selected = active === "pending" ? pending : eligible;
   return <section className="w-full min-w-0 max-w-full rounded-2xl border border-border bg-surface p-4 shadow-card">
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5">
-      <div className="min-w-0"><h3 className="text-[15px] font-semibold">Your referrals</h3><p className="mt-0.5 text-xs leading-4 text-muted-foreground">Follow each referral as they get started.</p></div>
-      <div role="group" aria-label="Referral status" className="inline-flex max-w-full rounded-full border border-border bg-background p-0.5">
+      <div className="min-w-0"><h3 className="text-[15px] font-semibold">Your affiliate audience</h3><p className="mt-0.5 text-xs leading-4 text-muted-foreground">Track the people who join through your affiliate link.</p></div>
+      <div role="group" aria-label="Affiliate status" className="inline-flex max-w-full rounded-full border border-border bg-background p-0.5">
         <button type="button" aria-pressed={active === "pending"} onClick={() => setActive("pending")} className={`min-h-8 rounded-full px-2.5 text-[11px] font-semibold transition-colors duration-200 motion-reduce:transition-none ${active === "pending" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>Pending ({pending.length})</button>
         <button type="button" aria-pressed={active === "eligible"} onClick={() => setActive("eligible")} className={`min-h-8 rounded-full px-2.5 text-[11px] font-semibold transition-colors duration-200 motion-reduce:transition-none ${active === "eligible" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>Eligible ({eligible.length})</button>
       </div>
@@ -114,7 +114,7 @@ export function ReferralList({ pending, eligible }: ReferralListProps) {
       </div>)}
     </div> : <div className="mt-3 rounded-xl border border-dashed border-border px-3 py-5 text-center">
       {active === "pending" ? <Clock3 className="mx-auto size-4 text-muted-foreground"/> : <BadgeCheck className="mx-auto size-4 text-muted-foreground"/>}
-      <p className="mt-1.5 break-words text-xs leading-4 text-muted-foreground">{active === "pending" ? "No pending referrals yet. New sign-ups will show up here." : "No eligible referrals yet. They appear after the 7-day billing hold completes."}</p>
+      <p className="mt-1.5 break-words text-xs leading-4 text-muted-foreground">{active === "pending" ? "No pending affiliate sign-ups yet. New members will appear here." : "No qualified affiliate sign-ups yet. They appear after the 7-day billing hold completes."}</p>
     </div>}
   </section>;
 }
@@ -129,10 +129,10 @@ export function HowItWorks() {
     <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
       <div className="min-h-0 overflow-hidden">
         <ol className="mt-3 space-y-3">
-          <li className="flex min-w-0 items-center gap-2.5"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">1</span><p className="min-w-0 break-words text-xs leading-5">Share your link. Your friend signs up on XoraTV.</p></li>
-          <li className="flex min-w-0 items-center gap-2.5"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">2</span><p className="min-w-0 break-words text-xs leading-5">Their first paid subscription earns you ₦100 once per friend, held for 7 days.</p></li>
+          <li className="flex min-w-0 items-center gap-2.5"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">1</span><p className="min-w-0 break-words text-xs leading-5">Share your affiliate link. A new member signs up on XoraTV.</p></li>
+          <li className="flex min-w-0 items-center gap-2.5"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">2</span><p className="min-w-0 break-words text-xs leading-5">Their first paid subscription earns you a ₦100 affiliate commission, held for 7 days.</p></li>
         </ol>
-        <p className="mt-3 border-t border-border pt-2.5 text-xs text-muted-foreground">The commission stays pending for 7 days, then becomes eligible. Minimum withdrawal: ₦500.</p>
+        <p className="mt-3 border-t border-border pt-2.5 text-xs text-muted-foreground">Affiliate commission stays pending for 7 days, then becomes eligible. Minimum withdrawal: ₦500.</p>
       </div>
     </div>
   </section>;
