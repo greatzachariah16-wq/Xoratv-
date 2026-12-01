@@ -52,7 +52,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
     // The editor-only Lovable reporter is not present in production. Capture
     // XSports route-boundary failures in Render logs so Android WebView errors
     // can be diagnosed without changing the player or page presentation.
-    if (window.location.pathname === "/xsports") {
+    if (window.location.pathname === "/xsports" || window.location.pathname === "/create") {
       const diagnostic = {
         route: window.location.pathname,
         name: error instanceof Error ? error.name : "RouteError",
