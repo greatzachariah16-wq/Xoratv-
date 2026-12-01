@@ -29,7 +29,7 @@ export const Route = createFileRoute("/api/client-error")({
         const report = payload as Record<string, unknown>;
         const route = typeof report.route === "string" ? report.route.slice(0, 100) : "";
         const message = typeof report.message === "string" ? report.message.slice(0, 1200) : "";
-        if (route !== "/xsports" || !message) {
+        if (!["/xsports", "/create"].includes(route) || !message) {
           return Response.json({ ok: false }, { status: 400 });
         }
 
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/api/client-error")({
           capturedAt: new Date(now).toISOString(),
         };
 
-        console.error("[XoraTV XSports client error]", JSON.stringify(diagnostic));
+        console.error("[XoraTV client route error]", JSON.stringify(diagnostic));
         return Response.json({ ok: true }, {
           headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
         });

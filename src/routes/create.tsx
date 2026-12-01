@@ -7,7 +7,7 @@ import { Upload, Lock, CheckCircle2 } from "lucide-react";
 import {
   uploadToCloudinary,
   isCloudinaryConfigured,
-} from "@/lib/media";
+} from "@/lib/cloudinary";
 import { useAuth } from "@/hooks/useAuth";
 import { AppShell } from "@/components/xora/AppShell";
 import { EmptyState } from "@/components/xora/EmptyState";

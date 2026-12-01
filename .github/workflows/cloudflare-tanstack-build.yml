@@ -58,7 +58,7 @@ jobs:
             cat /tmp/xoratv-cf-preview.log
             exit 1
           fi
-          for route in / /shorts /learn /watch /rewards /xtv-series; do
+          for route in / /shorts /create /creator-studio /learn /watch /rewards /xtv-series; do
             status=$(curl --silent --max-time 15 --output /dev/null --write-out "%{http_code}" "http://127.0.0.1:8787$route")
             case "$status" in
               2*|3*) echo "PASS $route $status" ;;
