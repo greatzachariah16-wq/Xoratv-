@@ -422,6 +422,7 @@ function CourseShelf({courses,isOwner=true}:{courses:any[];isOwner?:boolean}){re
 
 function GoldenGoosePanel(){
   const [offerKey,setOfferKey]=useState("golden-goose-main");
+  const [specialPrizeId,setSpecialPrizeId]=useState("");
   const [lastClickId,setLastClickId]=useState("");
   const [testLinkUrl,setTestLinkUrl]=useState("");
   const [busy,setBusy]=useState("");
@@ -430,6 +431,10 @@ function GoldenGoosePanel(){
     queryKey:["golden-goose","offers"],
     queryFn:()=>commerceFetch<{ok:true;offers:Array<{offerKey:string;title:string;campaignCode:string;active:boolean}>}>("/api/gg/offers"),
   });
+  const {data:prizesData}=useQuery({
+    queryKey:["golden-goose","special-prizes"],
+    queryFn:()=>commerceFetch<{ok:true;prizes:Array<{id:string;title:string;campaignId:string}>}>("/api/gg/prizes"),
+  });
   const {data:statsData,refetch:refetchStats}=useQuery({
     queryKey:["golden-goose","creator-stats"],
     queryFn:()=>commerceFetch<{ok:true;stats:{clicks:number;verifiedConversions:number;testConversions:number;verifiedPayoutMinor:number;creatorCommissionPercent:number;payableCommissionMinor:number};recent:Array<{click_id:string;offer_key:string;status:string;mode:string;created_at:string}>}>("/api/gg/creator-stats"),
@@ -437,10 +442,11 @@ function GoldenGoosePanel(){
   });
   const offers=offersData?.offers||[];
   const activeOffers=offers.filter((offer)=>offer.active);
+  const activePrizes=prizesData?.prizes||[];
   async function createClick(){
     setBusy("test");setMessage("");setTestLinkUrl("");setLastClickId("");
     try{
-      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey,mode:"test"})});
+      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey,specialPrizeId,mode:"test"})});
       setLastClickId(result.clickId);
       setTestLinkUrl(result.redirectUrl);
       setMessage("Your test link is ready. Open it to visit the Golden Goose offer. This click is marked as a test and cannot create earnings.");
@@ -467,12 +473,14 @@ function GoldenGoosePanel(){
       <Metric label="Creator share" value="25%"/>
     </div>
     <div className="rounded-2xl border border-border bg-surface p-5 shadow-card space-y-3">
-      <div><h3 className="text-sm font-semibold">Choose an offer</h3><p className="mt-1 text-xs text-muted-foreground">Offers are loaded from the Xora D1 campaign list. Only active offers can be opened.</p></div>
+      <div><h3 className="text-sm font-semibold">Choose an offer</h3><p className="mt-1 text-xs text-muted-foreground">Choose the Golden Goose campaign and the active XoraTV Special Prize it belongs to. XoraTV sends the click ID as p1 and the selected Special Prize ID as p2.</p></div>
       <select value={offerKey} onChange={(event)=>setOfferKey(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-3 text-sm" disabled={!activeOffers.length}>
         {activeOffers.map((offer)=><option key={offer.offerKey} value={offer.offerKey}>{offer.title}</option>)}
       </select>
       {activeOffers.length? <p className="text-[10px] text-muted-foreground">Campaign code: {activeOffers.find((offer)=>offer.offerKey===offerKey)?.campaignCode||activeOffers[0].campaignCode}</p>:<p className="text-xs text-muted-foreground">No active Golden Goose offers are configured.</p>}
-      <button type="button" onClick={()=>void createClick()} disabled={!activeOffers.length||!!busy} className="min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="test"?"Creating test link…":"Create test link"}</button>
+      <label className="block space-y-1.5"><span className="text-xs font-semibold">XoraTV Special Prize</span><select value={specialPrizeId} onChange={(event)=>setSpecialPrizeId(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-3 text-sm" disabled={!activePrizes.length}><option value="">Select a Special Prize</option>{activePrizes.map((prize)=><option key={prize.id} value={prize.id}>{prize.title} · {prize.id}</option>)}</select></label>
+      {!activePrizes.length?<p className="text-xs text-muted-foreground">No active Special Prizes with campaign details are available.</p>:null}
+      <button type="button" onClick={()=>void createClick()} disabled={!activeOffers.length||!specialPrizeId||!!busy} className="min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="test"?"Creating test link…":"Create test link"}</button>
       {testLinkUrl?<div className="rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Your Golden Goose test link</p><a href={testLinkUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block break-all text-xs font-medium text-primary underline">Open Golden Goose offer</a><button type="button" onClick={()=>{void navigator.clipboard?.writeText(testLinkUrl);setMessage("Test link copied.");}} className="mt-2 min-h-9 w-full rounded-lg border border-border px-3 text-xs font-semibold">Copy test link</button></div>:null}
       {lastClickId?<div className="rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Latest test click</p><p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">{lastClickId}</p><button type="button" onClick={()=>void recordTestConversion()} disabled={!!busy} className="mt-3 min-h-10 w-full rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="conversion"?"Recording…":"Simulate test conversion"}</button></div>:null}
       {message?<p role="status" className="rounded-xl bg-background p-3 text-xs leading-5 text-muted-foreground">{message}</p>:null}
