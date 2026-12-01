@@ -11,7 +11,6 @@ import {
   CheckSquare,
   ChevronDown,
   Clapperboard,
-  Film,
   Headset,
   House,
   Menu,
@@ -44,9 +43,7 @@ const GROUPS = [
     collapsible: false,
     items: [
       { to: "/xsports", label: "XSports", icon: Trophy },
-      { to: "/kids", label: "Xora Kids", icon: Baby },
-      { to: "/catalog", label: "Movie Catalog", icon: Film },
-    ],
+      { to: "/kids", label: "Xora Kids", icon: Baby },    ],
   },
   {
     label: "Learn and connect",
@@ -607,15 +604,13 @@ export function AppShell({
               </NavDestinationLink>
             );
           })}
-          <button
-            type="button"
-            aria-label="More"
-            aria-expanded={mobileMenuOpen}
-            aria-current={moreActive ? "page" : undefined}
-            onClick={() => setMobileMenuOpen((open) => !open)}
+          <Link
+            to="/menu"
+            aria-label="Open full navigation menu"
+            aria-current={pathname === "/menu" ? "page" : undefined}
             className={cn(
               "press flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold leading-none",
-              mobileMenuOpen || moreActive
+              pathname === "/menu" || moreActive
                 ? "text-primary"
                 : "text-muted-foreground hover:text-foreground",
             )}
@@ -623,13 +618,13 @@ export function AppShell({
             <span
               className={cn(
                 "grid size-8 place-items-center rounded-xl",
-                mobileMenuOpen || moreActive ? "bg-clay-soft text-primary dark:bg-primary/15" : "",
+                pathname === "/menu" || moreActive ? "bg-clay-soft text-primary dark:bg-primary/15" : "",
               )}
             >
-              {mobileMenuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+              <Menu className="size-5" />
             </span>
             <span>More</span>
-          </button>
+          </Link>
         </nav>
       ) : null}
 
