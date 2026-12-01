@@ -31,6 +31,13 @@ async function ensureTables(db: D1Database) {
   )`).run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_creator_created ON gg_clicks(creator_id, created_at)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_offer ON gg_clicks(offer_key)").run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS gg_postback_events (
+    event_key TEXT PRIMARY KEY, click_id TEXT NOT NULL, transaction_id TEXT,
+    partner_status TEXT NOT NULL, reported_payout_minor INTEGER,
+    currency TEXT NOT NULL DEFAULT 'NGN', processing_status TEXT NOT NULL,
+    received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_postback_click ON gg_postback_events(click_id, received_at)").run();
   await db.prepare(`INSERT OR IGNORE INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-main', 'Golden Goose offer', '1f93070699527f40',
@@ -143,13 +150,67 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       return json({ ok: true, testOnly: true, message: "Test conversion recorded. It does not activate XPRIME or create payable earnings." });
     }
 
-    // Partner postbacks remain disabled until Golden Goose confirms its p1 and
-    // payout macros. Test conversions above never enter the live payout ledger.
-    if (path === "/api/gg/postback" && request.method === "POST") {
+    // Golden Goose server-to-server postback intake. This safely records partner
+    // events for reconciliation, but deliberately does not approve conversions or
+    // create earnings until Golden Goose confirms its exact status/payout macros.
+    if (path === "/api/gg/postback") {
+      if (request.method !== "POST") return json({ ok: false, error: "Use POST for partner postbacks." }, 405);
       const secret = clean(env.GOLDEN_GOOSE_POSTBACK_SECRET, 256);
       if (!secret) return json({ ok: false, error: "Golden Goose postback is not configured." }, 503);
-      if (request.headers.get("authorization") !== `Bearer ${secret}`) return json({ ok: false, error: "Unauthorized postback." }, 401);
-      return json({ ok: true, ignored: true, reason: "Partner p1 and payout macros have not yet been confirmed; no earnings were credited." });
+      const authorization = request.headers.get("authorization") || "";
+      if (authorization !== `Bearer ${secret}`) return json({ ok: false, error: "Unauthorized postback." }, 401);
+
+      const contentLength = Number(request.headers.get("content-length") || 0);
+      if (contentLength > 16384) return json({ ok: false, error: "Postback payload is too large." }, 413);
+      const contentType = (request.headers.get("content-type") || "").toLowerCase();
+      let fields: Record<string, unknown> = {};
+      if (contentType.includes("application/json")) {
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "A valid JSON postback body is required." }, 400);
+        fields = body as Record<string, unknown>;
+      } else if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
+        const form = await request.formData();
+        for (const [key, value] of form.entries()) if (typeof value === "string") fields[key] = value;
+      } else {
+        return json({ ok: false, error: "Send JSON or form-encoded postback data." }, 415);
+      }
+
+      const clickId = clean(fields.p1 ?? fields.subid ?? fields.click_id, 64);
+      const partnerStatus = clean(fields.status ?? fields.state ?? fields.event, 40).toLowerCase();
+      const transactionId = clean(fields.transaction_id ?? fields.txid ?? fields.sale_id, 128) || null;
+      const payoutText = clean(fields.payout ?? fields.amount ?? fields.commission, 32);
+      const currency = (clean(fields.currency, 3).toUpperCase() || "NGN");
+      if (!/^[a-f0-9]{32}$/.test(clickId)) return json({ ok: false, error: "Missing or invalid p1 click identifier." }, 400);
+      if (!partnerStatus) return json({ ok: false, error: "Partner conversion status is required." }, 400);
+      if (!/^[A-Z]{3}$/.test(currency)) return json({ ok: false, error: "Invalid payout currency." }, 400);
+      if (payoutText && !/^\\d{1,10}(?:\\.\\d{1,4})?$/.test(payoutText)) return json({ ok: false, error: "Invalid reported payout amount." }, 400);
+      const reportedPayoutMinor = payoutText ? Math.round(Number(payoutText) * 100) : null;
+      if (reportedPayoutMinor !== null && (!Number.isSafeInteger(reportedPayoutMinor) || reportedPayoutMinor < 0 || reportedPayoutMinor > 100000000000)) {
+        return json({ ok: false, error: "Reported payout is outside the accepted range." }, 400);
+      }
+
+      const click = await db.prepare("SELECT click_id, creator_id, offer_key, mode, status FROM gg_clicks WHERE click_id = ? LIMIT 1")
+        .bind(clickId).first<{ click_id: string; creator_id: string; offer_key: string; mode: string; status: string }>();
+      if (!click) return json({ ok: false, error: "Unknown p1 click identifier." }, 404);
+      if (click.mode !== "live") return json({ ok: false, error: "Test clicks cannot generate partner conversions or earnings." }, 409);
+
+      const eventKey = transactionId
+        ? "tx:" + transactionId
+        : "evt:" + [clickId, partnerStatus, payoutText || "", currency].join(":");
+      const result = await db.prepare(`INSERT OR IGNORE INTO gg_postback_events
+        (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status)
+        VALUES (?, ?, ?, ?, ?, ?, 'awaiting_partner_spec')`)
+        .bind(eventKey, clickId, transactionId, partnerStatus, reportedPayoutMinor, currency).run() as { meta?: { changes?: number } };
+
+      const duplicate = !result.meta?.changes;
+      return json({
+        ok: true,
+        accepted: true,
+        duplicate,
+        processingStatus: "awaiting_partner_spec",
+        earningsCredited: false,
+        message: "Postback safely recorded for reconciliation. Conversion approval and creator earnings remain disabled until Golden Goose confirms its postback status and payout macros."
+      }, 202);
     }
 
     return null;
