@@ -56,7 +56,11 @@ export default {
       }
     }
 
-    // Creator Studio channel data and workflows use Cloudflare D1; authentication remains unchanged.\n    const creatorStudioResponse = await handleCreatorStudioRoute(request, url, env);\n    if (creatorStudioResponse) return creatorStudioResponse;\n\n    // Golden Goose creator promotion tracking uses the existing Xora D1 binding.
+    // Creator Studio channel data and workflows use Cloudflare D1; authentication remains unchanged.
+    const creatorStudioResponse = await handleCreatorStudioRoute(request, url, env);
+    if (creatorStudioResponse) return creatorStudioResponse;
+
+    // Golden Goose creator promotion tracking uses the existing Xora D1 binding.
     const goldenGooseResponse = await handleGoldenGooseRoute(request, url, env);
     if (goldenGooseResponse) return goldenGooseResponse;
 
