@@ -22,6 +22,7 @@ import {
   DollarSign,
   TestTube2,
   SlidersHorizontal,
+  Link2,
 } from "lucide-react";
 import {
   Sheet,
@@ -174,6 +175,16 @@ export const ADMIN_SECTIONS: AdminSectionItem[] = [
     icon: Megaphone,
     href: "/admin/commerce/discounts",
     accentColor: "text-cyan-500",
+  },
+  {
+    id: "golden-goose-offers",
+    title: "Golden Goose Offers",
+    category: "growth",
+    description: "Manage creator promotion campaigns, link retirement and partner postback settings.",
+    icon: Link2,
+    href: "/admin/commerce/special-prizes",
+    accentColor: "text-amber-500",
+    badge: "Creators",
   },
   {
     id: "survey-wallet",
