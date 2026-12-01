@@ -215,8 +215,15 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       scriptUrl.searchParams.set("force_https", "1");
       scriptUrl.searchParams.set("p1", click.click_id);
       scriptUrl.searchParams.set("p2", click.prize_id);
-      const scriptSrc = JSON.stringify(scriptUrl.toString()).replace(/</g, "\\u003c");
-      const html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"referrer\" content=\"strict-origin-when-cross-origin\"><title>Opening Golden Goose offer</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fbf7ef;color:#35251e;font:15px system-ui,sans-serif}.card{max-width:360px;margin:24px;padding:28px;border:1px solid #eadfd2;border-radius:22px;background:#fffdf9;text-align:center;box-shadow:0 12px 36px #35251e12}p{color:#78675d;line-height:1.6}</style></head><body><main class=\"card\"><strong>Opening your offer…</strong><p id=\"status\">Connecting you to Golden Goose securely.</p></main><script>(function(){var loader=document.createElement(\"script\");loader.src=" + scriptSrc + ";loader.async=false;loader.onerror=function(){document.getElementById(\"status\").textContent=\"The offer could not be loaded. Please try again later.\";};document.head.appendChild(loader);})();</script></body></html>";
+      // Escape the URL for an HTML attribute, then let the browser's HTML parser
+      // load the partner script normally. Some affiliate scripts use document.write(),
+      // which does not work reliably when injected after parsing has completed.
+      const scriptSrc = scriptUrl.toString()
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      const html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"referrer\" content=\"strict-origin-when-cross-origin\"><title>Opening Golden Goose offer</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fbf7ef;color:#35251e;font:15px system-ui,sans-serif}.card{max-width:360px;margin:24px;padding:28px;border:1px solid #eadfd2;border-radius:22px;background:#fffdf9;text-align:center;box-shadow:0 12px 36px #35251e12}p{color:#78675d;line-height:1.6}</style></head><body><main class=\"card\"><strong>Opening your offer…</strong><p id=\"status\">Connecting you to Golden Goose securely.</p></main><script src=\""+scriptSrc+"\" onerror=\"document.getElementById('status').textContent='The offer could not be loaded. Please try again later.';\"></script></body></html>";
       return new Response(html, { status: 200, headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store, no-cache, must-revalidate",
