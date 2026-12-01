@@ -126,7 +126,7 @@ function ChannelPage(){
       const result=await commerceFetch<{link:{token:string}}>("/api/commerce/creator/data-reward-link",{method:"POST",body:JSON.stringify({})});
       setReferralUrl(window.location.origin+"/s/"+result.link.token);
       await refetch();
-    }catch(e){alert(e instanceof Error?e.message:"Could not create your Xora sign-up referral link.");}
+    }catch(e){alert(e instanceof Error?e.message:"Could not create your XoraTV affiliate invite link.");}
     finally{setReferralLinkBusy(false);}
   }
 
@@ -271,7 +271,7 @@ function ChannelPage(){
 
   function ManageContent(){
     if(section==="promotions")return <GoldenGoosePanel/>;
-    if(section==="analytics")return <section className="space-y-4"><PanelTitle eyebrow="Channel analytics" title="Know what your audience watches" text="Only live metrics available to XoraTV are shown here."/><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Subscribers" value={dashboard?.stats?.followers||0}/><Metric label="Published courses" value={publishedCourses.length}/><Metric label="Paid affiliates" value={dashboard?.referralEarnings?.successfulReferrals||0}/><Metric label="Affiliate qualification" value="1 + 3 claims"/></div></section>;
+    if(section==="analytics")return <section className="space-y-4"><PanelTitle eyebrow="Channel analytics" title="Know what your audience watches" text="Only live metrics available to XoraTV are shown here."/><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Subscribers" value={dashboard?.stats?.followers||0}/><Metric label="Published courses" value={publishedCourses.length}/><Metric label="Paid affiliates" value={dashboard?.referralEarnings?.successfulReferrals||0}/><Metric label="Affiliate qualification" value="First paid subscription"/></div></section>;
     if(section==="earnings")return <section className="space-y-4">
       <PanelTitle eyebrow="X Channel finance" title="Creator earnings" text="Affiliate commissions are created only after a verified VAS subscription payment. Each commission is held for 7 days before becoming eligible."/>
       <div className="grid gap-3 sm:grid-cols-3">

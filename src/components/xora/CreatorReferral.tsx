@@ -30,7 +30,7 @@ export function ReferralStats({ visits, pending, eligible, earned, activeMembers
       <p className={`mt-1 break-words text-[21px] font-semibold leading-tight tabular-nums ${stat.featured ? "text-primary" : "text-foreground"}`}>{stat.value}</p>
     </div>)}
     <div className="col-span-2 flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-3.5 py-2.5 shadow-card">
-      <div className="min-w-0"><p className="text-[13px] font-semibold">Active members</p><p className="mt-0.5 break-words text-[11px] leading-4 text-muted-foreground">Members who have completed 3 successful data claims.</p></div>
+      <div className="min-w-0"><p className="text-[13px] font-semibold">Active members</p><p className="mt-0.5 break-words text-[11px] leading-4 text-muted-foreground">Members whose first paid VAS subscription has been confirmed.</p></div>
       <p className="shrink-0 text-base font-semibold tabular-nums">{activeMembers.toLocaleString()}</p>
     </div>
   </div>;
@@ -109,8 +109,8 @@ export function ReferralList({ pending, eligible }: ReferralListProps) {
     {selected.length ? <div className="mt-3 space-y-2">
       {selected.map((item) => <div key={item.referredUserId} className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-border bg-background p-3">
         <div className="min-w-0 flex-1"><p className="break-words text-xs font-semibold">Member · {String(item.referredUserId).slice(-6)}</p>
-          <p className="mt-1 break-words text-[11px] leading-4 text-muted-foreground">{active === "pending" ? `Registered ${item.registeredAt ? new Date(item.registeredAt).toLocaleDateString() : "date unavailable"}` : `Qualified ${item.qualifiedAt ? new Date(item.qualifiedAt).toLocaleDateString() : "date unavailable"} · ${Number(item.successfulClaims || 0)} successful claims`}</p></div>
-        {active === "pending" ? <span className="shrink-0 rounded-full border border-primary/20 px-2.5 py-1 text-[11px] font-semibold text-primary">Pending</span> : <span className="shrink-0 rounded-full border border-primary/20 px-2.5 py-1 text-[11px] font-semibold text-primary">₦{Number(item.amount || 50).toLocaleString("en-NG")}</span>}
+          <p className="mt-1 break-words text-[11px] leading-4 text-muted-foreground">{active === "pending" ? `Registered ${item.registeredAt ? new Date(item.registeredAt).toLocaleDateString() : "date unavailable"}` : `Qualified ${item.qualifiedAt ? new Date(item.qualifiedAt).toLocaleDateString() : "date unavailable"} · first paid subscription`}</p></div>
+        {active === "pending" ? <span className="shrink-0 rounded-full border border-primary/20 px-2.5 py-1 text-[11px] font-semibold text-primary">Pending</span> : <span className="shrink-0 rounded-full border border-primary/20 px-2.5 py-1 text-[11px] font-semibold text-primary">₦{Number(item.amount || 100).toLocaleString("en-NG")}</span>}
       </div>)}
     </div> : <div className="mt-3 rounded-xl border border-dashed border-border px-3 py-5 text-center">
       {active === "pending" ? <Clock3 className="mx-auto size-4 text-muted-foreground"/> : <BadgeCheck className="mx-auto size-4 text-muted-foreground"/>}
