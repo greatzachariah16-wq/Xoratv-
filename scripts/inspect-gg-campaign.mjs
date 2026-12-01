@@ -44,6 +44,7 @@ try {
   });
   page.on("pageerror", (error) => captures.push({ kind: "page-error", text: error.message }));
   await page.goto(origin + "/", { waitUntil: "domcontentloaded", timeout: 45000 });
+  const navigation = page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 45000 });
   await page.evaluate((path) => {
     const link = document.createElement("a");
     link.href = path;
@@ -51,7 +52,7 @@ try {
     document.body.appendChild(link);
     link.click();
   }, new URL(target).pathname + new URL(target).search);
-  await page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 45000 });
+  await navigation;
   const response = await page.evaluate(() => ({ status: document.readyState }));
   await new Promise((resolve) => setTimeout(resolve, 15000));
   const pageState = await page.evaluate(() => ({
