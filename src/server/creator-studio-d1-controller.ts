@@ -55,13 +55,19 @@ async function migrateLegacyCreatorData(db: D1Database, userId: string) {
   if (done) return;
   // Import only this creator's existing workspace records once. Normal reads and
   // writes after this point use D1; account authentication remains untouched.
-  const [creator, allCourses, payout, allLinks, allRequests] = await Promise.all([
-    queryRtdb(`commerce/creators/${userId}`) as Promise<any>,
-    queryRtdb("commerce/courses") as Promise<any>,
-    queryRtdb(`commerce/payoutDetails/${userId}`) as Promise<any>,
-    queryRtdb("commerce/promotionLinks") as Promise<any>,
-    queryRtdb("commerce/creatorPayoutRequests") as Promise<any>,
+  const legacyResults = await Promise.allSettled([
+    queryRtdb(`commerce/creators/${userId}`),
+    queryRtdb("commerce/courses"),
+    queryRtdb(`commerce/payoutDetails/${userId}`),
+    queryRtdb("commerce/promotionLinks"),
+    queryRtdb("commerce/creatorPayoutRequests"),
   ]);
+  const [creatorResult, coursesResult, payoutResult, linksResult, requestsResult] = legacyResults;
+  const creator = creatorResult.status === "fulfilled" ? creatorResult.value as any : null;
+  const allCourses = coursesResult.status === "fulfilled" ? coursesResult.value as any : null;
+  const payout = payoutResult.status === "fulfilled" ? payoutResult.value as any : null;
+  const allLinks = linksResult.status === "fulfilled" ? linksResult.value as any : null;
+  const allRequests = requestsResult.status === "fulfilled" ? requestsResult.value as any : null;
   if (creator && typeof creator === "object") {
     await db.prepare(`INSERT OR IGNORE INTO creator_channels
       (user_id,display_name,username,status,channel_bio,featured_title,featured_description,featured_image_url,show_courses,show_community,created_at,updated_at)
@@ -109,8 +115,12 @@ async function migrateLegacyCreatorData(db: D1Database, userId: string) {
         text(item.currency,8)||"NGN",text(item.status,24)||"pending",JSON.stringify(item.bankDetails||{}),
         text(item.createdAt,40)||new Date().toISOString(),text(item.updatedAt,40)||new Date().toISOString()).run();
   }
-  await db.prepare("INSERT OR REPLACE INTO creator_studio_migrations (user_id,migrated_at) VALUES (?,?)")
-    .bind(userId,new Date().toISOString()).run();
+  // Mark complete only when every legacy read succeeded. A transient Firebase
+  // outage won't block D1 Creator Studio or permanently skip an import retry.
+  if (legacyResults.every(result => result.status === "fulfilled")) {
+    await db.prepare("INSERT OR REPLACE INTO creator_studio_migrations (user_id,migrated_at) VALUES (?,?)")
+      .bind(userId,new Date().toISOString()).run();
+  }
 }
 
 function courseRow(row: any) {
