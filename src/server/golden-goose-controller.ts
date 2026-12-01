@@ -10,7 +10,6 @@ interface D1Statement {
 interface D1Database { prepare(sql: string): D1Statement; }
 interface GoldenGooseEnv {
   XORATV_XSERIES_DB?: D1Database;
-  GOLDEN_GOOSE_POSTBACK_SECRET?: string;
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -38,6 +37,15 @@ async function ensureTables(db: D1Database) {
     received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`).run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_postback_click ON gg_postback_events(click_id, received_at)").run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS gg_partner_postbacks (
+    event_key TEXT PRIMARY KEY, partner_event_id TEXT, click_id TEXT NOT NULL,
+    secondary_click_id TEXT, event_type TEXT NOT NULL, profit_text TEXT,
+    campaign_id TEXT, landing_id TEXT, operator TEXT, source TEXT, site TEXT,
+    prelanding_id TEXT, source_verified INTEGER NOT NULL DEFAULT 0,
+    processing_status TEXT NOT NULL DEFAULT 'unverified_source',
+    received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_partner_postbacks_click ON gg_partner_postbacks(click_id, received_at)").run();
   await db.prepare(`INSERT OR IGNORE INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-main', 'Golden Goose offer', '1f93070699527f40',
@@ -150,69 +158,85 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       return json({ ok: true, testOnly: true, message: "Test conversion recorded. It does not activate XPRIME or create payable earnings." });
     }
 
-    // Golden Goose server-to-server postback intake. This safely records partner
-    // events for reconciliation, but deliberately does not approve conversions or
-    // create earnings until Golden Goose confirms its exact status/payout macros.
-    if (path === "/api/gg/postback") {
-      if (request.method !== "POST") return json({ ok: false, error: "Use POST for partner postbacks." }, 405);
-      const secret = clean(env.GOLDEN_GOOSE_POSTBACK_SECRET, 256);
-      if (!secret) return json({ ok: false, error: "Golden Goose postback is not configured." }, 503);
-      const authorization = request.headers.get("authorization") || "";
-      if (authorization !== `Bearer ${secret}`) return json({ ok: false, error: "Unauthorized postback." }, 401);
-
-      const contentLength = Number(request.headers.get("content-length") || 0);
-      if (contentLength > 16384) return json({ ok: false, error: "Postback payload is too large." }, 413);
-      const contentType = (request.headers.get("content-type") || "").toLowerCase();
-      let fields: Record<string, unknown> = {};
-      if (contentType.includes("application/json")) {
-        const body = await request.json().catch(() => null);
-        if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "A valid JSON postback body is required." }, 400);
-        fields = body as Record<string, unknown>;
-      } else if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
-        const form = await request.formData();
-        for (const [key, value] of form.entries()) if (typeof value === "string") fields[key] = value;
-      } else {
-        return json({ ok: false, error: "Send JSON or form-encoded postback data." }, 415);
+    // Golden Goose documented postback macros: {p1}, {p2}, {event_id},
+    // {event}, {profit}, {campaign_id}, {landing_id}, {operator}, {source},
+    // {site}, and {prelanding_id}. No partner secret/signature is required by
+    // the documented integration. Events are logged, not financially trusted.
+    if (path === "/api/gg/postback" || path === "/gg/postback") {
+      if (request.method !== "GET" && request.method !== "POST") {
+        return json({ ok: false, error: "Use GET or POST for Golden Goose postbacks." }, 405);
       }
 
-      const clickId = clean(fields.p1 ?? fields.subid ?? fields.click_id, 64);
-      const partnerStatus = clean(fields.status ?? fields.state ?? fields.event, 40).toLowerCase();
-      const transactionId = clean(fields.transaction_id ?? fields.txid ?? fields.sale_id, 128) || null;
-      const payoutText = clean(fields.payout ?? fields.amount ?? fields.commission, 32);
-      const currency = (clean(fields.currency, 3).toUpperCase() || "NGN");
-      if (!/^[a-f0-9]{32}$/.test(clickId)) return json({ ok: false, error: "Missing or invalid p1 click identifier." }, 400);
-      if (!partnerStatus) return json({ ok: false, error: "Partner conversion status is required." }, 400);
-      if (!/^[A-Z]{3}$/.test(currency)) return json({ ok: false, error: "Invalid payout currency." }, 400);
-      if (payoutText && !/^\\d{1,10}(?:\\.\\d{1,4})?$/.test(payoutText)) return json({ ok: false, error: "Invalid reported payout amount." }, 400);
-      const reportedPayoutMinor = payoutText ? Math.round(Number(payoutText) * 100) : null;
-      if (reportedPayoutMinor !== null && (!Number.isSafeInteger(reportedPayoutMinor) || reportedPayoutMinor < 0 || reportedPayoutMinor > 100000000000)) {
-        return json({ ok: false, error: "Reported payout is outside the accepted range." }, 400);
+      const fields: Record<string, unknown> = Object.fromEntries(url.searchParams.entries());
+      if (request.method === "POST") {
+        const contentLength = Number(request.headers.get("content-length") || 0);
+        if (contentLength > 16384) return json({ ok: false, error: "Postback payload is too large." }, 413);
+        const contentType = (request.headers.get("content-type") || "").toLowerCase();
+        if (contentType.includes("application/json")) {
+          const body = await request.json().catch(() => null);
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return json({ ok: false, error: "A valid JSON postback body is required." }, 400);
+          }
+          Object.assign(fields, body as Record<string, unknown>);
+        } else if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
+          const form = await request.formData();
+          for (const [key, value] of form.entries()) if (typeof value === "string") fields[key] = value;
+        } else {
+          return json({ ok: false, error: "Send query parameters, JSON or form-encoded data." }, 415);
+        }
       }
 
-      const click = await db.prepare("SELECT click_id, creator_id, offer_key, mode, status FROM gg_clicks WHERE click_id = ? LIMIT 1")
-        .bind(clickId).first<{ click_id: string; creator_id: string; offer_key: string; mode: string; status: string }>();
-      if (!click) return json({ ok: false, error: "Unknown p1 click identifier." }, 404);
-      if (click.mode !== "live") return json({ ok: false, error: "Test clicks cannot generate partner conversions or earnings." }, 409);
+      const clickId = clean(fields.p1, 512) || clean(fields.p2, 512);
+      const secondaryClickId = clean(fields.p2, 512) || null;
+      const partnerEventId = clean(fields.event_id, 128) || null;
+      const eventType = clean(fields.event, 40).toLowerCase();
+      const allowedEvents = new Set(["subs", "unsubs", "redeem", "iclick", "rebill", "hold", "hold-canceled", "hold-aproved"]);
+      const profitText = clean(fields.profit, 32) || null;
+      const campaignId = clean(fields.campaign_id, 128) || null;
+      const landingId = clean(fields.landing_id, 128) || null;
+      const operator = clean(fields.operator, 128) || null;
+      const source = clean(fields.source, 128) || null;
+      const site = clean(fields.site, 64) || null;
+      const prelandingId = clean(fields.prelanding_id, 128) || null;
 
-      const eventKey = transactionId
-        ? "tx:" + transactionId
-        : "evt:" + [clickId, partnerStatus, payoutText || "", currency].join(":");
-      const result = await db.prepare(`INSERT OR IGNORE INTO gg_postback_events
-        (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status)
-        VALUES (?, ?, ?, ?, ?, ?, 'awaiting_partner_spec')`)
-        .bind(eventKey, clickId, transactionId, partnerStatus, reportedPayoutMinor, currency).run() as { meta?: { changes?: number } };
+      if (!clickId || clickId.length > 512) return json({ ok: false, error: "Missing Golden Goose p1 or p2 click identifier." }, 400);
+      if (!allowedEvents.has(eventType)) return json({ ok: false, error: "Unsupported Golden Goose event type." }, 400);
+      if (profitText && !/^-?\\d{1,12}(?:\\.\\d{1,6})?$/.test(profitText)) {
+        return json({ ok: false, error: "Invalid Golden Goose profit value." }, 400);
+      }
 
-      const duplicate = !result.meta?.changes;
+      // Xora currently sends its own 32-character click ID as p1. p2 is
+      // accepted for the partner's documented alternate tracking parameter.
+      const click = await db.prepare("SELECT click_id, creator_id, offer_key, mode FROM gg_clicks WHERE click_id = ? LIMIT 1")
+        .bind(clickId).first<{ click_id: string; creator_id: string; offer_key: string; mode: string }>();
+      if (!click) return json({ ok: false, error: "Unknown XoraTV click identifier." }, 404);
+      if (click.mode !== "live") return json({ ok: false, error: "Test clicks are not accepted as live partner events." }, 409);
+
+      // event_id is the partner's documented event identity. If absent, retain
+      // each callback separately rather than guessing that two rebills are duplicates.
+      const eventKey = partnerEventId
+        ? "gg:" + partnerEventId
+        : "gg-no-id:" + newClickId();
+      const inserted = await db.prepare(`INSERT OR IGNORE INTO gg_partner_postbacks
+        (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text,
+         campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unverified_source')`)
+        .bind(eventKey, partnerEventId, clickId, secondaryClickId, eventType, profitText,
+          campaignId, landingId, operator, source, site, prelandingId).run() as { meta?: { changes?: number } };
+
+      const duplicate = !inserted.meta?.changes;
       return json({
         ok: true,
         accepted: true,
         duplicate,
-        processingStatus: "awaiting_partner_spec",
+        eventId: partnerEventId,
+        event: eventType,
+        clickMatched: true,
+        processingStatus: "unverified_source",
         earningsCredited: false,
-        message: "Postback safely recorded for reconciliation. Conversion approval and creator earnings remain disabled until Golden Goose confirms its postback status and payout macros."
+        message: "Golden Goose callback received and logged. Financial attribution remains pending because this callback has no cryptographic partner authentication."
       }, 202);
     }
-
     return null;
   } catch (error) {
     return json({ ok: false, error: error instanceof Error ? error.message : "Golden Goose request failed." }, 500);
