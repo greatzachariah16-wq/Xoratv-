@@ -87,7 +87,7 @@ function newClickId(): string {
 
 export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv: Record<string, unknown>): Promise<Response | null> {
   const path = url.pathname;
-  if (!path.startsWith("/api/gg/") && !path !== "/api/webhooks/goldengoose" && !path.startsWith("/gg/")) return null;
+  if (!path.startsWith("/api/gg/") && path !== "/api/webhooks/goldengoose" && !path.startsWith("/gg/")) return null;
   const env = rawEnv as GoldenGooseEnv;
   const db = env.XORATV_XSERIES_DB;
   if (!db) return json({ ok: false, error: "Golden Goose tracking database is unavailable." }, 503);
