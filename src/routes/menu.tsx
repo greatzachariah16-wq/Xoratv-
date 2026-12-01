@@ -19,9 +19,7 @@ const primary = [
   { to: "/xtv-series", label: "X-Series", detail: "Discover films and series", icon: MonitorPlay },
   { to: "/tv", label: "Live TV", detail: "Watch live channels", icon: RadioTower },
   { to: "/xsports", label: "XSports", detail: "Sports and live action", icon: Trophy },
-  { to: "/kids", label: "Xora Kids", detail: "A safer space for kids", icon: Baby },
-  { to: "/catalog", label: "Movie Catalog", detail: "Explore the library", icon: Film },
-];
+  { to: "/kids", label: "Xora Kids", detail: "A safer space for kids", icon: Baby },];
 const groups = [
   { label: "Learn & connect", items: [
     { to: "/learn", label: "Learn", detail: "Courses and creator lessons", icon: BookOpen },
