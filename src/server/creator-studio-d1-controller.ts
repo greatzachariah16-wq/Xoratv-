@@ -140,12 +140,28 @@ function creatorRow(row: any) {
 
 export async function handleCreatorStudioRoute(request: Request, url: URL, rawEnv: Record<string, unknown>): Promise<Response | null> {
   const path = url.pathname;
-  if (!path.startsWith("/api/commerce/creator/")) return null;
+  const isReferralRedirect = path.startsWith("/s/") && request.method === "GET";
+  if (!path.startsWith("/api/commerce/creator/") && !isReferralRedirect) return null;
   const env = rawEnv as Env;
   const db = env.XORATV_XSERIES_DB;
   if (!db) return json({ ok: false, error: "Creator Studio database is unavailable." }, 503);
   try {
     await schema(db);
+    // Public creator invitation links resolve from D1. Do not send /s/:token
+    // through the legacy Firebase commerce resolver.
+    if (isReferralRedirect) {
+      const token = path.slice(3).split("/")[0];
+      if (!/^[A-Za-z0-9_-]{10,80}$/.test(token)) return new Response("This invitation link is invalid.", { status: 404, headers: { "Cache-Control": "no-store" } });
+      const link = await db.prepare("SELECT token,service,target_path FROM creator_promotion_links WHERE token = ? LIMIT 1").bind(token).first<any>();
+      if (!link) return new Response("This invitation link could not be found or is no longer active.", { status: 404, headers: { "Cache-Control": "no-store" } });
+      await db.prepare("UPDATE creator_promotion_links SET clicks = clicks + 1, updated_at = ? WHERE token = ?").bind(new Date().toISOString(), token).run();
+      const destination = link.service === "data-reward"
+        ? `/auth?mode=signup&ref=${encodeURIComponent(token)}`
+        : (text(link.target_path, 2048) || "/");
+      const response = new Response(null, { status: 302, headers: { Location: new URL(destination, url.origin).toString(), "Cache-Control": "no-store" } });
+      if (link.service === "data-reward") response.headers.append("Set-Cookie", `xora_creator_referral=${encodeURIComponent(token)}; Path=/; Max-Age=315360000; HttpOnly; Secure; SameSite=Lax`);
+      return response;
+    }
     const userId = await getAuthenticatedUserId(request);
     if (!userId) return json({ ok: false, error: "Sign in to XoraTV to use Creator Studio." }, 401);
     await migrateLegacyCreatorData(db, userId);
