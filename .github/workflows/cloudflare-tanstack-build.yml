@@ -11,6 +11,7 @@ on:
       - "vite.cloudflare.config.ts"
       - "wrangler.jsonc"
       - "src/**"
+      - "scripts/**"
       - "public/**"
       - ".github/workflows/cloudflare-tanstack-build.yml"
   workflow_dispatch:
