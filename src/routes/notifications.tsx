@@ -29,6 +29,7 @@ const COPY: Record<string, string> = {
   comment: "commented on your post",
   follow: "started following you",
   support_reply: "replied to your support ticket",
+  system: "sent an important update",
 };
 
 function NotificationsPage() {
@@ -79,6 +80,7 @@ function NotificationsPage() {
           data.map((item) => {
             const isSupport =
               item.kind === "support_reply" || item.actor_id === "xora_support_admin";
+            const isSystem = item.kind === "system" || item.actor_id === "xora_system";
             return (
               <div key={item.id} className="xora-alert-float-wrap xora-chat-float-wrap xora-chat-float-wrap--wide">
               <div
