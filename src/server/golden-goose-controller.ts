@@ -1,7 +1,5 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { verifyAdminSession } from "./admin-auth";
-import { queryRtdb } from "./xseries-service-account";
-import { listSpecialPrizes, saveSpecialPrize } from "./special-prizes-service";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -39,6 +37,12 @@ async function ensureTables(db: D1Database) {
   await db.prepare("ALTER TABLE gg_clicks ADD COLUMN creator_hidden_at TEXT").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_creator_created ON gg_clicks(creator_id, created_at)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_offer ON gg_clicks(offer_key)").run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS gg_prizes (
+    prize_id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+    campaign_id TEXT NOT NULL, script_snippet TEXT NOT NULL, currency TEXT NOT NULL DEFAULT 'NGN',
+    status TEXT NOT NULL DEFAULT 'active', clicks INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_postback_events (
     event_key TEXT PRIMARY KEY, click_id TEXT NOT NULL, transaction_id TEXT,
     partner_status TEXT NOT NULL, reported_payout_minor INTEGER,
@@ -73,27 +77,25 @@ async function ensureTables(db: D1Database) {
       is_active=1,
       deleted_at=NULL,
       updated_at=CURRENT_TIMESTAMP`).run();
-  await ensureGoldenGooseTestPrize();
+  await ensureGoldenGooseTestPrize(db);
 }
 
-async function ensureGoldenGooseTestPrize() {
-  const testPrizeId = "golden-goose-test-offer";
-  const existing = await queryRtdb("commerce/specialPrizes/" + testPrizeId) as Record<string, unknown> | null;
-  const hasCampaign = String(existing?.campaignId || "").trim().toLowerCase() === "1f93070699527f40";
-  const hasScript = String(existing?.scriptSnippet || "").includes("/bc/1f93070699527f40.js");
-  if (!existing || !hasCampaign || !hasScript || !String(existing.title || "").trim()) {
-    await saveSpecialPrize({
-      id: testPrizeId,
-      title: "Golden Goose Test Offer",
-      description: "Active Golden Goose campaign used for standard creator affiliate links.",
-      campaignId: "1f93070699527f40",
-      scriptSnippet: '<script src="https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1"></script>',
-      currency: "NGN",
-      // This dedicated test offer must be active so creators can generate
-      // ordinary affiliate links; it is not a user-created prize campaign.
-      status: "active",
-    });
-  }
+async function ensureGoldenGooseTestPrize(db: D1Database) {
+  await db.prepare(`INSERT INTO gg_prizes
+    (prize_id, title, description, campaign_id, script_snippet, currency, status)
+    VALUES (?, ?, ?, ?, ?, ?, 'active')
+    ON CONFLICT(prize_id) DO UPDATE SET
+      title=excluded.title, description=excluded.description,
+      campaign_id=excluded.campaign_id, script_snippet=excluded.script_snippet,
+      currency=excluded.currency, status='active', updated_at=CURRENT_TIMESTAMP`)
+    .bind(
+      "golden-goose-test-offer",
+      "Golden Goose Test Offer",
+      "Active Golden Goose campaign used for standard creator affiliate links.",
+      "1f93070699527f40",
+      '<script src="https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1"></script>',
+      "NGN",
+    ).run();
 }
 
 function newClickId(): string {
@@ -136,10 +138,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
     if (path === "/api/gg/prizes" && request.method === "GET") {
       const userId = await getAuthenticatedUserId(request);
       if (!userId) return json({ ok: false, error: "Sign in to access Creator Studio promotions." }, 401);
-      await ensureGoldenGooseTestPrize();
-      const prizes = await listSpecialPrizes(false);
-      return json({ ok: true, prizes: prizes.map((prize) => ({
-        id: prize.id, title: prize.title, campaignId: prize.campaignId,
+      const prizes = await db.prepare("SELECT prize_id, title, campaign_id FROM gg_prizes WHERE status = 'active' ORDER BY created_at DESC")
+        .all<{ prize_id: string; title: string; campaign_id: string }>();
+      return json({ ok: true, prizes: prizes.results.map((prize) => ({
+        id: prize.prize_id, title: prize.title, campaignId: prize.campaign_id,
       })) });
     }
 
@@ -171,42 +173,12 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .bind(offerKey).first<{ title: string; deleted_at: string | null }>();
       if (!offer) return json({ ok: false, error: "Offer not found." }, 404);
 
-      // Notify every creator who was issued a link for this offer. The notification
-      // key is deterministic for this deletion, so retries do not create duplicates.
-      const creators = await db.prepare("SELECT DISTINCT creator_id FROM gg_clicks WHERE offer_key = ?")
-        .bind(offerKey).all<{ creator_id: string }>();
+      // Retire the offer in D1. This endpoint deliberately does not call the legacy RTDB.
       if (!offer.deleted_at) {
         await db.prepare("UPDATE gg_offers SET is_active = 0, deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE offer_key = ? AND deleted_at IS NULL")
           .bind(offerKey).run();
       }
-      const deletedAt = offer.deleted_at || (await db.prepare("SELECT deleted_at FROM gg_offers WHERE offer_key = ?")
-        .bind(offerKey).first<{ deleted_at: string | null }>())?.deleted_at || new Date().toISOString();
-      const notificationId = ("gg-offer-deleted-" + offerKey + "-" + deletedAt).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
-      const message = 'The Golden Goose offer "' + offer.title + '" has been removed from XoraTV. Please stop sharing its promotion link. Your previous click activity has been retained.';
-      const notified: string[] = [];
-      const failures: string[] = [];
-      for (const row of creators.results) {
-        const creatorId = clean(row.creator_id, 180);
-        if (!creatorId) continue;
-        try {
-          await queryRtdb("notifications/" + creatorId + "/" + notificationId, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              id: notificationId, user_id: creatorId, actor_id: "xora_system",
-              kind: "system", post_id: null, read: false,
-              created_at: new Date().toISOString(), message,
-            }),
-          });
-          notified.push(creatorId);
-        } catch {
-          failures.push(creatorId);
-        }
-      }
-      if (failures.length) {
-        return json({ ok: false, deleted: true, offerKey, notificationError: "The offer was deleted, but some creator notifications could not be delivered. Retry this delete request to retry notifications.", notifiedCount: notified.length, failedCount: failures.length }, 503);
-      }
-      return json({ ok: true, offerKey, deleted: true, creatorLinksPreserved: true, notifiedCount: notified.length });
+      return json({ ok: true, offerKey, deleted: true, creatorLinksPreserved: true, notificationsSent: 0 });
     }
 
     if (path.startsWith("/api/gg/admin/offers/") && request.method === "PATCH") {
@@ -234,7 +206,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if ((suppliedP1 && suppliedP1 !== click.click_id) || (suppliedP2 && suppliedP2 !== click.prize_id)) {
         return new Response("Promotion attribution does not match this link.", { status: 400, headers: { "Cache-Control": "no-store" } });
       }
-      const prize = await queryRtdb("commerce/specialPrizes/" + click.prize_id) as Record<string, unknown> | null;
+      const prize = await db.prepare("SELECT status FROM gg_prizes WHERE prize_id = ? LIMIT 1")
+        .bind(click.prize_id).first<{ status: string }>();
       if (!prize || prize.status !== "active") {
         return new Response("This creator promotion offer is no longer active.", { status: 410, headers: { "Cache-Control": "no-store" } });
       }
@@ -262,14 +235,15 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .bind(offerKey).first<{ offer_key: string; campaign_code: string }>();
       if (!offer) return json({ ok: false, error: "This Golden Goose offer is not active." }, 404);
       const specialPrizeId = clean(body.specialPrizeId, 100);
-      if (specialPrizeId === "golden-goose-test-offer") await ensureGoldenGooseTestPrize();
+      if (specialPrizeId === "golden-goose-test-offer") await ensureGoldenGooseTestPrize(db);
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(specialPrizeId)) {
         return json({ ok: false, error: "Select a valid Special Prize before starting this promotion." }, 400);
       }
-      const prize = await queryRtdb("commerce/specialPrizes/" + specialPrizeId) as Record<string, unknown> | null;
+      const prize = await db.prepare("SELECT status, campaign_id FROM gg_prizes WHERE prize_id = ? LIMIT 1")
+        .bind(specialPrizeId).first<{ status: string; campaign_id: string }>();
       if (!prize || prize.status !== "active") return json({ ok: false, error: "This Special Prize is not active." }, 404);
       const campaignId = clean(offer.campaign_code, 100);
-      const prizeCampaignId = clean(prize.campaignId, 100);
+      const prizeCampaignId = clean(prize.campaign_id, 100);
       if (!/^[A-Za-z0-9_-]{4,100}$/.test(campaignId) || !/^[A-Za-z0-9_-]{4,100}$/.test(prizeCampaignId)) {
         return json({ ok: false, error: "The selected offer and Special Prize must both have a valid Golden Goose campaign ID." }, 409);
       }
