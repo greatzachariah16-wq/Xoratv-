@@ -2,7 +2,7 @@ import puppeteer from "puppeteer";
 import chromium from "@sparticuz/chromium";
 
 const origin = process.env.GG_PROBE_ORIGIN || "https://app.xoratv.workers.dev";
-const target = new URL("/gg-campaign-probe.html", origin).toString();
+const target = new URL("/gg-campaign-probe.html?p1=0123456789abcdef0123456789abcdef&p2=TEST-PRIZE-001", origin).toString();
 const captures = [];
 const browser = await puppeteer.launch({
   args: chromium.args,
@@ -18,6 +18,7 @@ try {
         kind: "request",
         url: request.url(),
         resourceType: request.resourceType(),
+        headers: request.headers(),
         redirectChain: request.redirectChain().map((item) => item.url()),
       });
     }
@@ -42,10 +43,20 @@ try {
     if (message.type() === "error") captures.push({ kind: "console-error", text: message.text() });
   });
   page.on("pageerror", (error) => captures.push({ kind: "page-error", text: error.message }));
-  const response = await page.goto(target, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.goto(origin + "/", { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.evaluate((path) => {
+    const link = document.createElement("a");
+    link.href = path;
+    link.textContent = "Open temporary probe";
+    document.body.appendChild(link);
+    link.click();
+  }, new URL(target).pathname + new URL(target).search);
+  await page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 45000 });
+  const response = await page.evaluate(() => ({ status: document.readyState }));
   await new Promise((resolve) => setTimeout(resolve, 15000));
   const pageState = await page.evaluate(() => ({
     href: location.href,
+    search: location.search,
     referrer: document.referrer,
     status: document.querySelector("#gg-probe-status")?.textContent ?? null,
     scripts: Array.from(document.scripts).map((script) => script.src).filter(Boolean),
