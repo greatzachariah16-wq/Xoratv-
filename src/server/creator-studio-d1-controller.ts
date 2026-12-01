@@ -1,4 +1,5 @@
 import { getAuthenticatedUserId } from "./session-auth";
+import { queryRtdb } from "./xseries-service-account";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -46,6 +47,70 @@ async function schema(db: D1Database) {
     bank_details_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
   )`).run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_creator_payout_owner ON creator_payout_requests(creator_id, created_at)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS creator_studio_migrations (user_id TEXT PRIMARY KEY, migrated_at TEXT NOT NULL)").run();
+}
+
+async function migrateLegacyCreatorData(db: D1Database, userId: string) {
+  const done = await db.prepare("SELECT user_id FROM creator_studio_migrations WHERE user_id=?").bind(userId).first();
+  if (done) return;
+  // Import only this creator's existing workspace records once. Normal reads and
+  // writes after this point use D1; account authentication remains untouched.
+  const [creator, allCourses, payout, allLinks, allRequests] = await Promise.all([
+    queryRtdb(`commerce/creators/${userId}`) as Promise<any>,
+    queryRtdb("commerce/courses") as Promise<any>,
+    queryRtdb(`commerce/payoutDetails/${userId}`) as Promise<any>,
+    queryRtdb("commerce/promotionLinks") as Promise<any>,
+    queryRtdb("commerce/creatorPayoutRequests") as Promise<any>,
+  ]);
+  if (creator && typeof creator === "object") {
+    await db.prepare(`INSERT OR IGNORE INTO creator_channels
+      (user_id,display_name,username,status,channel_bio,featured_title,featured_description,featured_image_url,show_courses,show_community,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(
+      userId, text(creator.displayName,80)||"Xora Creator",
+      text(creator.username,24).replace(/^@/,"").toLowerCase()||("creator_"+userId.slice(0,8)),
+      ["active","pending","suspended"].includes(creator.status)?creator.status:"active",
+      text(creator.channelBio,280), text(creator.featuredTitle,100)||"Your channel. Your stories.",
+      text(creator.featuredDescription,240)||"Make your best work the first thing people discover on XoraTV.",
+      text(creator.featuredImageUrl,2048)||null, creator.showCourses===false?0:1, creator.showCommunity===false?0:1,
+      text(creator.createdAt,40)||new Date().toISOString(), text(creator.updatedAt,40)||new Date().toISOString()
+    ).run();
+  }
+  const courseValues = Array.isArray(allCourses)?allCourses:Object.values(allCourses||{});
+  for (const item of courseValues as any[]) {
+    if (!item || item.creatorId!==userId || !item.id) continue;
+    await db.prepare(`INSERT OR IGNORE INTO creator_courses
+      (id,creator_id,title,description,price,thumbnail_url,video_url,lessons_json,content_post_id,unlock_points,category,level,status,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(
+      text(item.id,128),userId,text(item.title,120)||"Untitled course",text(item.description,500),
+      Math.max(0,Number(item.price)||0),text(item.thumbnailUrl,2048)||null,text(item.videoUrl,2048)||null,
+      JSON.stringify(Array.isArray(item.lessons)?item.lessons:[]),text(item.contentPostId,128)||null,
+      Number(item.unlockPoints)||null,text(item.category,50)||null,text(item.level,30)||"Beginner",
+      text(item.status,20)||"published",text(item.createdAt,40)||new Date().toISOString(),text(item.updatedAt,40)||new Date().toISOString()
+    ).run();
+  }
+  if (payout && typeof payout==="object" && payout.accountNumber) {
+    await db.prepare("INSERT OR IGNORE INTO creator_payout_details (user_id,account_name,account_number,bank_name,updated_at) VALUES (?,?,?,?,?)")
+      .bind(userId,text(payout.accountName,120),text(payout.accountNumber,20),text(payout.bankName,120),text(payout.updatedAt,40)||new Date().toISOString()).run();
+  }
+  const linkValues=Array.isArray(allLinks)?allLinks:Object.values(allLinks||{});
+  for (const item of linkValues as any[]) {
+    if (!item || item.creatorId!==userId || !item.token || item.status==="revoked" || item.service==="special-prize") continue;
+    await db.prepare(`INSERT OR IGNORE INTO creator_promotion_links
+      (token,creator_id,service,course_id,label,target_path,clicks,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .bind(text(item.token,80),userId,text(item.service,30),text(item.courseId,128)||null,text(item.label,120)||"Creator promotion",
+        text(item.targetPath,2048)||"/",Math.max(0,Number(item.clicks)||0),text(item.createdAt,40)||new Date().toISOString(),text(item.updatedAt,40)||new Date().toISOString()).run();
+  }
+  const requestValues=Array.isArray(allRequests)?allRequests:Object.values(allRequests||{});
+  for (const item of requestValues as any[]) {
+    if (!item || item.creatorId!==userId || !item.id) continue;
+    await db.prepare(`INSERT OR IGNORE INTO creator_payout_requests
+      (id,creator_id,payout_type,amount,currency,status,bank_details_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .bind(text(item.id,128),userId,text(item.payoutType,30)||"referral",Math.max(0,Number(item.amount)||0),
+        text(item.currency,8)||"NGN",text(item.status,24)||"pending",JSON.stringify(item.bankDetails||{}),
+        text(item.createdAt,40)||new Date().toISOString(),text(item.updatedAt,40)||new Date().toISOString()).run();
+  }
+  await db.prepare("INSERT OR REPLACE INTO creator_studio_migrations (user_id,migrated_at) VALUES (?,?)")
+    .bind(userId,new Date().toISOString()).run();
 }
 
 function courseRow(row: any) {
