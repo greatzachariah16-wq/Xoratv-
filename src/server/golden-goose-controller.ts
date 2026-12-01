@@ -132,11 +132,46 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
       const offerKey = clean(decodeURIComponent(path.slice("/api/gg/admin/offers/".length)), 80);
       if (!offerKey) return json({ ok: false, error: "Offer key is required." }, 400);
-      const result = await db.prepare("UPDATE gg_offers SET is_active = 0, deleted_at = COALESCE(deleted_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE offer_key = ? AND deleted_at IS NULL")
-        .bind(offerKey).run() as { meta?: { changes?: number } };
-      if (!result.meta?.changes) return json({ ok: false, error: "Offer not found or already in trash." }, 404);
-      // Existing creator links and attribution are intentionally not touched.
-      return json({ ok: true, offerKey, deleted: true, creatorLinksPreserved: true });
+      const offer = await db.prepare("SELECT title, deleted_at FROM gg_offers WHERE offer_key = ? LIMIT 1")
+        .bind(offerKey).first<{ title: string; deleted_at: string | null }>();
+      if (!offer) return json({ ok: false, error: "Offer not found." }, 404);
+
+      // Notify every creator who was issued a link for this offer. The notification
+      // key is deterministic for this deletion, so retries do not create duplicates.
+      const creators = await db.prepare("SELECT DISTINCT creator_id FROM gg_clicks WHERE offer_key = ?")
+        .bind(offerKey).all<{ creator_id: string }>();
+      if (!offer.deleted_at) {
+        await db.prepare("UPDATE gg_offers SET is_active = 0, deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE offer_key = ? AND deleted_at IS NULL")
+          .bind(offerKey).run();
+      }
+      const deletedAt = offer.deleted_at || (await db.prepare("SELECT deleted_at FROM gg_offers WHERE offer_key = ?")
+        .bind(offerKey).first<{ deleted_at: string | null }>())?.deleted_at || new Date().toISOString();
+      const notificationId = ("gg-offer-deleted-" + offerKey + "-" + deletedAt).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
+      const message = 'The Golden Goose offer "' + offer.title + '" has been removed from XoraTV. Please stop sharing its promotion link. Your previous click activity has been retained.';
+      const notified: string[] = [];
+      const failures: string[] = [];
+      for (const row of creators.results) {
+        const creatorId = clean(row.creator_id, 180);
+        if (!creatorId) continue;
+        try {
+          await queryRtdb("notifications/" + encodeURIComponent(creatorId) + "/" + notificationId, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: notificationId, user_id: creatorId, actor_id: "xora_system",
+              kind: "system", post_id: null, read: false,
+              created_at: new Date().toISOString(), message,
+            }),
+          });
+          notified.push(creatorId);
+        } catch {
+          failures.push(creatorId);
+        }
+      }
+      if (failures.length) {
+        return json({ ok: false, deleted: true, offerKey, notificationError: "The offer was deleted, but some creator notifications could not be delivered. Retry this delete request to retry notifications.", notifiedCount: notified.length, failedCount: failures.length }, 503);
+      }
+      return json({ ok: true, offerKey, deleted: true, creatorLinksPreserved: true, notifiedCount: notified.length });
     }
 
     if (path.startsWith("/api/gg/admin/offers/") && request.method === "PATCH") {
