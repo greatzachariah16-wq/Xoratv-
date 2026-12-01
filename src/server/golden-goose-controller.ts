@@ -134,7 +134,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(offerKey) || !title || !/^[a-f0-9]{8,64}$/i.test(campaignCode)) {
         return json({ ok: false, error: "Provide a valid offer key, title and Golden Goose campaign code." }, 400);
       }
-      const destination = new URL(`https://lzygaeg.pro/cl/${campaignCode}?force_https=1`);
+      const destination = new URL(`https://lzygaeg.pro/bc/${campaignCode}.js?force_https=1`);
       const isActive = body.active === true;
       await db.prepare(`INSERT INTO gg_offers (offer_key, title, campaign_code, destination_url, is_active)
         VALUES (?, ?, ?, ?, ?) ON CONFLICT(offer_key) DO UPDATE SET
