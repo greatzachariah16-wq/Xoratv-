@@ -1,6 +1,7 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { verifyAdminSession } from "./admin-auth";
 import { queryRtdb } from "./xseries-service-account";
+import { listSpecialPrizes } from "./special-prizes-service";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -78,6 +79,15 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .all<{ offer_key: string; title: string; campaign_code: string; is_active: number }>();
       return json({ ok: true, offers: rows.results.map((row) => ({
         offerKey: row.offer_key, title: row.title, campaignCode: row.campaign_code, active: row.is_active === 1,
+      })) });
+    }
+
+    if (path === "/api/gg/prizes" && request.method === "GET") {
+      const userId = await getAuthenticatedUserId(request);
+      if (!userId) return json({ ok: false, error: "Sign in to access Creator Studio promotions." }, 401);
+      const prizes = await listSpecialPrizes(false);
+      return json({ ok: true, prizes: prizes.map((prize) => ({
+        id: prize.id, title: prize.title, campaignId: prize.campaignId,
       })) });
     }
 
