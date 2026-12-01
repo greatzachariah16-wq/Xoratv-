@@ -64,9 +64,15 @@ async function ensureTables(db: D1Database) {
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-test-offer', 'Golden Goose Test Offer', '1f93070699527f40',
     'https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1', 1)`).run();
+  await ensureGoldenGooseTestPrize();
+}
+
+async function ensureGoldenGooseTestPrize() {
   const testPrizeId = "golden-goose-test-offer";
-  const existingTestPrize = await queryRtdb("commerce/specialPrizes/" + testPrizeId) as Record<string, unknown> | null;
-  if (!existingTestPrize) {
+  const existing = await queryRtdb("commerce/specialPrizes/" + testPrizeId) as Record<string, unknown> | null;
+  const hasCampaign = String(existing?.campaignId || "").trim().toLowerCase() === "1f93070699527f40";
+  const hasScript = String(existing?.scriptSnippet || "").includes("/bc/1f93070699527f40.js");
+  if (!existing || !hasCampaign || !hasScript || !String(existing.title || "").trim()) {
     await saveSpecialPrize({
       id: testPrizeId,
       title: "Golden Goose Test Offer",
@@ -74,7 +80,8 @@ async function ensureTables(db: D1Database) {
       campaignId: "1f93070699527f40",
       scriptSnippet: '<script src="https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1"></script>',
       currency: "NGN",
-      status: "active",
+      // Preserve an intentional admin pause; otherwise repair the seeded offer as active.
+      status: existing?.status === "paused" ? "paused" : "active",
     });
   }
 }
@@ -119,6 +126,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
     if (path === "/api/gg/prizes" && request.method === "GET") {
       const userId = await getAuthenticatedUserId(request);
       if (!userId) return json({ ok: false, error: "Sign in to access Creator Studio promotions." }, 401);
+      await ensureGoldenGooseTestPrize();
       const prizes = await listSpecialPrizes(false);
       return json({ ok: true, prizes: prizes.map((prize) => ({
         id: prize.id, title: prize.title, campaignId: prize.campaignId,
@@ -244,6 +252,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .bind(offerKey).first<{ offer_key: string; campaign_code: string }>();
       if (!offer) return json({ ok: false, error: "This Golden Goose offer is not active." }, 404);
       const specialPrizeId = clean(body.specialPrizeId, 100);
+      if (specialPrizeId === "golden-goose-test-offer") await ensureGoldenGooseTestPrize();
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(specialPrizeId)) {
         return json({ ok: false, error: "Select a valid Special Prize before starting this promotion." }, 400);
       }
