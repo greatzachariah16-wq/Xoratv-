@@ -186,7 +186,7 @@ function ChannelPage(){
 
   if(isPending)return <AppShell wide><div className="xora-channel-page space-y-4" aria-busy="true" aria-label="Loading channel"><section className="xora-channel-hero"><div className="xora-channel-cover xora-channel-skeleton"/><div className="xora-channel-identity"><div className="xora-channel-avatar-skeleton"/><div className="min-w-0 flex-1 space-y-3"><div className="xora-channel-skeleton h-7 w-2/3 rounded-xl"/><div className="xora-channel-skeleton h-4 w-1/3 rounded-lg"/><div className="xora-channel-skeleton h-4 w-1/2 rounded-lg"/></div></div><div className="xora-channel-tabs-skeleton"><span/><span/><span/><span/></div></section><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{[1,2,3].map(i=><div key={i} className="overflow-hidden rounded-2xl border border-border bg-surface p-2"><div className="xora-channel-skeleton aspect-[9/16] rounded-xl"/><div className="xora-channel-skeleton mt-3 h-4 w-3/4 rounded-lg"/><div className="xora-channel-skeleton mt-2 h-3 w-1/2 rounded-lg"/></div>)}</div></div></AppShell>;
 
-  if(!creatorInfo&&!registered)return <AppShell wide>
+  if(!creatorInfo&&!registered&&section!=="promotions")return <AppShell wide>
     <div className="mx-auto max-w-5xl grid gap-5 lg:grid-cols-[1.15fr_.85fr]">
       <section className="relative overflow-hidden rounded-[32px] border border-border bg-surface p-7 shadow-card sm:p-9">
         <div className="absolute -right-24 -top-24 size-72 rounded-full bg-primary/10 blur-3xl"/>
@@ -207,7 +207,7 @@ function ChannelPage(){
         <h2 className="mt-2 font-display text-2xl font-semibold">Create your X Channel</h2>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">Your channel is separate from your personal XoraTV profile, but uses the same signed-in account.</p>
         <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-background p-4"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)} className="mt-0.5 size-4 accent-primary"/><span className="text-xs leading-5 text-muted-foreground">I agree to the X Channel creator terms and understand that creator activity may be reviewed by XoraTV.</span></label>
-        <button onClick={()=>void register()} disabled={!terms||busy} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy?<Loader2 className="size-4 animate-spin"/>:<Radio className="size-4"/>}{busy?"Creating channel…":"Create X Channel"}</button>
+        <button onClick={()=>void register()} disabled={!terms||busy} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy?<Loader2 className="size-4 animate-spin"/>:<Radio className="size-4"/>}{busy?"Creating channel…":"Create X Channel"}</button><button type="button" onClick={()=>setSection("promotions")} className="mt-3 w-full rounded-xl border border-border bg-background px-4 py-3 text-xs font-semibold text-foreground">Preview Golden Goose promotions</button>
       </section>
     </div>
   </AppShell>;
