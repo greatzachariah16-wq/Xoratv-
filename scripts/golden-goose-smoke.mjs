@@ -1,0 +1,80 @@
+import { execFileSync } from "node:child_process";
+
+const base = process.env.XORATV_SMOKE_BASE_URL || "http://127.0.0.1:8787";
+const validId = "11111111111111111111111111111111";
+const revokedId = "22222222222222222222222222222222";
+const specialId = "33333333333333333333333333333333";
+const unknownId = "99999999999999999999999999999999";
+const prizeId = "golden-goose-smoke-prize";
+const specialPrizeId = "special </script><script>alert(1)</script>";
+const campaignId = "campaign<&>";
+const sqlString = value => "'" + String(value).replace(/'/g, "''") + "'";
+
+async function request(path, options) {
+  return fetch(base + path, options);
+}
+function seed(sql) {
+  execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", sql], { stdio: "pipe" });
+}
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+// First request initializes the D1 tables in the local preview runtime.
+const warmup = await request("/gg/go/" + unknownId);
+if (warmup.status !== 404) throw new Error("Unknown click should return 404 after table initialization; got " + warmup.status);
+
+seed(`
+  INSERT OR REPLACE INTO gg_prizes (prize_id,title,description,campaign_id,script_snippet,currency,status)
+  VALUES
+    (${sqlString(prizeId)},'Smoke offer','','1f93070699527f40','', 'NGN','active'),
+    (${sqlString(specialPrizeId)},'Escaping test','','${campaignId}','', 'NGN','active');
+  INSERT OR REPLACE INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,link_revoked_at)
+  VALUES
+    (${sqlString(validId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',NULL),
+    (${sqlString(revokedId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',CURRENT_TIMESTAMP),
+    (${sqlString(specialId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(specialPrizeId)},${sqlString(campaignId)},NULL);
+`);
+
+const valid = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=" + encodeURIComponent(prizeId));
+assert(valid.status === 200, "Valid click should return 200; got " + valid.status);
+const html = await valid.text();
+assert(html.includes("Tap anywhere to continue to your offer"), "Tap prompt missing");
+assert(html.includes("Open offer"), "Manual fallback link missing");
+const href = html.match(/id="manual-offer" href="([^"]+)"/);
+assert(href, "Manual offer href missing");
+const decodedHref = href[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+const destination = new URL(decodedHref);
+assert(destination.searchParams.get("p1") === validId, "Final URL p1 is missing or incorrect");
+assert(destination.searchParams.get("p2") === prizeId, "Final URL p2 is missing or incorrect");
+assert(!html.includes("<script>alert(1)</script>"), "Untrusted value escaped into executable HTML");
+console.log("PASS valid /gg/go prompt and tracked destination");
+
+const special = await request("/gg/go/" + specialId);
+assert(special.status === 200, "Special-character click should return 200");
+const specialHtml = await special.text();
+assert(!specialHtml.includes("</script><script>alert(1)</script>"), "Special characters were not escaped in inline script");
+assert(specialHtml.includes("Open offer"), "Special-character destination lost manual fallback");
+console.log("PASS special-character HTML/JS escaping");
+
+const revoked = await request("/gg/go/" + revokedId);
+assert(revoked.status === 410, "Revoked click should return 410; got " + revoked.status);
+console.log("PASS revoked click returns 410");
+
+const unknown = await request("/gg/go/" + unknownId);
+assert(unknown.status === 404, "Unknown click should return 404; got " + unknown.status);
+console.log("PASS unknown click returns 404");
+
+const mismatchP1 = await request("/gg/go/" + validId + "?p1=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p2=" + prizeId);
+assert(mismatchP1.status === 400, "Mismatched p1 should return 400; got " + mismatchP1.status);
+const mismatchP2 = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=wrong-prize");
+assert(mismatchP2.status === 400, "Mismatched p2 should return 400; got " + mismatchP2.status);
+console.log("PASS mismatched p1/p2 return 400");
+
+const postback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=" + prizeId + "&event=conversion&event_id=gg-smoke-event");
+assert(postback.status === 202, "Valid postback should return 202; got " + postback.status);
+const postbackBody = await postback.json();
+assert(postbackBody.processingStatus === "unverified_source" && postbackBody.earningsCredited === false, "Postback verification/credit behavior changed");
+const logged = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT processing_status FROM gg_partner_postbacks WHERE event_key = 'gg:gg-smoke-event'"], { encoding: "utf8" });
+assert(logged.includes("unverified_source"), "Postback event was not logged as unverified_source");
+console.log("PASS postback returns 202 and logs unverified_source without crediting earnings");
