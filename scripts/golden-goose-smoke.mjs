@@ -54,6 +54,11 @@ const special = await request("/gg/go/" + specialId);
 assert(special.status === 200, "Special-character click should return 200");
 const specialHtml = await special.text();
 assert(!specialHtml.includes("</script><script>alert(1)</script>"), "Special characters were not escaped in inline script");
+const specialHref = specialHtml.match(/id="manual-offer" href="([^"]+)"/);
+assert(specialHref, "Special-character manual offer href missing");
+const specialDestination = new URL(specialHref[1].replace(/&amp;/g, "&"));
+assert(specialDestination.searchParams.get("p2") === specialPrizeId, "Special-character p2 was not preserved safely");
+assert(specialDestination.pathname.endsWith(encodeURIComponent(campaignId)), "Special-character campaign path was not URL-encoded");
 assert(specialHtml.includes("Open offer"), "Special-character destination lost manual fallback");
 console.log("PASS special-character HTML/JS escaping");
 
