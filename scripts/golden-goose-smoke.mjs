@@ -4,6 +4,7 @@ const base = process.env.XORATV_SMOKE_BASE_URL || "http://127.0.0.1:8787";
 const validId = "11111111111111111111111111111111";
 const revokedId = "22222222222222222222222222222222";
 const specialId = "33333333333333333333333333333333";
+const mtnId = "44444444444444444444444444444444";
 const unknownId = "99999999999999999999999999999999";
 const prizeId = "golden-goose-smoke-prize";
 const specialPrizeId = "special </script><script>alert(1)</script>";
@@ -33,7 +34,8 @@ seed(`
   VALUES
     (${sqlString(validId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',NULL),
     (${sqlString(revokedId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',CURRENT_TIMESTAMP),
-    (${sqlString(specialId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(specialPrizeId)},${sqlString(campaignId)},NULL);
+    (${sqlString(specialId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(specialPrizeId)},${sqlString(campaignId)},NULL),
+    (${sqlString(mtnId)},'smoke-creator','golden-goose-test-offer','clicked','live','golden-goose-test-offer','3ba3f0948daaaecf',NULL);
 `);
 
 const valid = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=" + encodeURIComponent(prizeId));
@@ -49,6 +51,18 @@ assert(destination.searchParams.get("p1") === validId, "Final URL p1 is missing 
 assert(destination.searchParams.get("p2") === prizeId, "Final URL p2 is missing or incorrect");
 assert(!html.includes("<script>alert(1)</script>"), "Untrusted value escaped into executable HTML");
 console.log("PASS valid /gg/go prompt and tracked destination");
+
+const mtn = await request("/gg/go/" + mtnId + "?p1=" + mtnId + "&p2=golden-goose-test-offer");
+assert(mtn.status === 200, "MTN campaign click should return 200; got " + mtn.status);
+const mtnHtml = await mtn.text();
+const mtnHref = mtnHtml.match(/id="manual-offer" href="([^"]+)"/);
+assert(mtnHref, "MTN manual offer href missing");
+const mtnDestination = new URL(mtnHref[1].replace(/&amp;/g, "&"));
+assert(mtnDestination.hostname === "bsdsert.bid", "MTN click must use the MTN partner domain");
+assert(mtnDestination.pathname === "/cl/3ba3f0948daaaecf", "MTN click must use the MTN campaign tracking path");
+assert(mtnDestination.searchParams.get("p1") === mtnId, "MTN p1 creator click ID missing");
+assert(mtnDestination.searchParams.get("p2") === "golden-goose-test-offer", "MTN p2 Special Prize ID missing");
+console.log("PASS MTN campaign uses bsdsert.bid with preserved p1/p2");
 
 const special = await request("/gg/go/" + specialId);
 assert(special.status === 200, "Special-character click should return 200");
