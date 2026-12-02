@@ -16,6 +16,15 @@ const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 const clean = (value: unknown, max = 120) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
+const GOLDEN_GOOSE_MTN_CAMPAIGN_ID = "3ba3f0948daaaecf";
+const GOLDEN_GOOSE_MTN_HOST = "bsdsert.bid";
+const GOLDEN_GOOSE_GLO_HOST = "lzygaeg.pro";
+function goldenGooseHost(campaignCode: string): string {
+  return campaignCode.toLowerCase() === GOLDEN_GOOSE_MTN_CAMPAIGN_ID
+    ? GOLDEN_GOOSE_MTN_HOST
+    : GOLDEN_GOOSE_GLO_HOST;
+}
+
 async function ensureTables(db: D1Database) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_offers (
     offer_key TEXT PRIMARY KEY, title TEXT NOT NULL, campaign_code TEXT NOT NULL,
@@ -68,8 +77,8 @@ async function ensureTables(db: D1Database) {
   // database row was previously saved inactive or soft-deleted.
   await db.prepare(`INSERT INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
-    VALUES ('golden-goose-test-offer', 'Golden Goose Test Offer', '1f93070699527f40',
-    'https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1', 1)
+    VALUES ('golden-goose-test-offer', 'Golden Goose Test Offer', '3ba3f0948daaaecf',
+    'https://bsdsert.bid/bc/3ba3f0948daaaecf.js?force_https=1', 1)
     ON CONFLICT(offer_key) DO UPDATE SET
       title=excluded.title,
       campaign_code=excluded.campaign_code,
@@ -92,8 +101,8 @@ async function ensureGoldenGooseTestPrize(db: D1Database) {
       "golden-goose-test-offer",
       "Golden Goose Test Offer",
       "Active Golden Goose campaign used for standard creator affiliate links.",
-      "1f93070699527f40",
-      '<script src="https://lzygaeg.pro/bc/1f93070699527f40.js?force_https=1"></script>',
+      GOLDEN_GOOSE_MTN_CAMPAIGN_ID,
+      '<script src="https://bsdsert.bid/bc/3ba3f0948daaaecf.js?force_https=1"></script>',
       "NGN",
     ).run();
 }
@@ -154,7 +163,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(offerKey) || !title || !/^[a-f0-9]{8,64}$/i.test(campaignCode)) {
         return json({ ok: false, error: "Provide a valid offer key, title and Golden Goose campaign code." }, 400);
       }
-      const destination = new URL(`https://lzygaeg.pro/bc/${campaignCode}.js?force_https=1`);
+      const destination = new URL(`https://${goldenGooseHost(campaignCode)}/bc/${campaignCode}.js?force_https=1`);
       const isActive = body.active === true;
       await db.prepare(`INSERT INTO gg_offers (offer_key, title, campaign_code, destination_url, is_active)
         VALUES (?, ?, ?, ?, ?) ON CONFLICT(offer_key) DO UPDATE SET
@@ -196,8 +205,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
     if (path.startsWith("/gg/go/") && request.method === "GET") {
       const clickId = clean(path.slice("/gg/go/".length), 64).toLowerCase();
       if (!/^[a-f0-9]{32}$/.test(clickId)) return new Response("Promotion link not found.", { status: 404 });
-      const click = await db.prepare("SELECT click_id, prize_id, campaign_id, link_revoked_at FROM gg_clicks WHERE click_id = ? LIMIT 1")
-        .bind(clickId).first<{ click_id: string; prize_id: string | null; campaign_id: string | null; link_revoked_at: string | null }>();
+      const click = await db.prepare("SELECT click_id, offer_key, prize_id, campaign_id, link_revoked_at FROM gg_clicks WHERE click_id = ? LIMIT 1")
+        .bind(clickId).first<{ click_id: string; offer_key: string; prize_id: string | null; campaign_id: string | null; link_revoked_at: string | null }>();
       if (!click) {
         return new Response("Promotion link not found.", { status: 404, headers: { "Cache-Control": "no-store" } });
       }
@@ -217,7 +226,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
 
       // Build the tracked partner destination server-side. URLSearchParams encodes
       // attribution values, and the JSON string is escaped before entering inline JS.
-      const offerUrl = new URL("https://lzygaeg.pro/cl/" + encodeURIComponent(click.campaign_id));
+      const offerUrl = new URL("https://" + goldenGooseHost(click.campaign_id) + "/cl/" + encodeURIComponent(click.campaign_id));
       offerUrl.searchParams.set("force_https", "1");
       offerUrl.searchParams.set("p1", click.click_id);
       offerUrl.searchParams.set("p2", click.prize_id);
