@@ -198,7 +198,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!/^[a-f0-9]{32}$/.test(clickId)) return new Response("Promotion link not found.", { status: 404 });
       const click = await db.prepare("SELECT click_id, prize_id, campaign_id, link_revoked_at FROM gg_clicks WHERE click_id = ? LIMIT 1")
         .bind(clickId).first<{ click_id: string; prize_id: string | null; campaign_id: string | null; link_revoked_at: string | null }>();
-      if (!click || click.link_revoked_at || !click.prize_id || !click.campaign_id) {
+      if (!click) {
+        return new Response("Promotion link not found.", { status: 404, headers: { "Cache-Control": "no-store" } });
+      }
+      if (click.link_revoked_at || !click.prize_id || !click.campaign_id) {
         return new Response("This creator promotion link is no longer available.", { status: 410, headers: { "Cache-Control": "no-store" } });
       }
       const suppliedP1 = url.searchParams.get("p1");
@@ -211,19 +214,26 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!prize || prize.status !== "active") {
         return new Response("This creator promotion offer is no longer active.", { status: 410, headers: { "Cache-Control": "no-store" } });
       }
-      const scriptUrl = new URL("https://lzygaeg.pro/bc/" + encodeURIComponent(click.campaign_id) + ".js");
-      scriptUrl.searchParams.set("force_https", "1");
-      scriptUrl.searchParams.set("p1", click.click_id);
-      scriptUrl.searchParams.set("p2", click.prize_id);
-      // Escape the URL for an HTML attribute, then let the browser's HTML parser
-      // load the partner script normally. Some affiliate scripts use document.write(),
-      // which does not work reliably when injected after parsing has completed.
-      const scriptSrc = scriptUrl.toString()
+
+      // Build the tracked partner destination server-side. URLSearchParams encodes
+      // attribution values, and the JSON string is escaped before entering inline JS.
+      const offerUrl = new URL("https://lzygaeg.pro/cl/" + encodeURIComponent(click.campaign_id));
+      offerUrl.searchParams.set("force_https", "1");
+      offerUrl.searchParams.set("p1", click.click_id);
+      offerUrl.searchParams.set("p2", click.prize_id);
+      const finalUrl = offerUrl.toString();
+      const escapeHtmlAttribute = (value: string) => value
         .replace(/&/g, "&amp;")
         .replace(/"/g, "&quot;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
-      const html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"referrer\" content=\"strict-origin-when-cross-origin\"><title>Opening Golden Goose offer</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fbf7ef;color:#35251e;font:15px system-ui,sans-serif}.card{max-width:360px;margin:24px;padding:28px;border:1px solid #eadfd2;border-radius:22px;background:#fffdf9;text-align:center;box-shadow:0 12px 36px #35251e12}p{color:#78675d;line-height:1.6}</style></head><body><main class=\"card\"><strong>Opening your offer…</strong><p id=\"status\">Connecting you to Golden Goose securely.</p></main><script src=\""+scriptSrc+"\" onerror=\"document.getElementById('status').textContent='The offer could not be loaded. Please try again later.';\"></script></body></html>";
+      const inlineUrl = JSON.stringify(finalUrl)
+        .replace(/</g, "\\u003c")
+        .replace(/>/g, "\\u003e")
+        .replace(/&/g, "\\u0026")
+        .replace(/\u2028/g, "\\u2028")
+        .replace(/\u2029/g, "\\u2029");
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Continue to Golden Goose offer</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fbf7ef;color:#35251e;font:15px system-ui,sans-serif}.card{max-width:360px;margin:24px;padding:28px;border:1px solid #eadfd2;border-radius:22px;background:#fffdf9;text-align:center;box-shadow:0 12px 36px #35251e12}p{color:#78675d;line-height:1.6}a{display:inline-block;margin-top:12px;padding:12px 20px;border-radius:999px;background:#a94f35;color:#fff;text-decoration:none;font-weight:600}</style></head><body><main class="card"><strong>Tap anywhere to continue to your offer</strong><p id="status">Tap once to open Golden Goose. If automatic navigation is blocked, use the button below.</p><a id="manual-offer" href="${escapeHtmlAttribute(finalUrl)}">Open offer</a></main><script>(function(){var offerUrl=${inlineUrl};var status=document.getElementById('status');var opened=false;function showError(){status.textContent='The offer could not be loaded. Please try again later.';}function continueToOffer(event){if(opened)return;opened=true;event.preventDefault();event.stopPropagation();try{window.top.location.href=offerUrl;}catch(error){try{window.location.href=offerUrl;}catch(fallbackError){showError();}}}window.addEventListener('error',showError);if(!/YaBrowser/i.test(navigator.userAgent||'')){window.addEventListener('click',continueToOffer);window.addEventListener('touchstart',continueToOffer,{passive:false});}})();</script></body></html>`;
       return new Response(html, { status: 200, headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store, no-cache, must-revalidate",
