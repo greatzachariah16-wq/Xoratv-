@@ -312,17 +312,21 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .first<{ clicks: number; conversions: number | null; test_conversions: number | null; verified_payout_minor: number | null }>();
       const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
         .bind(creatorId).all<{ click_id: string; offer_key: string; status: string; mode: string; created_at: string; converted_at: string | null }>();
-      const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 20")
+      const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50")
         .bind(creatorId).all<any>();
       const postbackHistory = postbackDiagnostics.results.map(row => {
         let unknownParameters: string[] = [];
+        let rawFields: Record<string, string> = {};
+        let normalizedFields: Record<string, unknown> = {};
         try { unknownParameters = JSON.parse(row.unknown_fields_json || "[]"); } catch { /* keep empty diagnostic list */ }
+        try { rawFields = JSON.parse(row.raw_fields_json || "{}"); } catch { /* keep empty safe field list */ }
+        try { normalizedFields = JSON.parse(row.normalized_fields_json || "{}"); } catch { /* keep empty normalized field list */ }
         return {
           requestId: row.request_id, receivedAt: row.received_at,
           diagnosticCode: row.diagnostic_code, diagnosticMessage: row.diagnostic_message,
           processingStatus: row.processing_status, clickId: row.click_id,
           eventType: row.event_type, prizeId: row.prize_id,
-          partnerEventId: row.partner_event_id, unknownParameters,
+          partnerEventId: row.partner_event_id, unknownParameters, rawFields, normalizedFields,
         };
       });
       return json({ ok: true, stats: {
