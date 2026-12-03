@@ -436,10 +436,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         return { value: "", key: "" };
       };
       const clickField = pick(["p1", "click_id", "clickid", "subid", "sub_id", "cid"]);
-      const prizeField = pick(["p2", "prize_id", "prizeid", "offer_id", "offerid"]);
+      const prizeField = pick(["p2", "prize_id", "prizeid", "special_prize_id", "specialprizeid", "offer_id", "offerid"]);
       const eventField = pick(["event", "event_type", "eventtype", "status", "action", "type"]);
       const payoutField = pick(["profit", "payout", "amount", "revenue", "commission"]);
-      const partnerIdField = pick(["event_id", "transaction_id", "transactionid", "txid", "conversion_id"]);
+      const partnerIdField = pick(["event_id", "eventid", "transaction_id", "transactionid", "txid", "conversion_id"]);
       const campaignField = pick(["campaign_id", "campaignid"]);
       const clickId = clean(clickField.value, 64).toLowerCase();
       const suppliedPrizeId = clean(prizeField.value, 100);
@@ -450,16 +450,16 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const payoutNumber = payoutText ? Number(payoutText) : NaN;
       const knownParameterNames = new Set([
         "p1","click_id","clickid","subid","sub_id","cid",
-        "p2","prize_id","prizeid","offer_id","offerid",
+        "p2","prize_id","prizeid","special_prize_id","specialprizeid","offer_id","offerid",
         "event","event_type","eventtype","status","action","type",
         "profit","payout","amount","revenue","commission",
-        "event_id","transaction_id","transactionid","txid","conversion_id",
+        "event_id","eventid","transaction_id","transactionid","txid","conversion_id",
         "campaign_id","campaignid","landing_id","operator","source","site",
         "prelanding_id","eup","currency","country","country_code","timestamp"
       ]);
       const unknownParameters = entries.map(([key]) => key)
         .filter(key => !knownParameterNames.has(key.toLowerCase())).slice(0, 40);
-      const sensitiveKey = /(secret|password|authorization|auth[_-]?token|access[_-]?token|api[_-]?key|token|email|phone|msisdn|ip[_-]?address|user[_-]?agent)/i;
+      const sensitiveKey = /(secret|password|authorization|auth[_-]?token|access[_-]?token|api[_-]?key|token|email|phone|msisdn|^ip$|ip[_-]?address|user[_-]?agent)/i;
       const safeRawFields: Record<string, string> = {};
       for (const [key, value] of entries.slice(0, 80)) {
         const safeKey = String(key).slice(0, 80);
