@@ -69,6 +69,9 @@ async function ensureTables(db: D1Database) {
   )`).run();
   await db.prepare("ALTER TABLE gg_partner_postbacks ADD COLUMN eup_text TEXT").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_partner_postbacks_click ON gg_partner_postbacks(click_id, received_at)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS gg_postback_inbox (request_id TEXT PRIMARY KEY, method TEXT NOT NULL, content_type TEXT, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, raw_fields_json TEXT NOT NULL, normalized_fields_json TEXT NOT NULL, unknown_fields_json TEXT NOT NULL, diagnostic_code TEXT NOT NULL, diagnostic_message TEXT NOT NULL, processing_status TEXT NOT NULL, click_id TEXT, creator_id TEXT, prize_id TEXT, partner_event_id TEXT, event_type TEXT)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_postback_inbox_click ON gg_postback_inbox(click_id, received_at)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_postback_inbox_status ON gg_postback_inbox(diagnostic_code, received_at)").run();
   await db.prepare(`INSERT OR IGNORE INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-main', 'Golden Goose offer', '1f93070699527f40',
@@ -143,6 +146,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         createdAt: row.created_at, updatedAt: row.updated_at,
       })) });
     }
+
 
     if (path === "/api/gg/prizes" && request.method === "GET") {
       const userId = await getAuthenticatedUserId(request);
@@ -308,12 +312,29 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .first<{ clicks: number; conversions: number | null; test_conversions: number | null; verified_payout_minor: number | null }>();
       const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
         .bind(creatorId).all<{ click_id: string; offer_key: string; status: string; mode: string; created_at: string; converted_at: string | null }>();
+      const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50")
+        .bind(creatorId).all<any>();
+      const postbackHistory = postbackDiagnostics.results.map(row => {
+        let unknownParameters: string[] = [];
+        let rawFields: Record<string, string> = {};
+        let normalizedFields: Record<string, unknown> = {};
+        try { unknownParameters = JSON.parse(row.unknown_fields_json || "[]"); } catch { /* keep empty diagnostic list */ }
+        try { rawFields = JSON.parse(row.raw_fields_json || "{}"); } catch { /* keep empty safe field list */ }
+        try { normalizedFields = JSON.parse(row.normalized_fields_json || "{}"); } catch { /* keep empty normalized field list */ }
+        return {
+          requestId: row.request_id, receivedAt: row.received_at,
+          diagnosticCode: row.diagnostic_code, diagnosticMessage: row.diagnostic_message,
+          processingStatus: row.processing_status, clickId: row.click_id,
+          eventType: row.event_type, prizeId: row.prize_id,
+          partnerEventId: row.partner_event_id, unknownParameters, rawFields, normalizedFields,
+        };
+      });
       return json({ ok: true, stats: {
         clicks: summary?.clicks || 0, verifiedConversions: summary?.conversions || 0,
         testConversions: summary?.test_conversions || 0,
         verifiedPayoutMinor: summary?.verified_payout_minor || 0,
         creatorCommissionPercent: 25, payableCommissionMinor: 0,
-      }, recent: recent.results });
+      }, recent: recent.results, postbackDiagnostics: postbackHistory });
     }
 
     if (path === "/api/gg/test-conversion" && request.method === "POST") {
@@ -328,83 +349,209 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       return json({ ok: true, testOnly: true, message: "Test conversion recorded. It does not activate XPRIME or create payable earnings." });
     }
 
-    // Preserve partner callback fields as supplied. Enforce Xora's p1/p2
-    // relationship without assuming an undocumented event vocabulary.
+
+    // Intelligent callback intake: preserve safe requests, normalize aliases,
+    // diagnose unfamiliar fields, and never credit creator earnings here.
     if (path === "/api/gg/postback" || path === "/gg/postback" || path === "/api/webhooks/goldengoose") {
       if (request.method !== "GET" && request.method !== "POST") {
         return json({ ok: false, error: "Use GET or POST for Golden Goose postbacks." }, 405);
       }
 
+      const contentType = (request.headers.get("content-type") || "").toLowerCase();
       const fields: Record<string, unknown> = Object.fromEntries(url.searchParams.entries());
+      let bodyParseError = "";
       if (request.method === "POST") {
-        const contentLength = Number(request.headers.get("content-length") || 0);
-        if (contentLength > 16384) return json({ ok: false, error: "Postback payload is too large." }, 413);
-        const contentType = (request.headers.get("content-type") || "").toLowerCase();
+        const rawBody = await request.clone().text().catch(() => "");
+        if (rawBody.length > 16384) {
+          const requestId = newClickId();
+          await db.prepare("INSERT INTO gg_postback_inbox (request_id,method,content_type,raw_fields_json,normalized_fields_json,unknown_fields_json,diagnostic_code,diagnostic_message,processing_status) VALUES (?,?,?,'{}','{}','[]','payload_too_large','The callback body exceeded the 16 KB diagnostic limit.','needs_review')")
+            .bind(requestId, request.method, contentType).run();
+          return json({ ok: true, received: true, requestId, processingStatus: "needs_review",
+            diagnosticCode: "payload_too_large", earningsCredited: false,
+            message: "Callback received, but its body was too large to inspect. No earnings were credited." }, 202);
+        }
         if (contentType.includes("application/json")) {
-          const body = await request.json().catch(() => null);
-          if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return json({ ok: false, error: "A valid JSON postback body is required." }, 400);
+          try {
+            const body = JSON.parse(rawBody) as unknown;
+            if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("JSON body must be an object.");
+            Object.assign(fields, body as Record<string, unknown>);
+          } catch (error) {
+            bodyParseError = error instanceof Error ? error.message : "Malformed JSON body.";
+            fields._body_parse_error = bodyParseError;
           }
-          Object.assign(fields, body as Record<string, unknown>);
-        } else if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
-          const form = await request.formData();
-          for (const [key, value] of form.entries()) if (typeof value === "string") fields[key] = value;
-        } else {
-          return json({ ok: false, error: "Send query parameters, JSON or form-encoded data." }, 415);
+        } else if (contentType.includes("application/x-www-form-urlencoded")) {
+          new URLSearchParams(rawBody).forEach((value, key) => { fields[key] = value; });
+        } else if (contentType.includes("multipart/form-data")) {
+          try {
+            const form = await request.formData();
+            for (const [key, value] of form.entries()) if (typeof value === "string") fields[key] = value;
+          } catch {
+            bodyParseError = "The multipart form body could not be parsed.";
+            fields._body_parse_error = bodyParseError;
+          }
+        } else if (rawBody.trim()) {
+          new URLSearchParams(rawBody).forEach((value, key) => { fields[key] = value; });
+          if (!Object.keys(fields).length) {
+            bodyParseError = "Unsupported or unrecognized POST body format.";
+            fields._unparsed_body = "Unrecognized body format; raw body omitted for privacy.";
+            fields._unparsed_body_length = String(rawBody.length);
+          }
         }
       }
 
-      const clickId = clean(fields.p1, 64);
-      const secondaryClickId = clean(fields.p2, 100) || null;
-      const partnerEventId = clean(fields.event_id, 128) || null;
-      const eventType = clean(fields.event, 80);
-      const profitText = clean(fields.profit, 32) || null;
-      const eupText = clean(fields.eup, 128) || null;
-      const campaignId = clean(fields.campaign_id, 128) || null;
-      const landingId = clean(fields.landing_id, 128) || null;
-      const operator = clean(fields.operator, 128) || null;
-      const source = clean(fields.source, 128) || null;
-      const site = clean(fields.site, 64) || null;
-      const prelandingId = clean(fields.prelanding_id, 128) || null;
-
-      if (!/^[a-f0-9]{32}$/.test(clickId)) return json({ ok: false, error: "A valid XoraTV click ID is required in p1. p2 is the Special Prize ID, not a click ID." }, 400);
-      if (!secondaryClickId || !/^[A-Za-z0-9_-]{1,100}$/.test(secondaryClickId)) return json({ ok: false, error: "The Special Prize ID is required in p2." }, 400);
-      if (!eventType) return json({ ok: false, error: "The partner event field is required." }, 400);
-      if (profitText && !/^-?\d{1,12}(?:\.\d{1,6})?$/.test(profitText)) {
-        return json({ ok: false, error: "Invalid Golden Goose profit value." }, 400);
+      const entries = Object.entries(fields);
+      const pick = (aliases: string[]) => {
+        for (const alias of aliases) {
+          const found = entries.find(([key, value]) =>
+            key.toLowerCase() === alias && value != null &&
+            String(value).trim() !== "" && !/^\{[^{}]+\}$/.test(String(value).trim())
+          );
+          if (found) return { value: String(found[1]).trim(), key: found[0] };
+        }
+        return { value: "", key: "" };
+      };
+      const clickField = pick(["p1", "click_id", "clickid", "subid", "sub_id", "cid"]);
+      const prizeField = pick(["p2", "prize_id", "prizeid", "special_prize_id", "specialprizeid", "offer_id", "offerid"]);
+      const eventField = pick(["event", "event_type", "eventtype", "status", "action", "type"]);
+      const payoutField = pick(["profit", "payout", "amount", "revenue", "commission"]);
+      const partnerIdField = pick(["event_id", "eventid", "transaction_id", "transactionid", "txid", "conversion_id"]);
+      const campaignField = pick(["campaign_id", "campaignid"]);
+      const clickId = clean(clickField.value, 64).toLowerCase();
+      const suppliedPrizeId = clean(prizeField.value, 100);
+      const eventType = clean(eventField.value, 80).toLowerCase();
+      const payoutText = clean(payoutField.value, 32);
+      const partnerEventId = clean(partnerIdField.value, 128);
+      const campaignId = clean(campaignField.value, 128);
+      const payoutNumber = payoutText ? Number(payoutText) : NaN;
+      const knownParameterNames = new Set([
+        "p1","click_id","clickid","subid","sub_id","cid",
+        "p2","prize_id","prizeid","special_prize_id","specialprizeid","offer_id","offerid",
+        "event","event_type","eventtype","status","action","type",
+        "profit","payout","amount","revenue","commission",
+        "event_id","eventid","transaction_id","transactionid","txid","conversion_id",
+        "campaign_id","campaignid","landing_id","operator","source","site",
+        "prelanding_id","eup","currency","country","country_code","timestamp"
+      ]);
+      const unknownParameters = entries.map(([key]) => key)
+        .filter(key => !knownParameterNames.has(key.toLowerCase())).slice(0, 40);
+      const sensitiveKey = /(secret|password|authorization|auth[_-]?token|access[_-]?token|api[_-]?key|token|email|phone|msisdn|^ip$|ip[_-]?address|user[_-]?agent)/i;
+      const safeRawFields: Record<string, string> = {};
+      for (const [key, value] of entries.slice(0, 80)) {
+        const safeKey = String(key).slice(0, 80);
+        safeRawFields[safeKey] = sensitiveKey.test(safeKey)
+          ? "[redacted]"
+          : String(value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value).slice(0, 500);
       }
 
-      // p1 resolves to a recorded Xora click; p2 must match its Special Prize.
-      // Never fall back from p1 to p2.
-      const click = await db.prepare("SELECT click_id, creator_id, offer_key, mode, prize_id FROM gg_clicks WHERE click_id = ? LIMIT 1")
-        .bind(clickId).first<{ click_id: string; creator_id: string; offer_key: string; mode: string; prize_id: string | null }>();
-      if (!click) return json({ ok: false, error: "Unknown XoraTV click identifier." }, 404);
-      if (!click.prize_id || click.prize_id !== secondaryClickId) return json({ ok: false, error: "p2 does not match the Special Prize assigned to this p1 click." }, 409);
-      if (click.mode !== "live") return json({ ok: false, error: "Test clicks are not accepted as live partner events." }, 409);
+      const validClickId = /^[a-f0-9]{32}$/.test(clickId);
+      let click: { click_id: string; creator_id: string; offer_key: string; mode: string; prize_id: string | null } | null = null;
+      if (validClickId) {
+        click = await db.prepare("SELECT click_id, creator_id, offer_key, mode, prize_id FROM gg_clicks WHERE click_id = ? LIMIT 1")
+          .bind(clickId).first<{ click_id: string; creator_id: string; offer_key: string; mode: string; prize_id: string | null }>();
+      }
 
-      // event_id is the partner's documented event identity. If absent, retain
-      // each callback separately rather than guessing that two rebills are duplicates.
-      const eventKey = partnerEventId
-        ? "gg:" + partnerEventId
-        : "gg-no-id:" + newClickId();
-      const inserted = await db.prepare(`INSERT OR IGNORE INTO gg_partner_postbacks
-        (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text,
-         campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unverified_source')`)
-        .bind(eventKey, partnerEventId, clickId, secondaryClickId, eventType, profitText, eupText,
-          campaignId, landingId, operator, source, site, prelandingId).run() as { meta?: { changes?: number } };
+      let diagnosticCode = "recognized_unverified";
+      let diagnosticMessage = "The callback fields were recognized and the creator click matched. The event is logged but not payable until partner authenticity and event rules are verified.";
+      let processingStatus = "unverified_source";
+      const eventAliases: Record<string, string> = {
+        subs: "subscription_pending", subscription: "subscription_pending", subscribe: "subscription_pending",
+        hold: "subscription_pending", approved: "subscription_approved", redeem: "subscription_approved",
+        conversion: "subscription_approved", sale: "subscription_approved",
+        rebill: "renewal", redeem_rebill: "renewal", iclick: "click_event",
+        unsubs: "unsubscription", unsubscribe: "unsubscription", cancelled: "unsubscription",
+        "hold-approved": "subscription_approved", "hold-aproved": "subscription_approved",
+        "hold-cancelled": "subscription_cancelled", "hold-canceled": "subscription_cancelled"
+      };
+      const normalizedEvent = eventAliases[eventType] || "";
+      let prizeId = click?.prize_id || "";
+      let duplicate = false;
 
-      const duplicate = !inserted.meta?.changes;
+      if (bodyParseError) {
+        diagnosticCode = "body_parse_error";
+        diagnosticMessage = "The request reached XoraTV, but its POST body could not be fully parsed: " + bodyParseError;
+        processingStatus = "needs_review";
+      } else if (!clickField.value) {
+        diagnosticCode = "missing_click_id";
+        diagnosticMessage = "No click identifier was found. XoraTV checked p1, click_id, clickId, subid and cid aliases.";
+        processingStatus = "needs_review";
+      } else if (!validClickId) {
+        diagnosticCode = "invalid_click_id_format";
+        diagnosticMessage = "A click identifier was supplied through " + clickField.key + ", but it is not a 32-character XoraTV click ID.";
+        processingStatus = "needs_review";
+      } else if (!click) {
+        diagnosticCode = "unmatched_click_id";
+        diagnosticMessage = "The click ID has a valid format but does not match a click recorded by XoraTV.";
+        processingStatus = "unmatched";
+      } else if (click.mode !== "live") {
+        diagnosticCode = "test_click_callback";
+        diagnosticMessage = "The callback matched a test-mode click. It has been recorded for diagnostics and cannot create creator earnings.";
+        processingStatus = "test_only";
+      } else if (suppliedPrizeId && suppliedPrizeId !== String(click.prize_id || "")) {
+        diagnosticCode = "prize_id_mismatch";
+        diagnosticMessage = "The supplied p2 / prize identifier does not match the prize stored against this click.";
+        processingStatus = "needs_review";
+      } else if (!eventType) {
+        diagnosticCode = "missing_event_type";
+        diagnosticMessage = "The click matched, but Golden Goose did not provide a recognized event or status field. The prize ID was recovered from the stored click.";
+        processingStatus = "needs_review";
+      } else if (!normalizedEvent) {
+        diagnosticCode = "unknown_event_type";
+        diagnosticMessage = "The click matched, but the event value '" + eventType.slice(0, 80) + "' is not in XoraTV's current event map. The original value was preserved.";
+        processingStatus = "needs_review";
+      } else if (!payoutText) {
+        diagnosticCode = "missing_payout";
+        diagnosticMessage = "The click and event were recognized, but no profit, payout or amount value was supplied.";
+        processingStatus = "needs_review";
+      } else if (!Number.isFinite(payoutNumber)) {
+        diagnosticCode = "invalid_payout";
+        diagnosticMessage = "The payout value could not be parsed as a number. The original text was preserved.";
+        processingStatus = "needs_review";
+      } else if (unknownParameters.length) {
+        diagnosticCode = "recognized_with_unknown_parameters";
+        diagnosticMessage = "The click, event and payout were recognized. Additional unfamiliar parameters were preserved for review.";
+      }
+
+      const resolvedPrizeId = prizeId || suppliedPrizeId || "";
+      const normalizedFields = {
+        clickId: clickId || null, clickIdSource: clickField.key || null,
+        prizeId: resolvedPrizeId || null, prizeIdSource: prizeField.key || (click?.prize_id ? "stored_click_record" : null),
+        suppliedPrizeId: suppliedPrizeId || null, storedPrizeId: click?.prize_id || null,
+        event: eventType || null, normalizedEvent: normalizedEvent || null,
+        payout: payoutText || null, partnerEventId: partnerEventId || null,
+        dedupeStatus: partnerEventId ? "partner_event_id" : "no_partner_event_id",
+        campaignId: campaignId || null, clickMatched: Boolean(click),
+        creatorId: click?.creator_id || null, unknownParameters
+      };
+      const requestId = newClickId();
+      if (click && click.mode === "live" && click.prize_id && (!suppliedPrizeId || suppliedPrizeId === click.prize_id)) {
+        const eventKey = partnerEventId ? "gg:" + partnerEventId : "gg-no-id:" + requestId;
+        const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unverified_source')")
+          .bind(eventKey, partnerEventId || null, click.click_id, click.prize_id, eventType || "unknown",
+            payoutText || null, clean(pick(["eup"]).value, 128) || null, campaignId || null,
+            clean(pick(["landing_id"]).value, 128) || null, clean(pick(["operator"]).value, 128) || null,
+            clean(pick(["source"]).value, 128) || null, clean(pick(["site"]).value, 64) || null,
+            clean(pick(["prelanding_id"]).value, 128) || null).run() as { meta?: { changes?: number } };
+        duplicate = Boolean(partnerEventId) && !inserted.meta?.changes;
+        if (duplicate) {
+          diagnosticCode = "duplicate_partner_event";
+          diagnosticMessage = "This partner event ID has already been recorded. The repeated callback was retained in the diagnostic inbox but not processed again.";
+          processingStatus = "duplicate";
+        }
+      }
+
+      await db.prepare("INSERT INTO gg_postback_inbox (request_id, method, content_type, raw_fields_json, normalized_fields_json, unknown_fields_json, diagnostic_code, diagnostic_message, processing_status, click_id, creator_id, prize_id, partner_event_id, event_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(requestId, request.method, contentType || null, JSON.stringify(safeRawFields),
+          JSON.stringify(normalizedFields), JSON.stringify(unknownParameters),
+          diagnosticCode, diagnosticMessage, processingStatus, clickId || null,
+          click?.creator_id || null, resolvedPrizeId || null, partnerEventId || null, eventType || null).run();
+
       return json({
-        ok: true,
-        accepted: true,
-        duplicate,
-        eventId: partnerEventId,
-        event: eventType,
-        clickMatched: true,
-        processingStatus: "unverified_source",
-        earningsCredited: false,
-        message: "Golden Goose callback received and logged. Financial attribution remains pending because this callback has no cryptographic partner authentication."
+        ok: true, received: true, accepted: true, requestId,
+        diagnosticCode, diagnosticMessage, processingStatus,
+        clickMatched: Boolean(click), clickIdSource: clickField.key || null,
+        prizeIdInferred: Boolean(click?.prize_id && !suppliedPrizeId),
+        unknownParameters, duplicate, earningsCredited: false,
+        message: "Callback received and preserved. XoraTV will not credit creator earnings until the event and partner authenticity are verified."
       }, 202);
     }
     return null;

@@ -29,7 +29,6 @@ function GoldenGooseOffersAdmin() {
     queryFn: () => commerceFetch<{ ok: true; offers: Offer[] }>("/api/gg/admin/offers"),
   });
   const offers = query.data?.offers || [];
-
   async function createOffer() {
     setBusy("create");
     setMessage("");
@@ -135,6 +134,7 @@ function GoldenGooseOffersAdmin() {
           <button type="button" onClick={() => { void navigator.clipboard?.writeText(POSTBACK_URL); setMessage("Postback endpoint copied."); }} className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold"><Copy className="size-3.5" />Copy postback URL</button>
           <p className="mt-3 text-[10px] leading-5 text-muted-foreground">The endpoint currently stores callbacks as unverified. It does not credit creator earnings because the campaign’s callback authentication and exact event mapping have not yet been confirmed with Golden Goose.</p>
         </section>
+
 
         {message ? <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-xs leading-5">{message}</p> : null}
       </div>
