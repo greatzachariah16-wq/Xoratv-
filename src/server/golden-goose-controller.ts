@@ -418,7 +418,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           new URLSearchParams(rawBody).forEach((value, key) => { fields[key] = value; });
           if (!Object.keys(fields).length) {
             bodyParseError = "Unsupported or unrecognized POST body format.";
-            fields._unparsed_body = rawBody.slice(0, 1000);
+            fields._unparsed_body = "Unrecognized body format; raw body omitted for privacy.";
+            fields._unparsed_body_length = String(rawBody.length);
           }
         }
       }
@@ -440,11 +441,12 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const payoutField = pick(["profit", "payout", "amount", "revenue", "commission"]);
       const partnerIdField = pick(["event_id", "transaction_id", "transactionid", "txid", "conversion_id"]);
       const campaignField = pick(["campaign_id", "campaignid"]);
-      const clickId = clickField.value.toLowerCase();
-      const suppliedPrizeId = prizeField.value;
-      const eventType = eventField.value.toLowerCase();
-      const payoutText = payoutField.value;
-      const partnerEventId = partnerIdField.value;
+      const clickId = clean(clickField.value, 64).toLowerCase();
+      const suppliedPrizeId = clean(prizeField.value, 100);
+      const eventType = clean(eventField.value, 80).toLowerCase();
+      const payoutText = clean(payoutField.value, 32);
+      const partnerEventId = clean(partnerIdField.value, 128);
+      const campaignId = clean(campaignField.value, 128);
       const payoutNumber = payoutText ? Number(payoutText) : NaN;
       const knownParameterNames = new Set([
         "p1","click_id","clickid","subid","sub_id","cid",
@@ -457,7 +459,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       ]);
       const unknownParameters = entries.map(([key]) => key)
         .filter(key => !knownParameterNames.has(key.toLowerCase())).slice(0, 40);
-      const sensitiveKey = /(secret|password|authorization|auth_token|api_key|email|phone|msisdn|ip_address|user_agent)/i;
+      const sensitiveKey = /(secret|password|authorization|auth[_-]?token|access[_-]?token|api[_-]?key|token|email|phone|msisdn|ip[_-]?address|user[_-]?agent)/i;
       const safeRawFields: Record<string, string> = {};
       for (const [key, value] of entries.slice(0, 80)) {
         const safeKey = String(key).slice(0, 80);
@@ -540,7 +542,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         prizeId: resolvedPrizeId || null, prizeIdSource: prizeField.key || (click?.prize_id ? "stored_click_record" : null),
         event: eventType || null, normalizedEvent: normalizedEvent || null,
         payout: payoutText || null, partnerEventId: partnerEventId || null,
-        campaignId: campaignField.value || null, clickMatched: Boolean(click),
+        dedupeStatus: partnerEventId ? "partner_event_id" : "no_partner_event_id",
+        campaignId: campaignId || null, clickMatched: Boolean(click),
         creatorId: click?.creator_id || null, unknownParameters
       };
       const requestId = newClickId();
@@ -548,10 +551,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         const eventKey = partnerEventId ? "gg:" + partnerEventId : "gg-no-id:" + requestId;
         const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unverified_source')")
           .bind(eventKey, partnerEventId || null, click.click_id, click.prize_id, eventType || "unknown",
-            payoutText || null, pick(["eup"]).value || null, campaignField.value || null,
-            pick(["landing_id"]).value || null, pick(["operator"]).value || null,
-            pick(["source"]).value || null, pick(["site"]).value || null,
-            pick(["prelanding_id"]).value || null).run() as { meta?: { changes?: number } };
+            payoutText || null, clean(pick(["eup"]).value, 128) || null, campaignId || null,
+            clean(pick(["landing_id"]).value, 128) || null, clean(pick(["operator"]).value, 128) || null,
+            clean(pick(["source"]).value, 128) || null, clean(pick(["site"]).value, 64) || null,
+            clean(pick(["prelanding_id"]).value, 128) || null).run() as { meta?: { changes?: number } };
         duplicate = Boolean(partnerEventId) && !inserted.meta?.changes;
         if (duplicate) {
           diagnosticCode = "duplicate_partner_event";
