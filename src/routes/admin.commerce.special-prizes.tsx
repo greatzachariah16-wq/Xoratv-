@@ -29,6 +29,11 @@ function GoldenGooseOffersAdmin() {
     queryFn: () => commerceFetch<{ ok: true; offers: Offer[] }>("/api/gg/admin/offers"),
   });
   const offers = query.data?.offers || [];
+  const diagnosticsQuery = useQuery({
+    queryKey: ["golden-goose", "postback-diagnostics"],
+    queryFn: () => commerceFetch<{ok:true;summary:{total:number;byDiagnostic:Record<string,number>};recent:Array<{requestId:string;method:string;contentType:string|null;receivedAt:string;rawFields:Record<string,string>;normalizedFields:Record<string,unknown>;unknownParameters:string[];diagnosticCode:string;diagnosticMessage:string;processingStatus:string;clickId:string|null;creatorId:string|null;prizeId:string|null;partnerEventId:string|null;eventType:string|null}>}>("/api/gg/admin/postbacks?limit=50"),
+    refetchInterval: 15000,
+  });
 
   async function createOffer() {
     setBusy("create");
@@ -136,6 +141,26 @@ function GoldenGooseOffersAdmin() {
           <p className="mt-3 text-[10px] leading-5 text-muted-foreground">The endpoint currently stores callbacks as unverified. It does not credit creator earnings because the campaign’s callback authentication and exact event mapping have not yet been confirmed with Golden Goose.</p>
         </section>
 
+
+        <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><div className="flex items-center gap-2"><RefreshCw className="size-4 text-primary"/><h2 className="text-sm font-semibold">Intelligent postback monitor</h2></div><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Every callback is retained for diagnosis, including requests with missing fields or unfamiliar parameters. Recognition never triggers creator payment by itself.</p></div>
+            <button type="button" onClick={()=>void diagnosticsQuery.refetch()} className="inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold"><RefreshCw className={diagnosticsQuery.isFetching?"size-3.5 animate-spin":"size-3.5"}/>Refresh</button>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl border border-border bg-background p-3"><p className="text-[10px] text-muted-foreground">Callbacks received</p><p className="mt-1 text-xl font-semibold tabular-nums">{diagnosticsQuery.data?.summary.total??0}</p></div>
+            <div className="rounded-xl border border-border bg-background p-3"><p className="text-[10px] text-muted-foreground">Needs review</p><p className="mt-1 text-xl font-semibold tabular-nums">{Object.entries(diagnosticsQuery.data?.summary.byDiagnostic||{}).filter(([key])=>!["recognized_unverified","recognized_with_unknown_parameters","duplicate_partner_event"].includes(key)).reduce((sum,[,value])=>sum+Number(value||0),0)}</p></div>
+            <div className="rounded-xl border border-border bg-background p-3"><p className="text-[10px] text-muted-foreground">Unmatched clicks</p><p className="mt-1 text-xl font-semibold tabular-nums">{diagnosticsQuery.data?.summary.byDiagnostic.unmatched_click_id??0}</p></div>
+            <div className="rounded-xl border border-border bg-background p-3"><p className="text-[10px] text-muted-foreground">Unknown event types</p><p className="mt-1 text-xl font-semibold tabular-nums">{diagnosticsQuery.data?.summary.byDiagnostic.unknown_event_type??0}</p></div>
+          </div>
+          {diagnosticsQuery.isPending?<p className="mt-4 text-xs text-muted-foreground">Loading callback history…</p>:diagnosticsQuery.error?<p className="mt-4 rounded-xl border border-destructive/30 bg-background p-3 text-xs text-destructive">Could not load callback diagnostics. Check the administrator session and refresh.</p>:diagnosticsQuery.data?.recent.length?<div className="mt-4 space-y-2">{diagnosticsQuery.data.recent.map(item=><article key={item.requestId} className="rounded-xl border border-border bg-background p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold">{item.diagnosticCode.replaceAll("_"," ")}</span><span className="rounded-full border border-border px-2 py-0.5 text-[10px]">{item.processingStatus}</span></div><span className="text-[10px] text-muted-foreground">{new Date(item.receivedAt).toLocaleString()}</span></div>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">{item.diagnosticMessage}</p>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground"><span>Method: {item.method}</span><span>Click: {item.clickId||"not identified"}</span><span>Creator: {item.creatorId||"unmatched"}</span>{item.eventType?<span>Event: {item.eventType}</span>:null}{item.partnerEventId?<span>Partner event: {item.partnerEventId}</span>:null}</div>
+            {item.unknownParameters.length?<p className="mt-2 break-words text-[10px] text-amber-700 dark:text-amber-300">Unfamiliar parameters: {item.unknownParameters.join(", ")}</p>:null}
+            <details className="mt-2"><summary className="cursor-pointer text-[10px] font-semibold text-primary">Inspect received fields</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-muted/30 p-2 text-[10px]">{JSON.stringify({received:item.rawFields,normalized:item.normalizedFields},null,2)}</pre></details>
+          </article>)}</div>:<p className="mt-4 rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No Golden Goose callbacks have reached this receiver yet.</p>}
+        </section>
         {message ? <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-xs leading-5">{message}</p> : null}
       </div>
     </AdminProtectedLayout>
