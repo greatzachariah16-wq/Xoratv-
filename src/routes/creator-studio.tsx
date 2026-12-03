@@ -436,7 +436,7 @@ function GoldenGoosePanel(){
   });
   const {data:statsData,refetch:refetchStats}=useQuery({
     queryKey:["golden-goose","creator-stats"],
-    queryFn:()=>commerceFetch<{ok:true;stats:{clicks:number;verifiedConversions:number;testConversions:number;verifiedPayoutMinor:number;creatorCommissionPercent:number;payableCommissionMinor:number};recent:Array<{click_id:string;offer_key:string;status:string;mode:string;created_at:string;link_revoked_at?:string|null;campaign_id?:string|null}>}>("/api/gg/creator-stats"),
+    queryFn:()=>commerceFetch<{ok:true;stats:{clicks:number;verifiedConversions:number;testConversions:number;verifiedPayoutMinor:number;creatorCommissionPercent:number;payableCommissionMinor:number};recent:Array<{click_id:string;offer_key:string;status:string;mode:string;created_at:string;link_revoked_at?:string|null;campaign_id?:string|null}>;postbackDiagnostics?:Array<{requestId:string;receivedAt:string;diagnosticCode:string;diagnosticMessage:string;processingStatus:string;clickId:string;eventType:string|null;unknownParameters:string[]}>}>("/api/gg/creator-stats"),
     refetchInterval:15000,
   });
   const offers=offersData?.offers||[];
@@ -490,6 +490,19 @@ function GoldenGoosePanel(){
       <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Your affiliate activity</h3><button type="button" onClick={()=>{void refetchStats();void refetchOffers();}} className="text-xs font-semibold text-primary">Refresh</button></div>
       {statsData?.recent?.length?<div className="mt-3 space-y-2">{statsData.recent.map((item)=><div key={item.click_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"><div className="min-w-0 flex-1"><p className="break-all font-mono text-[10px]">{item.click_id}</p><p className="mt-1 text-[10px] text-muted-foreground">{offers.find((offer)=>offer.offerKey===item.offer_key)?.title||item.offer_key} · {new Date(item.created_at).toLocaleString()}</p>{item.campaign_id?<button type="button" onClick={()=>{void copyAffiliateLink(window.location.origin+"/gg/go/"+item.click_id);}} className="mt-2 text-[10px] font-semibold text-primary underline">Copy affiliate link</button>:<p className="mt-2 text-[10px] text-muted-foreground">Legacy click record · no shareable short link</p>}</div><div className="flex items-center gap-2"><span className="rounded-full border border-border px-2.5 py-1 text-[10px] font-semibold">{item.mode==="test"?"TEST · "+item.status:item.status}</span><button type="button" onClick={()=>void removeCreatorLink(item.click_id)} disabled={!!busy} className="rounded-lg border border-destructive/30 px-2.5 py-1.5 text-[10px] font-semibold text-destructive disabled:opacity-50">{busy==="delete:"+item.click_id?"Revoking…":"Revoke"}</button></div></div>)}</div>:<p className="mt-3 text-xs text-muted-foreground">No promotion activity yet.</p>}
     </div>
+
+    <section className="rounded-2xl border border-border bg-surface p-5 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h3 className="text-sm font-semibold">Conversion callback diagnostics</h3><p className="mt-1 text-[11px] text-muted-foreground">Partner callbacks associated with your tracked clicks. These records explain what XoraTV received; they do not confirm payable earnings.</p></div>
+        <button type="button" onClick={()=>void refetchStats()} className="text-xs font-semibold text-primary">Refresh diagnostics</button>
+      </div>
+      {statsData?.postbackDiagnostics?.length?<div className="mt-3 space-y-2">{statsData.postbackDiagnostics.map((item)=><article key={item.requestId} className="rounded-xl border border-border bg-background p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-semibold uppercase tracking-wide">{item.diagnosticCode.replaceAll("_"," ")}</span><span className="rounded-full border border-border px-2 py-1 text-[10px] font-medium">{item.processingStatus}</span></div>
+        <p className="mt-2 text-xs leading-5 text-foreground/85">{item.diagnosticMessage}</p>
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground"><span>{new Date(item.receivedAt).toLocaleString()}</span><span>Click {item.clickId.slice(0,10)}…</span>{item.eventType?<span>Event: {item.eventType}</span>:null}</div>
+        {item.unknownParameters?.length?<p className="mt-2 break-words text-[10px] text-amber-700 dark:text-amber-300">Unfamiliar fields: {item.unknownParameters.join(", ")}</p>:null}
+      </article>)}</div>:<p className="mt-3 rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">No partner callbacks have been associated with your clicks yet. When one arrives, XoraTV will show what it recognized and what needs attention.</p>}
+    </section>
     <p className="text-[10px] leading-5 text-muted-foreground">Affiliate links use an XoraTV short URL and forward to Golden Goose with p1 (the unique click ID) and p2 (the selected Special Prize ID). Partner callbacks are logged, but conversions remain unverified and no earnings are credited until Golden Goose confirms the tracking and callback authentication arrangement.</p>
   </section>;
 }
