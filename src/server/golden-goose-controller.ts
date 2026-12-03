@@ -148,35 +148,6 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
     }
 
 
-    if (path === "/api/gg/admin/postbacks" && request.method === "GET") {
-      if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
-      const limit = Math.min(100, Math.max(1, Number.parseInt(url.searchParams.get("limit") || "50", 10) || 50));
-      const summaryRows = await db.prepare("SELECT diagnostic_code, COUNT(*) AS total FROM gg_postback_inbox GROUP BY diagnostic_code")
-        .all<{ diagnostic_code: string; total: number }>();
-      const recent = await db.prepare("SELECT request_id, method, content_type, received_at, raw_fields_json, normalized_fields_json, unknown_fields_json, diagnostic_code, diagnostic_message, processing_status, click_id, creator_id, prize_id, partner_event_id, event_type FROM gg_postback_inbox ORDER BY received_at DESC LIMIT ?")
-        .bind(limit).all<any>();
-      const parse = (value: string, fallback: unknown) => {
-        try { return value ? JSON.parse(value) : fallback; } catch { return fallback; }
-      };
-      return json({
-        ok: true,
-        summary: {
-          total: summaryRows.results.reduce((sum, row) => sum + Number(row.total || 0), 0),
-          byDiagnostic: Object.fromEntries(summaryRows.results.map(row => [row.diagnostic_code, Number(row.total || 0)])),
-        },
-        recent: recent.results.map(row => ({
-          requestId: row.request_id, method: row.method, contentType: row.content_type,
-          receivedAt: row.received_at, rawFields: parse(row.raw_fields_json, {}),
-          normalizedFields: parse(row.normalized_fields_json, {}),
-          unknownParameters: parse(row.unknown_fields_json, []),
-          diagnosticCode: row.diagnostic_code, diagnosticMessage: row.diagnostic_message,
-          processingStatus: row.processing_status, clickId: row.click_id,
-          creatorId: row.creator_id, prizeId: row.prize_id,
-          partnerEventId: row.partner_event_id, eventType: row.event_type,
-        })),
-      });
-    }
-
     if (path === "/api/gg/prizes" && request.method === "GET") {
       const userId = await getAuthenticatedUserId(request);
       if (!userId) return json({ ok: false, error: "Sign in to access Creator Studio promotions." }, 401);
