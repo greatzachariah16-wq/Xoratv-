@@ -1,5 +1,5 @@
 name: Cloudflare TanStack build and deploy
-# Triggered after Worker entrypoint syntax correction
+# Deploys the Cloudflare TanStack Worker after backend or UI changes are merged.
 
 on:
   push:
