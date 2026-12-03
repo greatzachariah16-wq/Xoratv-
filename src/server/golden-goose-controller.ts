@@ -69,7 +69,13 @@ async function ensureTables(db: D1Database) {
   )`).run();
   await db.prepare("ALTER TABLE gg_partner_postbacks ADD COLUMN eup_text TEXT").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_partner_postbacks_click ON gg_partner_postbacks(click_id, received_at)").run();
-  await db.prepare("CREATE TABLE IF NOT EXISTS gg_postback_inbox (request_id TEXT PRIMARY KEY, method TEXT NOT NULL, content_type TEXT, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, raw_fields_json TEXT NOT NULL, normalized_fields_json TEXT NOT NULL, unknown_fields_json TEXT NOT NULL, diagnostic_code TEXT NOT NULL, diagnostic_message TEXT NOT NULL, processing_status TEXT NOT NULL, click_id TEXT, creator_id TEXT, prize_id TEXT, partner_event_id TEXT, event_type TEXT)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS gg_postback_inbox (request_id TEXT PRIMARY KEY, method TEXT NOT NULL, content_type TEXT, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, raw_fields_json TEXT NOT NULL, normalized_fields_json TEXT NOT NULL, unknown_fields_json TEXT NOT NULL, diagnostic_code TEXT NOT NULL, diagnostic_message TEXT NOT NULL, processing_status TEXT NOT NULL, click_id TEXT, creator_id TEXT, prize_id TEXT, partner_event_id TEXT, event_type TEXT, raw_request_body TEXT, raw_query_string TEXT, request_path TEXT, raw_body_truncated INTEGER NOT NULL DEFAULT 0)").run();
+  // Additive raw-receipt columns preserve the exact partner payload independently
+  // from parsing, click matching, event recognition, or conversion verification.
+  await db.prepare("ALTER TABLE gg_postback_inbox ADD COLUMN raw_request_body TEXT").run().catch(() => undefined);
+  await db.prepare("ALTER TABLE gg_postback_inbox ADD COLUMN raw_query_string TEXT").run().catch(() => undefined);
+  await db.prepare("ALTER TABLE gg_postback_inbox ADD COLUMN request_path TEXT").run().catch(() => undefined);
+  await db.prepare("ALTER TABLE gg_postback_inbox ADD COLUMN raw_body_truncated INTEGER NOT NULL DEFAULT 0").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_postback_inbox_click ON gg_postback_inbox(click_id, received_at)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_postback_inbox_status ON gg_postback_inbox(diagnostic_code, received_at)").run();
   await db.prepare(`INSERT OR IGNORE INTO gg_offers
@@ -312,8 +318,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .first<{ clicks: number; conversions: number | null; test_conversions: number | null; verified_payout_minor: number | null }>();
       const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
         .bind(creatorId).all<{ click_id: string; offer_key: string; status: string; mode: string; created_at: string; converted_at: string | null }>();
-      const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50")
+      const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json, i.raw_body_truncated FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50")
         .bind(creatorId).all<any>();
+      const callbackInboxSummary = await db.prepare("SELECT COUNT(*) AS received, SUM(CASE WHEN processing_status IN ('unmatched','needs_review') THEN 1 ELSE 0 END) AS needs_review FROM gg_postback_inbox")
+        .first<{ received: number; needs_review: number | null }>();
       const postbackHistory = postbackDiagnostics.results.map(row => {
         let unknownParameters: string[] = [];
         let rawFields: Record<string, string> = {};
@@ -327,6 +335,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           processingStatus: row.processing_status, clickId: row.click_id,
           eventType: row.event_type, prizeId: row.prize_id,
           partnerEventId: row.partner_event_id, unknownParameters, rawFields, normalizedFields,
+          rawBodyTruncated: row.raw_body_truncated === 1,
         };
       });
       return json({ ok: true, stats: {
@@ -334,7 +343,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         testConversions: summary?.test_conversions || 0,
         verifiedPayoutMinor: summary?.verified_payout_minor || 0,
         creatorCommissionPercent: 25, payableCommissionMinor: 0,
-      }, recent: recent.results, postbackDiagnostics: postbackHistory });
+      }, recent: recent.results, postbackDiagnostics: postbackHistory,
+      callbackInboxSummary: { received: callbackInboxSummary?.received || 0, needsReview: callbackInboxSummary?.needs_review || 0 } });
     }
 
     if (path === "/api/gg/test-conversion" && request.method === "POST") {
@@ -358,17 +368,29 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       }
 
       const contentType = (request.headers.get("content-type") || "").toLowerCase();
+      const requestId = newClickId();
+      const rawQueryString = url.search.startsWith("?") ? url.search.slice(1) : "";
+      const rawBodyFull = request.method === "POST" ? await request.clone().text().catch(() => "") : "";
+      // Keep a durable raw receipt before attempting to parse or attribute the callback.
+      // Large payloads are retained up to 256 KiB and explicitly marked if truncated.
+      const rawBodyTruncated = rawBodyFull.length > 262144;
+      const storedRawBody = rawBodyTruncated ? rawBodyFull.slice(0, 262144) : rawBodyFull;
+      await db.prepare("INSERT INTO gg_postback_inbox (request_id,method,content_type,raw_request_body,raw_query_string,request_path,raw_body_truncated,raw_fields_json,normalized_fields_json,unknown_fields_json,diagnostic_code,diagnostic_message,processing_status) VALUES (?,?,?,?,?,?,?,'{}','{}','[]','received','Request received; parsing and attribution are pending.','received')")
+        .bind(requestId, request.method, contentType || null, storedRawBody || null, rawQueryString || null, url.pathname, rawBodyTruncated ? 1 : 0).run();
       const fields: Record<string, unknown> = Object.fromEntries(url.searchParams.entries());
       let bodyParseError = "";
       if (request.method === "POST") {
-        const rawBody = await request.clone().text().catch(() => "");
+        const rawBody = rawBodyFull;
         if (rawBody.length > 16384) {
-          const requestId = newClickId();
-          await db.prepare("INSERT INTO gg_postback_inbox (request_id,method,content_type,raw_fields_json,normalized_fields_json,unknown_fields_json,diagnostic_code,diagnostic_message,processing_status) VALUES (?,?,?,'{}','{}','[]','payload_too_large','The callback body exceeded the 16 KB diagnostic limit.','needs_review')")
-            .bind(requestId, request.method, contentType).run();
-          return json({ ok: true, received: true, requestId, processingStatus: "needs_review",
-            diagnosticCode: "payload_too_large", earningsCredited: false,
-            message: "Callback received, but its body was too large to inspect. No earnings were credited." }, 202);
+          const diagnosticCode = "payload_too_large";
+          const diagnosticMessage = rawBodyTruncated
+            ? "The callback body exceeded 256 KiB. The first 256 KiB were retained; the payload is marked truncated."
+            : "The callback body exceeded the 16 KiB parsing limit. The complete raw body was retained.";
+          await db.prepare("UPDATE gg_postback_inbox SET diagnostic_code=?,diagnostic_message=?,processing_status='needs_review' WHERE request_id=?")
+            .bind(diagnosticCode, diagnosticMessage, requestId).run();
+          return json({ ok: true, received: true, accepted: true, requestId, processingStatus: "needs_review",
+            diagnosticCode, earningsCredited: false, rawBodyTruncated,
+            message: "Callback received and its raw body retained. It was not parsed and no earnings were credited." }, 202);
         }
         if (contentType.includes("application/json")) {
           try {
@@ -522,7 +544,6 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         campaignId: campaignId || null, clickMatched: Boolean(click),
         creatorId: click?.creator_id || null, unknownParameters
       };
-      const requestId = newClickId();
       if (click && click.mode === "live" && click.prize_id && (!suppliedPrizeId || suppliedPrizeId === click.prize_id)) {
         const eventKey = partnerEventId ? "gg:" + partnerEventId : "gg-no-id:" + requestId;
         const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unverified_source')")
@@ -539,11 +560,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         }
       }
 
-      await db.prepare("INSERT INTO gg_postback_inbox (request_id, method, content_type, raw_fields_json, normalized_fields_json, unknown_fields_json, diagnostic_code, diagnostic_message, processing_status, click_id, creator_id, prize_id, partner_event_id, event_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(requestId, request.method, contentType || null, JSON.stringify(safeRawFields),
-          JSON.stringify(normalizedFields), JSON.stringify(unknownParameters),
+      await db.prepare("UPDATE gg_postback_inbox SET raw_fields_json=?, normalized_fields_json=?, unknown_fields_json=?, diagnostic_code=?, diagnostic_message=?, processing_status=?, click_id=?, creator_id=?, prize_id=?, partner_event_id=?, event_type=? WHERE request_id=?")
+        .bind(JSON.stringify(safeRawFields), JSON.stringify(normalizedFields), JSON.stringify(unknownParameters),
           diagnosticCode, diagnosticMessage, processingStatus, clickId || null,
-          click?.creator_id || null, resolvedPrizeId || null, partnerEventId || null, eventType || null).run();
+          click?.creator_id || null, resolvedPrizeId || null, partnerEventId || null, eventType || null, requestId).run();
 
       return json({
         ok: true, received: true, accepted: true, requestId,
@@ -551,7 +571,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         clickMatched: Boolean(click), clickIdSource: clickField.key || null,
         prizeIdInferred: Boolean(click?.prize_id && !suppliedPrizeId),
         unknownParameters, duplicate, earningsCredited: false,
-        message: "Callback received and preserved. XoraTV will not credit creator earnings until the event and partner authenticity are verified."
+        rawBodyTruncated,
+        message: "Callback received and its raw request payload preserved. XoraTV will not credit creator earnings until the event and partner authenticity are verified."
       }, 202);
     }
     return null;
