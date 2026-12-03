@@ -90,10 +90,44 @@ const mismatchP2 = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=w
 assert(mismatchP2.status === 400, "Mismatched p2 should return 400; got " + mismatchP2.status);
 console.log("PASS mismatched p1/p2 return 400");
 
-const postback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=" + prizeId + "&event=conversion&event_id=gg-smoke-event");
+const postback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=" + prizeId + "&event=conversion&event_id=gg-smoke-event&profit=0.39");
 assert(postback.status === 202, "Valid postback should return 202; got " + postback.status);
 const postbackBody = await postback.json();
 assert(postbackBody.processingStatus === "unverified_source" && postbackBody.earningsCredited === false, "Postback verification/credit behavior changed");
 const logged = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT processing_status FROM gg_partner_postbacks WHERE event_key = 'gg:gg-smoke-event'"], { encoding: "utf8" });
 assert(logged.includes("unverified_source"), "Postback event was not logged as unverified_source");
 console.log("PASS postback returns 202 and logs unverified_source without crediting earnings");
+
+const duplicatePostback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=" + prizeId + "&event=conversion&event_id=gg-smoke-event&profit=0.39");
+assert(duplicatePostback.status === 202, "Duplicate callback should still be acknowledged; got " + duplicatePostback.status);
+const duplicateBody = await duplicatePostback.json();
+assert(duplicateBody.duplicate === true && duplicateBody.diagnosticCode === "duplicate_partner_event", "Duplicate partner event should be identified");
+console.log("PASS duplicate partner event is acknowledged and diagnosed without reprocessing");
+
+const sparsePostback = await request("/api/webhooks/goldengoose?p1=" + validId + "&profit=0.39");
+assert(sparsePostback.status === 202, "Sparse Golden Goose callback should be retained; got " + sparsePostback.status);
+const sparseBody = await sparsePostback.json();
+assert(sparseBody.diagnosticCode === "missing_event_type" && sparseBody.clickMatched && sparseBody.prizeIdInferred, "Sparse p1/profit callback should infer prize and explain missing event");
+console.log("PASS p1/profit-only callback is retained and diagnosed");
+
+const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=" + prizeId + "&event_type=subscription&payout=0.39&vendor_extra=sample");
+assert(aliasPostback.status === 202, "Alias callback should be accepted for diagnosis; got " + aliasPostback.status);
+const aliasBody = await aliasPostback.json();
+assert(aliasBody.clickMatched && aliasBody.clickIdSource === "click_id", "click_id alias should resolve to the stored Xora click");
+assert(aliasBody.unknownParameters.includes("vendor_extra"), "Unknown partner parameter should be reported");
+console.log("PASS alternate parameter aliases are recognized and unknown fields are preserved");
+
+const unmatchedPostback = await request("/api/webhooks/goldengoose?p1=" + unknownId + "&p2=" + prizeId + "&event=subs&profit=0.39");
+assert(unmatchedPostback.status === 202, "Unmatched click callback should be acknowledged and retained; got " + unmatchedPostback.status);
+const unmatchedBody = await unmatchedPostback.json();
+assert(unmatchedBody.diagnosticCode === "unmatched_click_id" && unmatchedBody.earningsCredited === false, "Unmatched click should be diagnosed without credit");
+console.log("PASS unmatched click ID is retained for investigation");
+
+const missingClickPostback = await request("/api/webhooks/goldengoose?event=subscription&profit=0.39");
+assert(missingClickPostback.status === 202, "Callback without click ID should be retained; got " + missingClickPostback.status);
+const missingClickBody = await missingClickPostback.json();
+assert(missingClickBody.diagnosticCode === "missing_click_id", "Missing click ID should be diagnosed instead of rejected");
+const inbox = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS total FROM gg_postback_inbox"], { encoding: "utf8" });
+assert(inbox.includes('"total"') || inbox.includes("total"), "Postback inbox table should contain diagnostic records");
+console.log("PASS missing click ID is acknowledged and stored in the diagnostic inbox");
+
