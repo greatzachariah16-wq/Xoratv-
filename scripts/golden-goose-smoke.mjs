@@ -110,12 +110,15 @@ const sparseBody = await sparsePostback.json();
 assert(sparseBody.diagnosticCode === "missing_event_type" && sparseBody.clickMatched && sparseBody.prizeIdInferred, "Sparse p1/profit callback should infer prize and explain missing event");
 console.log("PASS p1/profit-only callback is retained and diagnosed");
 
-const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=" + prizeId + "&event_type=subscription&payout=0.39&vendor_extra=sample");
+const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=" + prizeId + "&event_type=subscription&payout=0.39&vendor_extra=sample&password=secret-value");
 assert(aliasPostback.status === 202, "Alias callback should be accepted for diagnosis; got " + aliasPostback.status);
 const aliasBody = await aliasPostback.json();
 assert(aliasBody.clickMatched && aliasBody.clickIdSource === "click_id", "click_id alias should resolve to the stored Xora click");
 assert(aliasBody.unknownParameters.includes("vendor_extra"), "Unknown partner parameter should be reported");
 console.log("PASS alternate parameter aliases are recognized and unknown fields are preserved");
+const aliasStored = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT unknown_fields_json, raw_fields_json FROM gg_postback_inbox WHERE request_id = '" + aliasBody.requestId + "'"], { encoding: "utf8" });
+assert(aliasStored.includes("vendor_extra") && aliasStored.includes("[redacted]") && !aliasStored.includes("secret-value"), "Unknown fields should be stored while sensitive values are redacted");
+console.log("PASS unknown fields persist and sensitive values are redacted");
 
 const unmatchedPostback = await request("/api/webhooks/goldengoose?p1=" + unknownId + "&p2=" + prizeId + "&event=subs&profit=0.39");
 assert(unmatchedPostback.status === 202, "Unmatched click callback should be acknowledged and retained; got " + unmatchedPostback.status);
@@ -129,5 +132,7 @@ const missingClickBody = await missingClickPostback.json();
 assert(missingClickBody.diagnosticCode === "missing_click_id", "Missing click ID should be diagnosed instead of rejected");
 const inbox = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS total FROM gg_postback_inbox"], { encoding: "utf8" });
 assert(inbox.includes('"total"') || inbox.includes("total"), "Postback inbox table should contain diagnostic records");
+const missingStored = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT diagnostic_code FROM gg_postback_inbox WHERE request_id = '" + missingClickBody.requestId + "'"], { encoding: "utf8" });
+assert(missingStored.includes("missing_click_id"), "Missing click diagnostic should be persisted in D1");
 console.log("PASS missing click ID is acknowledged and stored in the diagnostic inbox");
 
