@@ -16,13 +16,16 @@ const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 const clean = (value: unknown, max = 120) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
-const GOLDEN_GOOSE_MTN_CAMPAIGN_ID = "3ba3f0948daaaecf";
+const GOLDEN_GOOSE_LEGACY_MTN_CAMPAIGN_ID = "3ba3f0948daaaecf";
+const GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID = "9c90282d8eeea3f1";
 const GOLDEN_GOOSE_MTN_HOST = "bsdsert.bid";
+const GOLDEN_GOOSE_AWOOF_HOST = "frwoezq.bid";
 const GOLDEN_GOOSE_GLO_HOST = "lzygaeg.pro";
 function goldenGooseHost(campaignCode: string): string {
-  return campaignCode.toLowerCase() === GOLDEN_GOOSE_MTN_CAMPAIGN_ID
-    ? GOLDEN_GOOSE_MTN_HOST
-    : GOLDEN_GOOSE_GLO_HOST;
+  const normalizedCode = campaignCode.toLowerCase();
+  if (normalizedCode === GOLDEN_GOOSE_LEGACY_MTN_CAMPAIGN_ID) return GOLDEN_GOOSE_MTN_HOST;
+  if (normalizedCode === GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID) return GOLDEN_GOOSE_AWOOF_HOST;
+  return GOLDEN_GOOSE_GLO_HOST;
 }
 
 async function ensureTables(db: D1Database) {
@@ -82,12 +85,12 @@ async function ensureTables(db: D1Database) {
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-main', 'Golden Goose offer', '1f93070699527f40',
     'https://lzygaeg.pro/cl/1f93070699527f40?force_https=1', 1)`).run();
-  // Keep the dedicated test campaign available to creators even if an older
-  // database row was previously saved inactive or soft-deleted.
+  // Keep the dedicated Awoof Win test campaign available to creators and
+  // repair older rows that still point at the retired test campaign.
   await db.prepare(`INSERT INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
-    VALUES ('golden-goose-test-offer', 'Golden Goose Test Offer', '3ba3f0948daaaecf',
-    'https://bsdsert.bid/bc/3ba3f0948daaaecf.js?force_https=1', 1)
+    VALUES ('golden-goose-test-offer', 'Awoof Win Test Offer', '9c90282d8eeea3f1',
+    'https://frwoezq.bid/cl/9c90282d8eeea3f1?force_https=1', 1)
     ON CONFLICT(offer_key) DO UPDATE SET
       title=excluded.title,
       campaign_code=excluded.campaign_code,
@@ -109,9 +112,9 @@ async function ensureGoldenGooseTestPrize(db: D1Database) {
     .bind(
       "golden-goose-test-offer",
       "Golden Goose Test Offer",
-      "Active Golden Goose campaign used for standard creator affiliate links.",
-      GOLDEN_GOOSE_MTN_CAMPAIGN_ID,
-      '<script src="https://bsdsert.bid/bc/3ba3f0948daaaecf.js?force_https=1"></script>',
+      "Awoof Win campaign used for creator affiliate-link and callback testing.",
+      GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID,
+      '<a href="https://frwoezq.bid/cl/9c90282d8eeea3f1">Awoof Win offer</a>',
       "NGN",
     ).run();
 }
@@ -173,7 +176,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(offerKey) || !title || !/^[a-f0-9]{8,64}$/i.test(campaignCode)) {
         return json({ ok: false, error: "Provide a valid offer key, title and Golden Goose campaign code." }, 400);
       }
-      const destination = new URL(`https://${goldenGooseHost(campaignCode)}/bc/${campaignCode}.js?force_https=1`);
+      const destination = new URL(`https://${goldenGooseHost(campaignCode)}/cl/${campaignCode}?force_https=1`);
       const isActive = body.active === true;
       await db.prepare(`INSERT INTO gg_offers (offer_key, title, campaign_code, destination_url, is_active)
         VALUES (?, ?, ?, ?, ?) ON CONFLICT(offer_key) DO UPDATE SET
