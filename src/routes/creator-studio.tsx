@@ -423,6 +423,7 @@ function CourseShelf({courses,isOwner=true}:{courses:any[];isOwner?:boolean}){re
 function GoldenGoosePanel(){
   const [offerKey,setOfferKey]=useState("");
   const [liveLinkUrl,setLiveLinkUrl]=useState("");
+  const [directOfferUrl,setDirectOfferUrl]=useState("");
   const [busy,setBusy]=useState("");
   const [message,setMessage]=useState("");
   const {data:offersData,refetch:refetchOffers}=useQuery({
@@ -437,12 +438,13 @@ function GoldenGoosePanel(){
   const offers=offersData?.offers||[];
   const activeOffers=offers.filter((offer)=>offer.active);
   async function createClick(){
-    setBusy("live");setMessage("");setLiveLinkUrl("");
+    setBusy("live");setMessage("");setLiveLinkUrl("");setDirectOfferUrl("");
     try{
       const selectedOfferKey=offerKey||activeOffers[0]?.offerKey||"";
       if(!selectedOfferKey)throw new Error("No active Golden Goose offers are available.");
-      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey:selectedOfferKey})});
+      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string;directOfferUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey:selectedOfferKey})});
       setLiveLinkUrl(result.redirectUrl);
+      setDirectOfferUrl(result.directOfferUrl);
       setMessage("Affiliate link created. Copy it and share it with your audience.");
       await refetchStats();
     }catch(error){setMessage(error instanceof Error?error.message:"Could not create the affiliate link.");}
@@ -502,6 +504,7 @@ function GoldenGoosePanel(){
       </select>
       {activeOffers.length? <p className="text-[10px] text-muted-foreground">Campaign code: {activeOffers.find((offer)=>offer.offerKey===offerKey)?.campaignCode||activeOffers[0].campaignCode}</p>:<p className="text-xs text-muted-foreground">No active Golden Goose offers are configured.</p>}
             <button type="button" onClick={()=>void createClick()} disabled={!activeOffers.length||!!busy} className="min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="live"?"Creating affiliate link…":"Create affiliate link"}</button>{liveLinkUrl?<div className="rounded-xl border border-primary/20 bg-primary/5 p-3"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold">Your live affiliate link</p><span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">LIVE</span></div><p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{liveLinkUrl}</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>void copyAffiliateLink(liveLinkUrl)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"><Copy className="size-3.5"/>Copy link</button><a href={liveLinkUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-semibold"><ExternalLink className="size-3.5"/>Open offer</a></div></div>:null}
+      {directOfferUrl?<div className="rounded-xl border border-border bg-background p-3"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold">Direct Golden Goose offer link</p><span className="rounded-full border border-border px-2 py-1 text-[10px] font-semibold">DIRECT</span></div><p className="mt-1 text-[10px] leading-4 text-muted-foreground">Opens the partner offer directly without the XoraTV handoff page. The URL carries the same p1 click ID and p2 offer key for callback attribution.</p><p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{directOfferUrl}</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>void copyAffiliateLink(directOfferUrl)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"><Copy className="size-3.5"/>Copy direct link</button><a href={directOfferUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-semibold"><ExternalLink className="size-3.5"/>Open direct offer</a></div></div>:null}
       {message?<p role="status" className="rounded-xl bg-background p-3 text-xs leading-5 text-muted-foreground">{message}</p>:null}
     </div>
     <div className="rounded-2xl border border-border bg-surface p-5 shadow-card">
