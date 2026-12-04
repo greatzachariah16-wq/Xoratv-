@@ -174,29 +174,6 @@ export async function queryRtdb(path: string, init?: RequestInit): Promise<unkno
     return Object.keys(coll).length > 0 ? coll : null;
   };
 
-  // Cloudflare preview smoke tests use an isolated in-memory RTDB so they
-  // validate callback accounting without touching the configured Firebase DB.
-  if (process.env.XORATV_SMOKE_TEST === "1") {
-    if (init?.method === "PUT" && init.body) {
-      try {
-        const value = JSON.parse(String(init.body));
-        localStore.set(cleanPath, value);
-        return value;
-      } catch {
-        return null;
-      }
-    }
-    if (init?.method === "DELETE") {
-      localStore.delete(cleanPath);
-      const prefix = `${cleanPath}/`;
-      for (const key of Array.from(localStore.keys())) {
-        if (key.startsWith(prefix)) localStore.delete(key);
-      }
-      return null;
-    }
-    return readLocalFallback(cleanPath);
-  }
-
   // If no DB URL, operate locally
   if (!base) {
     if (init?.method === "PUT" && init.body) {
