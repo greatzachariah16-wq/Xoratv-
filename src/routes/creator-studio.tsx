@@ -436,7 +436,7 @@ function GoldenGoosePanel(){
   });
   const {data:statsData,refetch:refetchStats}=useQuery({
     queryKey:["golden-goose","creator-stats"],
-    queryFn:()=>commerceFetch<{ok:true;stats:{clicks:number;verifiedConversions:number;testConversions:number;verifiedPayoutMinor:number;creatorCommissionPercent:number;payableCommissionMinor:number};recent:Array<{click_id:string;offer_key:string;status:string;mode:string;created_at:string;link_revoked_at?:string|null;campaign_id?:string|null}>;postbackDiagnostics?:Array<{requestId:string;receivedAt:string;diagnosticCode:string;diagnosticMessage:string;processingStatus:string;clickId:string;eventType:string|null;prizeId:string|null;partnerEventId:string|null;unknownParameters:string[];rawFields:Record<string,string>;normalizedFields:Record<string,unknown>;rawBodyTruncated?:boolean}>;callbackInboxSummary?:{received:number;needsReview:number}}>("/api/gg/creator-stats"),
+    queryFn:()=>commerceFetch<{ok:true;stats:{clicks:number;verifiedConversions:number;testConversions:number;testCreatorCommissionMinor:number;verifiedPayoutMinor:number;creatorCommissionPercent:number;payableCommissionMinor:number};recent:Array<{click_id:string;offer_key:string;status:string;mode:string;created_at:string;link_revoked_at?:string|null;campaign_id?:string|null}>;postbackDiagnostics?:Array<{requestId:string;receivedAt:string;diagnosticCode:string;diagnosticMessage:string;processingStatus:string;clickId:string;eventType:string|null;prizeId:string|null;partnerEventId:string|null;unknownParameters:string[];rawFields:Record<string,string>;normalizedFields:Record<string,unknown>;rawBodyTruncated?:boolean}>;callbackInboxSummary?:{received:number;needsReview:number}}>("/api/gg/creator-stats"),
     refetchInterval:15000,
   });
   const offers=offersData?.offers||[];
@@ -469,14 +469,15 @@ function GoldenGoosePanel(){
   const stats=statsData?.stats;
   return <section className="space-y-4">
     <PanelTitle eyebrow="Creator Studio · Affiliate Offers" title="Affiliate offers" text="Choose an active offer, create a trackable affiliate link, and manage your clicks and conversion activity."/>
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
       <Metric label="Clicks" value={stats?.clicks||0}/>
       <Metric label="Verified conversions" value={stats?.verifiedConversions||0}/>
       <Metric label="Test conversions" value={stats?.testConversions||0}/>
+       <Metric label="Test creator commission" value={`₦${((stats?.testCreatorCommissionMinor||0)/100).toFixed(2)}`}/>
       <Metric label="Creator commission" value={`${stats?.creatorCommissionPercent??25}%`}/>
     </div>
     <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
-      <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Golden Goose callback inbox</h3><p className="mt-1 text-[11px] text-muted-foreground">Every callback request is retained before XoraTV interprets it. Unmatched and unfamiliar callbacks remain recorded; receipt does not mean a conversion is verified.</p></div><button type="button" onClick={()=>void refetchStats()} className="shrink-0 text-xs font-semibold text-primary">Refresh</button></div>
+      <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Golden Goose callback inbox</h3><p className="mt-1 text-[11px] text-muted-foreground">Every callback is retained. Matched approved conversions update your activity; the Awoof Win test offer appears separately as test commission.</p></div><button type="button" onClick={()=>void refetchStats()} className="shrink-0 text-xs font-semibold text-primary">Refresh</button></div>
       <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-xl bg-background p-3"><p className="text-[10px] text-muted-foreground">Callbacks received</p><p className="mt-1 text-lg font-semibold tabular-nums">{statsData?.callbackInboxSummary?.received??0}</p></div><div className="rounded-xl bg-background p-3"><p className="text-[10px] text-muted-foreground">Needs review / unmatched</p><p className="mt-1 text-lg font-semibold tabular-nums">{statsData?.callbackInboxSummary?.needsReview??0}</p></div></div>
     </section>
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-card">
@@ -515,6 +516,6 @@ function GoldenGoosePanel(){
       {statsData?.recent?.length?<div className="mt-3 space-y-2">{statsData.recent.map((item)=><div key={item.click_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"><div className="min-w-0 flex-1"><p className="break-all font-mono text-[10px]">{item.click_id}</p><p className="mt-1 text-[10px] text-muted-foreground">{offers.find((offer)=>offer.offerKey===item.offer_key)?.title||item.offer_key} · {new Date(item.created_at).toLocaleString()}</p>{item.campaign_id?<button type="button" onClick={()=>{void copyAffiliateLink(window.location.origin+"/gg/go/"+item.click_id);}} className="mt-2 text-[10px] font-semibold text-primary underline">Copy affiliate link</button>:<p className="mt-2 text-[10px] text-muted-foreground">Legacy click record · no shareable short link</p>}</div><div className="flex items-center gap-2"><span className="rounded-full border border-border px-2.5 py-1 text-[10px] font-semibold">{item.mode==="test"?"TEST · "+item.status:item.status}</span><button type="button" onClick={()=>void removeCreatorLink(item.click_id)} disabled={!!busy} className="rounded-lg border border-destructive/30 px-2.5 py-1.5 text-[10px] font-semibold text-destructive disabled:opacity-50">{busy==="delete:"+item.click_id?"Revoking…":"Revoke"}</button></div></div>)}</div>:<p className="mt-3 text-xs text-muted-foreground">No promotion activity yet.</p>}
     </div>
 
-    <p className="text-[10px] leading-5 text-muted-foreground">Affiliate links use an XoraTV short URL and forward to Golden Goose with p1 (the unique click ID) and p2 (the selected Special Prize ID). Partner callbacks are logged, but conversions remain unverified and no earnings are credited until Golden Goose confirms the tracking and callback authentication arrangement.</p>
+    <p className="text-[10px] leading-5 text-muted-foreground">Affiliate links use an XoraTV short URL and forward to Golden Goose with p1 (the unique click ID) and p2 (the selected Special Prize ID). Golden Goose callbacks are matched to the creator click and offer. Approved Awoof Win test conversions appear as test commission; live approved conversions appear in verified conversions.</p>
   </section>;
 }
