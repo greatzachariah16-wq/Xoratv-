@@ -114,7 +114,7 @@ const noProfitBody = await noProfitPostback.json();
 assert(noProfitBody.diagnosticCode === "retired_test_offer" && noProfitBody.earningsCredited === false, "Retired test-offer callbacks must be retained without crediting earnings");
 console.log("PASS retired test-offer callback is acknowledged but never credited");
 
-const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=golden-goose-main + "&event_type=subscription&payout=0.39&vendor_extra=sample&password=secret-value");
+const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=golden-goose-main&event_type=subscription&payout=0.39&vendor_extra=sample&password=secret-value");
 assert(aliasPostback.status === 202, "Alias callback should be accepted for diagnosis; got " + aliasPostback.status);
 const aliasBody = await aliasPostback.json();
 assert(aliasBody.clickMatched && aliasBody.clickIdSource === "click_id", "click_id alias should resolve to the stored Xora click");
