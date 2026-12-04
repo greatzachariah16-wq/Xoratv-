@@ -442,7 +442,6 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         "hold-approved": "subscription_approved", "hold-aproved": "subscription_approved",
         "hold-cancelled": "subscription_cancelled", "hold-canceled": "subscription_cancelled"
       };
-      const isRetiredTestClick = click?.offer_key === "golden-goose-test-offer" || click?.mode === "test";
       const payoutValid = Boolean(payoutText) && Number.isFinite(payoutNumber) && payoutNumber >= 0;
       const effectiveEventType = eventType;
       const normalizedEvent = eventAliases[effectiveEventType] || "";
