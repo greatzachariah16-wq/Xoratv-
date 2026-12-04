@@ -5,6 +5,7 @@ const validId = "11111111111111111111111111111111";
 const revokedId = "22222222222222222222222222222222";
 const specialId = "33333333333333333333333333333333";
 const mtnId = "44444444444444444444444444444444";
+const noProfitId = "55555555555555555555555555555555";
 const unknownId = "99999999999999999999999999999999";
 const prizeId = "golden-goose-smoke-prize";
 const specialPrizeId = "special </script><script>alert(1)</script>";
@@ -35,7 +36,8 @@ seed(`
     (${sqlString(validId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',NULL),
     (${sqlString(revokedId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',CURRENT_TIMESTAMP),
     (${sqlString(specialId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(specialPrizeId)},${sqlString(campaignId)},NULL),
-    (${sqlString(mtnId)},'smoke-creator','golden-goose-test-offer','clicked','live','golden-goose-test-offer','9c90282d8eeea3f1',NULL);
+    (${sqlString(mtnId)},'smoke-creator','golden-goose-test-offer','clicked','live','golden-goose-test-offer','9c90282d8eeea3f1',NULL),
+    (${sqlString(noProfitId)},'smoke-creator','golden-goose-test-offer','clicked','live','golden-goose-test-offer','9c90282d8eeea3f1',NULL);
 `);
 
 const valid = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=" + encodeURIComponent(prizeId));
@@ -109,6 +111,16 @@ assert(sparsePostback.status === 202, "Sparse Golden Goose callback should be re
 const sparseBody = await sparsePostback.json();
 assert(sparseBody.diagnosticCode === "test_conversion_recorded" && sparseBody.clickMatched && sparseBody.prizeIdInferred && sparseBody.earningsCredited, "Awoof Win test callback should use its stored offer and p1/profit to record test commission");
 console.log("PASS p1/profit-only Awoof Win test callback records creator test commission");
+
+const noProfitPostback = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&profit=%7Bprofit%7D");
+assert(noProfitPostback.status === 202, "Test callback with an unsubstituted profit macro should still be recorded");
+const noProfitBody = await noProfitPostback.json();
+assert(noProfitBody.diagnosticCode === "test_conversion_received_no_payout" && noProfitBody.earningsCredited === true && noProfitBody.creatorCommissionMinor === 0, "Awoof Win test callback should appear in creator activity even when the provider sends a literal profit placeholder");
+const latePayout = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&event=redeem&event_id=gg-smoke-late-payout&profit=0.39");
+assert(latePayout.status === 202, "A later numeric test payout should be accepted");
+const latePayoutBody = await latePayout.json();
+assert(latePayoutBody.diagnosticCode === "test_conversion_recorded" && latePayoutBody.creatorCommissionMinor === 10, "A later numeric payout should fill the test commission without creating another conversion");
+console.log("PASS placeholder test callback appears in creator activity and later numeric payout fills commission");
 
 const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=" + prizeId + "&event_type=subscription&payout=0.39&vendor_extra=sample&password=secret-value");
 assert(aliasPostback.status === 202, "Alias callback should be accepted for diagnosis; got " + aliasPostback.status);
