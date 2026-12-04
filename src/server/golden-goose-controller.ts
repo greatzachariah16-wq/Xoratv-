@@ -63,8 +63,8 @@ async function ensureTables(db: D1Database) {
     event_key TEXT PRIMARY KEY, partner_event_id TEXT, click_id TEXT NOT NULL,
     secondary_click_id TEXT, event_type TEXT NOT NULL, profit_text TEXT, eup_text TEXT,
     campaign_id TEXT, landing_id TEXT, operator TEXT, source TEXT, site TEXT,
-    prelanding_id TEXT, source_verified INTEGER NOT NULL DEFAULT 0,
-    processing_status TEXT NOT NULL DEFAULT 'unverified_source',
+    prelanding_id TEXT,
+    processing_status TEXT NOT NULL DEFAULT 'received',
     received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`).run();
   await db.prepare("ALTER TABLE gg_partner_postbacks ADD COLUMN eup_text TEXT").run().catch(() => undefined);
@@ -362,8 +362,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
     }
 
 
-    // Intelligent callback intake: preserve safe requests, normalize aliases,
-    // diagnose unfamiliar fields, and never credit creator earnings here.
+    // Receive Golden Goose callbacks, resolve the creator click and record approved conversions.
     if (path === "/api/gg/postback" || path === "/gg/postback" || path === "/api/webhooks/goldengoose") {
       if (request.method !== "GET" && request.method !== "POST") {
         return json({ ok: false, error: "Use GET or POST for Golden Goose postbacks." }, 405);
@@ -528,7 +527,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         processingStatus = "pending";
       } else if (normalizedEvent === "subscription_approved" || normalizedEvent === "renewal") {
         const eventKey = partnerEventId ? "gg:" + partnerEventId : "gg-no-id:" + requestId;
-        const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'accepted')")
+        const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted')")
           .bind(eventKey, partnerEventId || null, click.click_id, click.prize_id, effectiveEventType,
             payoutText, clean(pick(["eup"]).value, 128) || null, campaignId || null,
             clean(pick(["landing_id"]).value, 128) || null, clean(pick(["operator"]).value, 128) || null,
