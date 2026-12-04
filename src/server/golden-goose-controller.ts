@@ -77,14 +77,10 @@ async function ensureTables(db: D1Database) {
     VALUES ('golden-goose-main', 'Golden Goose offer', '1f93070699527f40',
     'https://lzygaeg.pro/cl/1f93070699527f40?force_https=1', 1)`).run();
   // Awoof Win is a normal creator offer, not a test fixture.
-  await db.prepare(`INSERT INTO gg_offers
+  await db.prepare(`INSERT OR IGNORE INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('awoof-win', 'Awoof Win', '9c90282d8eeea3f1',
-    'https://frwoezq.bid/cl/9c90282d8eeea3f1?force_https=1', 1)
-    ON CONFLICT(offer_key) DO UPDATE SET
-      title=excluded.title, campaign_code=excluded.campaign_code,
-      destination_url=excluded.destination_url, is_active=1,
-      deleted_at=NULL, updated_at=CURRENT_TIMESTAMP`).run();
+    'https://frwoezq.bid/cl/9c90282d8eeea3f1?force_https=1', 1)`).run();
   // Retire the old fixture without deleting historical clicks or callbacks.
   await db.prepare("UPDATE gg_offers SET is_active=0, deleted_at=COALESCE(deleted_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE offer_key='golden-goose-test-offer'").run();
 }
