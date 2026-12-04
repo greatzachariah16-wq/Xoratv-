@@ -35,7 +35,7 @@ seed(`
     (${sqlString(validId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',NULL),
     (${sqlString(revokedId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',CURRENT_TIMESTAMP),
     (${sqlString(specialId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(specialPrizeId)},${sqlString(campaignId)},NULL),
-    (${sqlString(mtnId)},'smoke-creator','golden-goose-test-offer','clicked','live','golden-goose-test-offer','3ba3f0948daaaecf',NULL);
+    (${sqlString(mtnId)},'smoke-creator','golden-goose-test-offer','clicked','live','golden-goose-test-offer','9c90282d8eeea3f1',NULL);
 `);
 
 const valid = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=" + encodeURIComponent(prizeId));
@@ -53,16 +53,16 @@ assert(!html.includes("<script>alert(1)</script>"), "Untrusted value escaped int
 console.log("PASS valid /gg/go prompt and tracked destination");
 
 const mtn = await request("/gg/go/" + mtnId + "?p1=" + mtnId + "&p2=golden-goose-test-offer");
-assert(mtn.status === 200, "MTN campaign click should return 200; got " + mtn.status);
-const mtnHtml = await mtn.text();
-const mtnHref = mtnHtml.match(/id="manual-offer" href="([^"]+)"/);
-assert(mtnHref, "MTN manual offer href missing");
-const mtnDestination = new URL(mtnHref[1].replace(/&amp;/g, "&"));
-assert(mtnDestination.hostname === "bsdsert.bid", "MTN click must use the MTN partner domain");
-assert(mtnDestination.pathname === "/cl/3ba3f0948daaaecf", "MTN click must use the MTN campaign tracking path");
-assert(mtnDestination.searchParams.get("p1") === mtnId, "MTN p1 creator click ID missing");
-assert(mtnDestination.searchParams.get("p2") === "golden-goose-test-offer", "MTN p2 Special Prize ID missing");
-console.log("PASS MTN campaign uses bsdsert.bid with preserved p1/p2");
+assert(mtn.status === 200, "Awoof Win campaign click should return 200; got " + mtn.status);
+const awoofHtml = await mtn.text();
+const awoofHref = awoofHtml.match(/id="manual-offer" href="([^"]+)"/);
+assert(awoofHref, "Awoof Win manual offer href missing");
+const awoofDestination = new URL(awoofHref[1].replace(/&amp;/g, "&"));
+assert(awoofDestination.hostname === "frwoezq.bid", "Awoof Win click must use the configured campaign domain");
+assert(awoofDestination.pathname === "/cl/9c90282d8eeea3f1", "Awoof Win click must use the configured campaign tracking path");
+assert(awoofDestination.searchParams.get("p1") === mtnId, "Awoof Win p1 creator click ID missing");
+assert(awoofDestination.searchParams.get("p2") === "golden-goose-test-offer", "Awoof Win p2 Special Prize ID missing");
+console.log("PASS Awoof Win campaign uses frwoezq.bid with preserved p1/p2");
 
 const special = await request("/gg/go/" + specialId);
 assert(special.status === 200, "Special-character click should return 200");
