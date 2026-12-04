@@ -315,12 +315,17 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         .bind(shareId, creatorId, offer.offer_key, offer.offer_key, campaignId).run();
       const redirectUrl = new URL("/gg/share-page/" + shareId, url.origin);
       const directOfferUrl = new URL("/gg/direct/" + shareId, url.origin);
+      // Keep the literal Golden Goose P1 macro visible in the physical share
+      // links. The share endpoint treats this placeholder as metadata only;
+      // each visitor still receives a newly generated Xora click ID, which is
+      // sent as the actual p1 on the final Golden Goose offer URL.
+      const p1Macro = "p1={p1}";
       return json({
         ok: true,
         shareId,
-        redirectUrl: redirectUrl.toString(),
-        directOfferUrl: directOfferUrl.toString(),
-        tracking: "unique_p1_per_visit_p2_offer_key",
+        redirectUrl: redirectUrl.toString() + "?" + p1Macro,
+        directOfferUrl: directOfferUrl.toString() + "?" + p1Macro,
+        tracking: "literal_p1_macro_on_share_link_unique_click_id_on_partner_offer",
       });
     }
 
