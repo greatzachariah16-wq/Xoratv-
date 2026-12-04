@@ -25,6 +25,10 @@ function assert(condition, message) {
 const warmup = await request("/gg/go/" + unknownId);
 if (warmup.status !== 404) throw new Error("Unknown click should return 404 after table initialization; got " + warmup.status);
 
+const retiredPrizesApi = await request("/api/gg/prizes");
+assert(retiredPrizesApi.status === 404, "Retired Special Prizes API should no longer be mounted");
+console.log("PASS retired Special Prizes API is no longer mounted");
+
 seed(`
   INSERT OR REPLACE INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,link_revoked_at)
   VALUES
