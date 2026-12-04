@@ -480,6 +480,20 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         processingStatus = "pending";
       } else if (normalizedEvent === "subscription_approved" || normalizedEvent === "renewal") {
         const eventKey = partnerEventId ? "gg:" + partnerEventId : "gg-no-id:" + requestId;
+        const payoutMinor = payoutValid ? Math.round(payoutNumber * 100) : 0;
+        const commissionMinor = payoutValid ? Math.round(payoutMinor * 0.25) : null;
+        // The creator ledger uses a stable click-based key, so retries and later
+        // payout updates amend the same commission instead of creating duplicates.
+        const commissionRecord = await upsertGoldenGooseCommission({
+          clickId: click.click_id,
+          creatorId: click.creator_id,
+          offerKey: click.offer_key,
+          amountMinor: commissionMinor,
+        });
+        await db.prepare("UPDATE gg_clicks SET status = 'converted', mode = 'live', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'NGN' WHERE click_id = ? AND status IN ('clicked','converted')")
+          .bind(payoutValid ? 1 : 0, payoutMinor, click.click_id).run();
+        earningsCredited = true;
+        creatorCommissionMinor = Math.round(Number(commissionRecord.amount || 0) * 100);
         const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted')")
           .bind(eventKey, partnerEventId || null, click.click_id, click.prize_id, effectiveEventType,
             payoutText || null, clean(pick(["eup"]).value, 128) || null, campaignId || null,
@@ -489,21 +503,9 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         duplicate = Boolean(partnerEventId) && !inserted.meta?.changes;
         if (duplicate) {
           diagnosticCode = "duplicate_partner_event";
-          diagnosticMessage = "This partner event ID has already been processed; no second conversion was created.";
+          diagnosticMessage = "This partner event ID was already processed. The same creator earnings record was checked without creating a duplicate commission.";
           processingStatus = "duplicate";
         } else {
-          const payoutMinor = payoutValid ? Math.round(payoutNumber * 100) : 0;
-          const commissionMinor = payoutValid ? Math.round(payoutMinor * 0.25) : null;
-          const commissionRecord = await upsertGoldenGooseCommission({
-            clickId: click.click_id,
-            creatorId: click.creator_id,
-            offerKey: click.offer_key,
-            amountMinor: commissionMinor,
-          });
-          await db.prepare("UPDATE gg_clicks SET status = 'converted', mode = 'live', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'NGN' WHERE click_id = ? AND status IN ('clicked','converted')")
-            .bind(payoutValid ? 1 : 0, payoutMinor, click.click_id).run();
-          earningsCredited = true;
-          creatorCommissionMinor = Math.round(Number(commissionRecord.amount || 0) * 100);
           await db.prepare("INSERT OR IGNORE INTO gg_postback_events (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status) VALUES (?, ?, ?, ?, ?, 'NGN', ?)")
             .bind(eventKey, click.click_id, partnerEventId || null, effectiveEventType, payoutValid ? payoutMinor : null,
               payoutValid ? "converted" : "pending_payout").run();
