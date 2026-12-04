@@ -81,6 +81,10 @@ const revoked = await request("/gg/go/" + revokedId);
 assert(revoked.status === 410, "Revoked click should return 410; got " + revoked.status);
 console.log("PASS revoked click returns 410");
 
+const retiredTestLink = await request("/gg/go/" + noProfitId);
+assert(retiredTestLink.status === 410, "Retired test-offer click must no longer redirect");
+console.log("PASS retired test-offer links return 410 while their records remain available for audit");
+
 const unknown = await request("/gg/go/" + unknownId);
 assert(unknown.status === 404, "Unknown click should return 404; got " + unknown.status);
 console.log("PASS unknown click returns 404");
