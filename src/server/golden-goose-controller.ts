@@ -46,12 +46,6 @@ async function ensureTables(db: D1Database) {
   await db.prepare("ALTER TABLE gg_clicks ADD COLUMN creator_hidden_at TEXT").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_creator_created ON gg_clicks(creator_id, created_at)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_offer ON gg_clicks(offer_key)").run();
-  await db.prepare(`CREATE TABLE IF NOT EXISTS gg_prizes (
-    prize_id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
-    campaign_id TEXT NOT NULL, script_snippet TEXT NOT NULL, currency TEXT NOT NULL DEFAULT 'NGN',
-    status TEXT NOT NULL DEFAULT 'active', clicks INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_postback_events (
     event_key TEXT PRIMARY KEY, click_id TEXT NOT NULL, transaction_id TEXT,
     partner_status TEXT NOT NULL, reported_payout_minor INTEGER,
@@ -82,38 +76,18 @@ async function ensureTables(db: D1Database) {
     (offer_key, title, campaign_code, destination_url, is_active)
     VALUES ('golden-goose-main', 'Golden Goose offer', '1f93070699527f40',
     'https://lzygaeg.pro/cl/1f93070699527f40?force_https=1', 1)`).run();
-  // Keep the dedicated Awoof Win test campaign available to creators and
-  // repair older rows that still point at the retired test campaign.
+  // Awoof Win is a normal creator offer, not a test fixture.
   await db.prepare(`INSERT INTO gg_offers
     (offer_key, title, campaign_code, destination_url, is_active)
-    VALUES ('golden-goose-test-offer', 'Awoof Win Test Offer', '9c90282d8eeea3f1',
+    VALUES ('awoof-win', 'Awoof Win', '9c90282d8eeea3f1',
     'https://frwoezq.bid/cl/9c90282d8eeea3f1?force_https=1', 1)
     ON CONFLICT(offer_key) DO UPDATE SET
-      title=excluded.title,
-      campaign_code=excluded.campaign_code,
-      destination_url=excluded.destination_url,
-      is_active=1,
-      deleted_at=NULL,
-      updated_at=CURRENT_TIMESTAMP`).run();
-  await ensureGoldenGooseTestPrize(db);
-}
-
-async function ensureGoldenGooseTestPrize(db: D1Database) {
-  await db.prepare(`INSERT INTO gg_prizes
-    (prize_id, title, description, campaign_id, script_snippet, currency, status)
-    VALUES (?, ?, ?, ?, ?, ?, 'active')
-    ON CONFLICT(prize_id) DO UPDATE SET
-      title=excluded.title, description=excluded.description,
-      campaign_id=excluded.campaign_id, script_snippet=excluded.script_snippet,
-      currency=excluded.currency, status='active', updated_at=CURRENT_TIMESTAMP`)
-    .bind(
-      "golden-goose-test-offer",
-      "Golden Goose Test Offer",
-      "Awoof Win campaign used for creator affiliate-link and callback testing.",
-      GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID,
-      '<a href="https://frwoezq.bid/cl/9c90282d8eeea3f1">Awoof Win offer</a>',
-      "NGN",
-    ).run();
+      title=excluded.title, campaign_code=excluded.campaign_code,
+      destination_url=excluded.destination_url, is_active=1,
+      deleted_at=NULL, updated_at=CURRENT_TIMESTAMP`).run();
+  // Retire the old fixture without deleting historical clicks or callbacks.
+  await db.prepare("UPDATE gg_offers SET is_active=0, deleted_at=COALESCE(deleted_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE offer_key='golden-goose-test-offer'").run();
+  await db.prepare("UPDATE gg_prizes SET status='retired', updated_at=CURRENT_TIMESTAMP WHERE prize_id='golden-goose-test-offer'").run().catch(() => undefined);
 }
 
 function newClickId(): string {
@@ -153,16 +127,6 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       })) });
     }
 
-
-    if (path === "/api/gg/prizes" && request.method === "GET") {
-      const userId = await getAuthenticatedUserId(request);
-      if (!userId) return json({ ok: false, error: "Sign in to access Creator Studio promotions." }, 401);
-      const prizes = await db.prepare("SELECT prize_id, title, campaign_id FROM gg_prizes WHERE status = 'active' ORDER BY created_at DESC")
-        .all<{ prize_id: string; title: string; campaign_id: string }>();
-      return json({ ok: true, prizes: prizes.results.map((prize) => ({
-        id: prize.prize_id, title: prize.title, campaignId: prize.campaign_id,
-      })) });
-    }
 
     if (path === "/api/gg/admin/offers" && request.method === "POST") {
       if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
@@ -228,12 +192,6 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if ((suppliedP1 && suppliedP1 !== click.click_id) || (suppliedP2 && suppliedP2 !== click.prize_id)) {
         return new Response("Promotion attribution does not match this link.", { status: 400, headers: { "Cache-Control": "no-store" } });
       }
-      const prize = await db.prepare("SELECT status FROM gg_prizes WHERE prize_id = ? LIMIT 1")
-        .bind(click.prize_id).first<{ status: string }>();
-      if (!prize || prize.status !== "active") {
-        return new Response("This creator promotion offer is no longer active.", { status: 410, headers: { "Cache-Control": "no-store" } });
-      }
-
       // Build the tracked partner destination server-side. URLSearchParams encodes
       // attribution values, and the JSON string is escaped before entering inline JS.
       const offerUrl = new URL("https://" + goldenGooseHost(click.campaign_id) + "/cl/" + encodeURIComponent(click.campaign_id));
@@ -266,32 +224,20 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!creatorId) return json({ ok: false, error: "Sign in before starting a promotion." }, 401);
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
       const offerKey = clean(body.offerKey, 80);
-      const mode = body.mode === "test" ? "test" : "live";
       const offer = await db.prepare("SELECT offer_key, campaign_code FROM gg_offers WHERE offer_key = ? AND is_active = 1 AND deleted_at IS NULL")
         .bind(offerKey).first<{ offer_key: string; campaign_code: string }>();
       if (!offer) return json({ ok: false, error: "This Golden Goose offer is not active." }, 404);
-      const specialPrizeId = clean(body.specialPrizeId, 100);
-      if (specialPrizeId === "golden-goose-test-offer") await ensureGoldenGooseTestPrize(db);
-      if (!/^[A-Za-z0-9_-]{1,100}$/.test(specialPrizeId)) {
-        return json({ ok: false, error: "Select a valid Special Prize before starting this promotion." }, 400);
-      }
-      const prize = await db.prepare("SELECT status, campaign_id FROM gg_prizes WHERE prize_id = ? LIMIT 1")
-        .bind(specialPrizeId).first<{ status: string; campaign_id: string }>();
-      if (!prize || prize.status !== "active") return json({ ok: false, error: "This Special Prize is not active." }, 404);
       const campaignId = clean(offer.campaign_code, 100);
-      const prizeCampaignId = clean(prize.campaign_id, 100);
-      if (!/^[A-Za-z0-9_-]{4,100}$/.test(campaignId) || !/^[A-Za-z0-9_-]{4,100}$/.test(prizeCampaignId)) {
-        return json({ ok: false, error: "The selected offer and Special Prize must both have a valid Golden Goose campaign ID." }, 409);
-      }
-      if (campaignId.toLowerCase() !== prizeCampaignId.toLowerCase()) {
-        return json({ ok: false, error: "This Special Prize is assigned to a different Golden Goose campaign. Select the matching prize or correct the campaign ID in Admin." }, 409);
+      if (!/^[A-Za-z0-9_-]{4,100}$/.test(campaignId)) {
+        return json({ ok: false, error: "This offer has an invalid Golden Goose campaign ID." }, 409);
       }
       const clickId = newClickId();
-      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id) VALUES (?, ?, ?, 'clicked', ?, ?, ?)")
-        .bind(clickId, creatorId, offer.offer_key, mode, specialPrizeId, campaignId).run();
+      // New clicks store the offer key in the legacy p2 column for callback compatibility.
+      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id) VALUES (?, ?, ?, 'clicked', 'live', ?, ?)")
+        .bind(clickId, creatorId, offer.offer_key, offer.offer_key, campaignId).run();
       const redirectUrl = new URL("/gg/go/" + clickId, url.origin);
       redirectUrl.searchParams.set("p1", clickId);
-      redirectUrl.searchParams.set("p2", specialPrizeId);
+      redirectUrl.searchParams.set("p2", offer.offer_key);
       return json({ ok: true, clickId, redirectUrl: redirectUrl.toString(), tracking: "p1_p2_pending_partner_confirmation" });
     }
 
@@ -312,11 +258,9 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const summary = await db.prepare(`SELECT
         COUNT(*) AS clicks,
         SUM(CASE WHEN status = 'converted' AND mode = 'live' THEN 1 ELSE 0 END) AS conversions,
-        SUM(CASE WHEN status = 'test_converted' THEN 1 ELSE 0 END) AS test_conversions,
-        SUM(CASE WHEN status = 'test_converted' THEN ROUND(COALESCE(payout_minor, 0) * 0.25) ELSE 0 END) AS test_creator_commission_minor,
         SUM(CASE WHEN status = 'converted' AND mode = 'live' THEN COALESCE(payout_minor, 0) ELSE 0 END) AS verified_payout_minor
         FROM gg_clicks WHERE creator_id = ?`).bind(creatorId)
-        .first<{ clicks: number; conversions: number | null; test_conversions: number | null; test_creator_commission_minor: number | null; verified_payout_minor: number | null }>();
+        .first<{ clicks: number; conversions: number | null; verified_payout_minor: number | null }>();
       const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
         .bind(creatorId).all<{ click_id: string; offer_key: string; status: string; mode: string; created_at: string; converted_at: string | null }>();
       const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json, i.raw_body_truncated FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50")
@@ -341,26 +285,11 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       });
       return json({ ok: true, stats: {
         clicks: summary?.clicks || 0, verifiedConversions: summary?.conversions || 0,
-        testConversions: summary?.test_conversions || 0,
-        testCreatorCommissionMinor: summary?.test_creator_commission_minor || 0,
         verifiedPayoutMinor: summary?.verified_payout_minor || 0,
         creatorCommissionPercent: 25, payableCommissionMinor: 0,
       }, recent: recent.results, postbackDiagnostics: postbackHistory,
       callbackInboxSummary: { received: callbackInboxSummary?.received || 0, needsReview: callbackInboxSummary?.needs_review || 0 } });
     }
-
-    if (path === "/api/gg/test-conversion" && request.method === "POST") {
-      const creatorId = await getAuthenticatedUserId(request);
-      if (!creatorId) return json({ ok: false, error: "Sign in to run a promotion test." }, 401);
-      const body = await request.json().catch(() => ({})) as Record<string, unknown>;
-      const clickId = clean(body.clickId, 64);
-      if (!/^[a-f0-9]{32}$/.test(clickId)) return json({ ok: false, error: "Enter a valid test click ID." }, 400);
-      const result = await db.prepare("UPDATE gg_clicks SET status = 'test_converted', mode = 'test', converted_at = CURRENT_TIMESTAMP WHERE click_id = ? AND creator_id = ? AND status = 'clicked'")
-        .bind(clickId, creatorId).run() as { meta?: { changes?: number } };
-      if (!result.meta?.changes) return json({ ok: false, error: "Click not found, already processed, or not owned by this account." }, 404);
-      return json({ ok: true, testOnly: true, message: "Test conversion recorded. It does not activate XPRIME or create payable earnings." });
-    }
-
 
     // Receive Golden Goose callbacks, resolve the creator click and record approved conversions.
     if (path === "/api/gg/postback" || path === "/gg/postback" || path === "/api/webhooks/goldengoose") {
