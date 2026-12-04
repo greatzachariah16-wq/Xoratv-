@@ -27,20 +27,16 @@ const warmup = await request("/gg/go/" + unknownId);
 if (warmup.status !== 404) throw new Error("Unknown click should return 404 after table initialization; got " + warmup.status);
 
 seed(`
-  INSERT OR REPLACE INTO gg_prizes (prize_id,title,description,campaign_id,script_snippet,currency,status)
-  VALUES
-    (${sqlString(prizeId)},'Smoke offer','','1f93070699527f40','', 'NGN','active'),
-    (${sqlString(specialPrizeId)},'Escaping test','','${campaignId}','', 'NGN','active');
   INSERT OR REPLACE INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,link_revoked_at)
   VALUES
-    (${sqlString(validId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',NULL),
-    (${sqlString(revokedId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(prizeId)},'1f93070699527f40',CURRENT_TIMESTAMP),
-    (${sqlString(specialId)},'smoke-creator','golden-goose-test-offer','clicked','live',${sqlString(specialPrizeId)},${sqlString(campaignId)},NULL),
-    (${sqlString(mtnId)},'smoke-creator','golden-goose-test-offer','clicked','live','golden-goose-test-offer','9c90282d8eeea3f1',NULL),
-    (${sqlString(noProfitId)},'smoke-creator','golden-goose-test-offer','clicked','live','golden-goose-test-offer','9c90282d8eeea3f1',NULL);
+    (${sqlString(validId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',NULL),
+    (${sqlString(revokedId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',CURRENT_TIMESTAMP),
+    (${sqlString(specialId)},'smoke-creator','golden-goose-main','clicked','live',${sqlString(specialPrizeId)},${sqlString(campaignId)},NULL),
+    (${sqlString(mtnId)},'smoke-creator','awoof-win','clicked','live','awoof-win','9c90282d8eeea3f1',NULL),
+    (${sqlString(noProfitId)},'smoke-creator','golden-goose-test-offer','clicked','test','golden-goose-test-offer','9c90282d8eeea3f1',NULL);
 `);
 
-const valid = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=" + encodeURIComponent(prizeId));
+const valid = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=" + encodeURIComponent("golden-goose-main"));
 assert(valid.status === 200, "Valid click should return 200; got " + valid.status);
 const html = await valid.text();
 assert(html.includes("Tap anywhere to continue to your offer"), "Tap prompt missing");
@@ -50,11 +46,11 @@ assert(href, "Manual offer href missing");
 const decodedHref = href[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 const destination = new URL(decodedHref);
 assert(destination.searchParams.get("p1") === validId, "Final URL p1 is missing or incorrect");
-assert(destination.searchParams.get("p2") === prizeId, "Final URL p2 is missing or incorrect");
+assert(destination.searchParams.get("p2") === "golden-goose-main", "Final URL p2 is missing or incorrect");
 assert(!html.includes("<script>alert(1)</script>"), "Untrusted value escaped into executable HTML");
 console.log("PASS valid /gg/go prompt and tracked destination");
 
-const mtn = await request("/gg/go/" + mtnId + "?p1=" + mtnId + "&p2=golden-goose-test-offer");
+const mtn = await request("/gg/go/" + mtnId + "?p1=" + mtnId + "&p2=awoof-win");
 assert(mtn.status === 200, "Awoof Win campaign click should return 200; got " + mtn.status);
 const awoofHtml = await mtn.text();
 const awoofHref = awoofHtml.match(/id="manual-offer" href="([^"]+)"/);
@@ -63,8 +59,8 @@ const awoofDestination = new URL(awoofHref[1].replace(/&amp;/g, "&"));
 assert(awoofDestination.hostname === "frwoezq.bid", "Awoof Win click must use the configured campaign domain");
 assert(awoofDestination.pathname === "/cl/9c90282d8eeea3f1", "Awoof Win click must use the configured campaign tracking path");
 assert(awoofDestination.searchParams.get("p1") === mtnId, "Awoof Win p1 creator click ID missing");
-assert(awoofDestination.searchParams.get("p2") === "golden-goose-test-offer", "Awoof Win p2 Special Prize ID missing");
-console.log("PASS Awoof Win campaign uses frwoezq.bid with preserved p1/p2");
+assert(awoofDestination.searchParams.get("p2") === "awoof-win", "Awoof Win p2 offer key missing");
+console.log("PASS Awoof Win ordinary offer uses frwoezq.bid with p1 and offer-key p2");
 
 const special = await request("/gg/go/" + specialId);
 assert(special.status === 200, "Special-character click should return 200");
@@ -88,41 +84,37 @@ console.log("PASS unknown click returns 404");
 
 const mismatchP1 = await request("/gg/go/" + validId + "?p1=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p2=" + prizeId);
 assert(mismatchP1.status === 400, "Mismatched p1 should return 400; got " + mismatchP1.status);
-const mismatchP2 = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=wrong-prize");
+const mismatchP2 = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=wrong-offer");
 assert(mismatchP2.status === 400, "Mismatched p2 should return 400; got " + mismatchP2.status);
 console.log("PASS mismatched p1/p2 return 400");
 
-const postback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=" + prizeId + "&event=conversion&event_id=gg-smoke-event&profit=0.39");
+const postback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=golden-goose-main&event=conversion&event_id=gg-smoke-event&profit=0.39");
 assert(postback.status === 202, "Valid postback should return 202; got " + postback.status);
 const postbackBody = await postback.json();
-assert(postbackBody.processingStatus === "test_converted" && postbackBody.earningsCredited === true && postbackBody.creatorCommissionMinor === 10, "Awoof Win test conversion should create a visible test commission");
+assert(postbackBody.processingStatus === "converted" && postbackBody.earningsCredited === true && postbackBody.creatorCommissionMinor === 10, "A normal Golden Goose conversion should record a verified creator commission");
 const logged = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT processing_status FROM gg_partner_postbacks WHERE event_key = 'gg:gg-smoke-event'"], { encoding: "utf8" });
 assert(logged.includes("accepted"), "Postback event should be recorded as accepted after attribution and event validation");
-console.log("PASS approved Awoof Win test callback records creator test commission");
+console.log("PASS verified conversion records a creator commission");
 
-const duplicatePostback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=" + prizeId + "&event=conversion&event_id=gg-smoke-event&profit=0.39");
+const duplicatePostback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=golden-goose-main&event=conversion&event_id=gg-smoke-event&profit=0.39");
 assert(duplicatePostback.status === 202, "Duplicate callback should still be acknowledged; got " + duplicatePostback.status);
 const duplicateBody = await duplicatePostback.json();
 assert(duplicateBody.duplicate === true && duplicateBody.diagnosticCode === "duplicate_partner_event", "Duplicate partner event should be identified");
 console.log("PASS duplicate partner event is acknowledged and diagnosed without reprocessing");
 
-const sparsePostback = await request("/api/webhooks/goldengoose?p1=" + mtnId + "&profit=0.39");
+const sparsePostback = await request("/api/webhooks/goldengoose?p1=" + mtnId + "&p2=awoof-win&event=conversion&profit=0.39");
 assert(sparsePostback.status === 202, "Sparse Golden Goose callback should be retained; got " + sparsePostback.status);
 const sparseBody = await sparsePostback.json();
-assert(sparseBody.diagnosticCode === "test_conversion_recorded" && sparseBody.clickMatched && sparseBody.prizeIdInferred && sparseBody.earningsCredited, "Awoof Win test callback should use its stored offer and p1/profit to record test commission");
-console.log("PASS p1/profit-only Awoof Win test callback records creator test commission");
+assert(sparseBody.diagnosticCode === "conversion_recorded" && sparseBody.clickMatched && sparseBody.offerIdInferred && sparseBody.earningsCredited, "Awoof Win callback should resolve its stored offer and record a verified conversion");
+console.log("PASS callback resolves stored offer ID and records a verified conversion");
 
-const noProfitPostback = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&profit=%7Bprofit%7D");
-assert(noProfitPostback.status === 202, "Test callback with an unsubstituted profit macro should still be recorded");
+const noProfitPostback = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&p2=golden-goose-test-offer&event=conversion&profit=%7Bprofit%7D");
+assert(noProfitPostback.status === 202, "Retired test-offer callback should still be acknowledged");
 const noProfitBody = await noProfitPostback.json();
-assert(noProfitBody.diagnosticCode === "test_conversion_received_no_payout" && noProfitBody.earningsCredited === true && noProfitBody.creatorCommissionMinor === 0, "Awoof Win test callback should appear in creator activity even when the provider sends a literal profit placeholder");
-const latePayout = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&event=redeem&event_id=gg-smoke-late-payout&profit=0.39");
-assert(latePayout.status === 202, "A later numeric test payout should be accepted");
-const latePayoutBody = await latePayout.json();
-assert(latePayoutBody.diagnosticCode === "test_conversion_recorded" && latePayoutBody.creatorCommissionMinor === 10, "A later numeric payout should fill the test commission without creating another conversion");
-console.log("PASS placeholder test callback appears in creator activity and later numeric payout fills commission");
+assert(noProfitBody.diagnosticCode === "retired_test_offer" && noProfitBody.earningsCredited === false, "Retired test-offer callbacks must be retained without crediting earnings");
+console.log("PASS retired test-offer callback is acknowledged but never credited");
 
-const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=" + prizeId + "&event_type=subscription&payout=0.39&vendor_extra=sample&password=secret-value");
+const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=golden-goose-main + "&event_type=subscription&payout=0.39&vendor_extra=sample&password=secret-value");
 assert(aliasPostback.status === 202, "Alias callback should be accepted for diagnosis; got " + aliasPostback.status);
 const aliasBody = await aliasPostback.json();
 assert(aliasBody.clickMatched && aliasBody.clickIdSource === "click_id", "click_id alias should resolve to the stored Xora click");
@@ -132,7 +124,7 @@ const aliasStored = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xs
 assert(aliasStored.includes("vendor_extra") && aliasStored.includes("[redacted]") && !aliasStored.includes("secret-value"), "Unknown fields should be stored while sensitive values are redacted");
 console.log("PASS unknown fields persist and sensitive values are redacted");
 
-const unmatchedPostback = await request("/api/webhooks/goldengoose?p1=" + unknownId + "&p2=" + prizeId + "&event=subs&profit=0.39");
+const unmatchedPostback = await request("/api/webhooks/goldengoose?p1=" + unknownId + "&p2=golden-goose-main&event=subs&profit=0.39");
 assert(unmatchedPostback.status === 202, "Unmatched click callback should be acknowledged and retained; got " + unmatchedPostback.status);
 const unmatchedBody = await unmatchedPostback.json();
 assert(unmatchedBody.diagnosticCode === "unmatched_click_id" && unmatchedBody.earningsCredited === false, "Unmatched click should be diagnosed without credit");
