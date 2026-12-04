@@ -7,7 +7,6 @@ const specialId = "33333333333333333333333333333333";
 const mtnId = "44444444444444444444444444444444";
 const noProfitId = "55555555555555555555555555555555";
 const unknownId = "99999999999999999999999999999999";
-const prizeId = "golden-goose-smoke-prize";
 const unsafeOfferId = "special </script><script>alert(1)</script>";
 const campaignId = "campaign<&>";
 const sqlString = value => "'" + String(value).replace(/'/g, "''") + "'";
