@@ -16,16 +16,13 @@ const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 const clean = (value: unknown, max = 120) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
-const GOLDEN_GOOSE_LEGACY_MTN_CAMPAIGN_ID = "3ba3f0948daaaecf";
 const GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID = "9c90282d8eeea3f1";
-const GOLDEN_GOOSE_MTN_HOST = "bsdsert.bid";
 const GOLDEN_GOOSE_AWOOF_HOST = "frwoezq.bid";
 const GOLDEN_GOOSE_GLO_HOST = "lzygaeg.pro";
 function goldenGooseHost(campaignCode: string): string {
-  const normalizedCode = campaignCode.toLowerCase();
-  if (normalizedCode === GOLDEN_GOOSE_LEGACY_MTN_CAMPAIGN_ID) return GOLDEN_GOOSE_MTN_HOST;
-  if (normalizedCode === GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID) return GOLDEN_GOOSE_AWOOF_HOST;
-  return GOLDEN_GOOSE_GLO_HOST;
+  return campaignCode.toLowerCase() === GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID
+    ? GOLDEN_GOOSE_AWOOF_HOST
+    : GOLDEN_GOOSE_GLO_HOST;
 }
 
 async function ensureTables(db: D1Database) {
