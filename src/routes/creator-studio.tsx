@@ -454,8 +454,9 @@ function GoldenGoosePanel(){
   async function copyAffiliateLink(value:string,label="Affiliate link"){
     try{
       await navigator.clipboard.writeText(value);
-      setCopiedItem(`${label} copied to clipboard`);
-      window.setTimeout(()=>setCopiedItem((current)=>current===label?"":current),2400);
+      const confirmation=`${label} copied to clipboard`;
+      setCopiedItem(confirmation);
+      window.setTimeout(()=>setCopiedItem((current)=>current===confirmation?"":current),2400);
     }catch{
       window.prompt("Copy this item",value);
       setCopiedItem("Copy prompt opened — select and copy the link");
