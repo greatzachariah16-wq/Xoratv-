@@ -115,11 +115,15 @@ const sparseBody = await sparsePostback.json();
 assert(sparseBody.diagnosticCode === "conversion_recorded" && sparseBody.clickMatched && sparseBody.offerIdInferred && sparseBody.earningsCredited, "Awoof Win callback should resolve its stored offer and record a verified conversion");
 console.log("PASS callback resolves stored offer ID and records a verified conversion");
 
-const noProfitPostback = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&p2=golden-goose-test-offer&event=conversion&profit=%7Bprofit%7D");
-assert(noProfitPostback.status === 202, "Retired test-offer callback should still be acknowledged");
+const noProfitPostback = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&p2=golden-goose-test-offer&event=conversion&event_id=gg-smoke-test-pending&profit=%7Bprofit%7D");
+assert(noProfitPostback.status === 202, "Test-offer callback with unresolved profit should be acknowledged");
 const noProfitBody = await noProfitPostback.json();
-assert(noProfitBody.diagnosticCode === "retired_test_offer" && noProfitBody.earningsCredited === false, "Retired test-offer callbacks must be retained without crediting earnings");
-console.log("PASS retired test-offer callback is acknowledged but never credited");
+assert(noProfitBody.diagnosticCode === "conversion_recorded_pending_payout" && noProfitBody.earningsCredited === true && noProfitBody.creatorCommissionMinor === 0, "Matched test callbacks must create a zero-value creator earnings record while payout is unresolved");
+const testPayoutPostback = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&p2=golden-goose-test-offer&event=conversion&event_id=gg-smoke-test-paid&profit=0.39");
+assert(testPayoutPostback.status === 202, "Later numeric payout callback should be acknowledged");
+const testPayoutBody = await testPayoutPostback.json();
+assert(testPayoutBody.diagnosticCode === "conversion_recorded" && testPayoutBody.earningsCredited === true && testPayoutBody.creatorCommissionMinor === 10, "Later numeric test payout must update the same creator earnings record");
+console.log("PASS test-offer callbacks create creator earnings and later numeric payout updates the same record");
 
 const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=golden-goose-main&event_type=subscription&payout=0.39&vendor_extra=sample&password=secret-value");
 assert(aliasPostback.status === 202, "Alias callback should be accepted for diagnosis; got " + aliasPostback.status);
