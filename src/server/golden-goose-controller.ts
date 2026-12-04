@@ -118,7 +118,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
 
     if (path === "/api/gg/admin/offers" && request.method === "GET") {
       if (!verifyAdminSession(request).valid) return json({ ok: false, error: "Admin access is required." }, 401);
-      const rows = await db.prepare("SELECT offer_key, title, campaign_code, is_active, deleted_at, created_at, updated_at FROM gg_offers ORDER BY created_at DESC")
+      const rows = await db.prepare("SELECT offer_key, title, campaign_code, is_active, deleted_at, created_at, updated_at FROM gg_offers WHERE offer_key <> 'golden-goose-test-offer' ORDER BY created_at DESC")
         .all<{ offer_key: string; title: string; campaign_code: string; is_active: number; deleted_at: string | null; created_at: string; updated_at: string }>();
       return json({ ok: true, offers: rows.results.map((row) => ({
         offerKey: row.offer_key, title: row.title, campaignCode: row.campaign_code,
@@ -134,7 +134,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const offerKey = clean(body.offerKey, 80).toLowerCase();
       const title = clean(body.title, 120);
       const campaignCode = clean(body.campaignCode, 64);
-      if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(offerKey) || !title || !/^[a-f0-9]{8,64}$/i.test(campaignCode)) {
+      if (offerKey === "golden-goose-test-offer" || !/^[a-z0-9][a-z0-9-]{2,79}$/.test(offerKey) || !title || !/^[a-f0-9]{8,64}$/i.test(campaignCode)) {
         return json({ ok: false, error: "Provide a valid offer key, title and Golden Goose campaign code." }, 400);
       }
       const destination = new URL(`https://${goldenGooseHost(campaignCode)}/cl/${campaignCode}?force_https=1`);
