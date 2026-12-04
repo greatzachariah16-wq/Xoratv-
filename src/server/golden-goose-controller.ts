@@ -67,6 +67,7 @@ async function ensureTables(db: D1Database) {
     status TEXT NOT NULL DEFAULT 'clicked', mode TEXT NOT NULL DEFAULT 'live',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, converted_at TEXT,
     payout_minor INTEGER, currency TEXT NOT NULL DEFAULT 'NGN', prize_id TEXT, campaign_id TEXT,
+    is_share_seed INTEGER NOT NULL DEFAULT 0,
     link_revoked_at TEXT, creator_hidden_at TEXT
   )`).run();
   // Additive migrations keep previously recorded creator clicks and links intact.
@@ -74,6 +75,7 @@ async function ensureTables(db: D1Database) {
   await db.prepare("ALTER TABLE gg_clicks ADD COLUMN campaign_id TEXT").run().catch(() => undefined);
   await db.prepare("ALTER TABLE gg_clicks ADD COLUMN link_revoked_at TEXT").run().catch(() => undefined);
   await db.prepare("ALTER TABLE gg_clicks ADD COLUMN creator_hidden_at TEXT").run().catch(() => undefined);
+  await db.prepare("ALTER TABLE gg_clicks ADD COLUMN is_share_seed INTEGER NOT NULL DEFAULT 0").run().catch(() => undefined);
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_creator_created ON gg_clicks(creator_id, created_at)").run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_clicks_offer ON gg_clicks(offer_key)").run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_postback_events (
@@ -201,6 +203,47 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       return json({ ok: true, offerKey, active, restored: body.restore === true });
     }
 
+    if ((path.startsWith("/gg/direct/") || path.startsWith("/gg/share-page/")) && request.method === "GET") {
+      const direct = path.startsWith("/gg/direct/");
+      const prefix = direct ? "/gg/direct/" : "/gg/share-page/";
+      const shareId = clean(path.slice(prefix.length), 64).toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(shareId)) return new Response("Promotion link not found.", { status: 404, headers: { "Cache-Control": "no-store" } });
+      const share = await db.prepare("SELECT click_id, creator_id, offer_key, prize_id, campaign_id, link_revoked_at FROM gg_clicks WHERE click_id = ? AND is_share_seed = 1 LIMIT 1")
+        .bind(shareId).first<{ click_id: string; creator_id: string; offer_key: string; prize_id: string | null; campaign_id: string | null; link_revoked_at: string | null }>();
+      if (!share) return new Response("Promotion link not found.", { status: 404, headers: { "Cache-Control": "no-store" } });
+      if (share.link_revoked_at || !share.prize_id || !share.campaign_id) {
+        return new Response("This creator promotion link is no longer available.", { status: 410, headers: { "Cache-Control": "no-store" } });
+      }
+      const activeOffer = await db.prepare("SELECT offer_key FROM gg_offers WHERE offer_key = ? AND is_active = 1 AND deleted_at IS NULL LIMIT 1")
+        .bind(share.offer_key).first<{ offer_key: string }>();
+      if (!activeOffer) return new Response("This creator promotion is no longer active.", { status: 410, headers: { "Cache-Control": "no-store" } });
+
+      // A shared URL is a reusable entry point, not a click ID. Mint and persist
+      // a fresh click ID on every visit so each visitor receives independent p1.
+      const clickId = newClickId();
+      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0)")
+        .bind(clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id).run();
+      const offerUrl = new URL("https://" + goldenGooseHost(share.campaign_id) + "/cl/" + encodeURIComponent(share.campaign_id));
+      offerUrl.searchParams.set("force_https", "1");
+      offerUrl.searchParams.set("p1", clickId);
+      offerUrl.searchParams.set("p2", share.prize_id);
+      if (direct) {
+        return new Response(null, { status: 302, headers: {
+          "Location": offerUrl.toString(),
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+          "Referrer-Policy": "strict-origin-when-cross-origin",
+        }});
+      }
+      const handoffUrl = new URL("/gg/go/" + clickId, url.origin);
+      handoffUrl.searchParams.set("p1", clickId);
+      handoffUrl.searchParams.set("p2", share.prize_id);
+      return new Response(null, { status: 302, headers: {
+        "Location": handoffUrl.toString(),
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+      }});
+    }
+
     if (path.startsWith("/gg/go/") && request.method === "GET") {
       const clickId = clean(path.slice("/gg/go/".length), 64).toLowerCase();
       if (!/^[a-f0-9]{32}$/.test(clickId)) return new Response("Promotion link not found.", { status: 404 });
@@ -256,27 +299,19 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!/^[A-Za-z0-9_-]{4,100}$/.test(campaignId)) {
         return json({ ok: false, error: "This offer has an invalid Golden Goose campaign ID." }, 409);
       }
-      const clickId = newClickId();
-      // New clicks store the offer key in the legacy p2 column for callback compatibility.
-      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id) VALUES (?, ?, ?, 'clicked', 'live', ?, ?)")
-        .bind(clickId, creatorId, offer.offer_key, offer.offer_key, campaignId).run();
-      const redirectUrl = new URL("/gg/go/" + clickId, url.origin);
-      redirectUrl.searchParams.set("p1", clickId);
-      redirectUrl.searchParams.set("p2", offer.offer_key);
-
-      // Give creators two shareable choices: the XoraTV handoff page above,
-      // or a direct Golden Goose offer URL carrying the same p1/p2 attribution.
-      const directOfferUrl = new URL("https://" + goldenGooseHost(campaignId) + "/cl/" + encodeURIComponent(campaignId));
-      directOfferUrl.searchParams.set("force_https", "1");
-      directOfferUrl.searchParams.set("p1", clickId);
-      directOfferUrl.searchParams.set("p2", offer.offer_key);
-
+      // Store a reusable share token. Each visit to either share URL mints its
+      // own click row and partner p1; the token itself is never sent as p1.
+      const shareId = newClickId();
+      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed) VALUES (?, ?, ?, 'share_link', 'live', ?, ?, 1)")
+        .bind(shareId, creatorId, offer.offer_key, offer.offer_key, campaignId).run();
+      const redirectUrl = new URL("/gg/share-page/" + shareId, url.origin);
+      const directOfferUrl = new URL("/gg/direct/" + shareId, url.origin);
       return json({
         ok: true,
-        clickId,
+        shareId,
         redirectUrl: redirectUrl.toString(),
         directOfferUrl: directOfferUrl.toString(),
-        tracking: "p1_p2_pending_partner_confirmation",
+        tracking: "unique_p1_per_visit_p2_offer_key",
       });
     }
 
@@ -299,9 +334,9 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) AS conversions,
         SUM(CASE WHEN status = 'converted' THEN COALESCE(payout_minor, 0) ELSE 0 END) AS verified_payout_minor,
         SUM(CASE WHEN status = 'converted' THEN ROUND(COALESCE(payout_minor, 0) * 0.25) ELSE 0 END) AS creator_commission_minor
-        FROM gg_clicks WHERE creator_id = ?`).bind(creatorId)
+        FROM gg_clicks WHERE creator_id = ? AND is_share_seed = 0`).bind(creatorId)
         .first<{ clicks: number; conversions: number | null; verified_payout_minor: number | null; creator_commission_minor: number | null }>();
-      const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
+      const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id, is_share_seed FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
         .bind(creatorId).all<{ click_id: string; offer_key: string; status: string; mode: string; created_at: string; converted_at: string | null }>();
       const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json, i.raw_body_truncated FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50")
         .bind(creatorId).all<any>();
