@@ -69,17 +69,18 @@ assert(awoofDestination.searchParams.get("p1") === mtnId, "Awoof Win p1 creator 
 assert(awoofDestination.searchParams.get("p2") === "awoof-win", "Awoof Win p2 offer key missing");
 console.log("PASS Awoof Win ordinary offer uses frwoezq.bid with p1 and offer-key p2");
 
-const directVisitOne = await request("/gg/direct/" + shareId, { redirect: "manual" });
+const directVisitOne = await request("/gg/direct/" + shareId + "?p1=%7Bp1%7D", { redirect: "manual" });
 assert(directVisitOne.status === 302, "Direct share URL should redirect to Golden Goose; got " + directVisitOne.status);
 const directOne = new URL(directVisitOne.headers.get("location"));
 assert(directOne.hostname === "frwoezq.bid", "Direct share should use the configured Golden Goose campaign host");
 assert(directOne.searchParams.get("p2") === "awoof-win", "Direct share should preserve the selected offer key in p2");
+assert(/^[a-f0-9]{32}$/.test(directOne.searchParams.get("p1") || ""), "Literal P1 macro on the share URL must resolve to a fresh actual click ID on the Golden Goose destination");
 const directVisitTwo = await request("/gg/direct/" + shareId, { redirect: "manual" });
 assert(directVisitTwo.status === 302, "Second direct share visit should redirect; got " + directVisitTwo.status);
 const directTwo = new URL(directVisitTwo.headers.get("location"));
 assert(directTwo.searchParams.get("p1") && directTwo.searchParams.get("p1") !== directOne.searchParams.get("p1"), "Every direct visitor must receive a unique p1 click ID");
 assert(directTwo.searchParams.get("p2") === "awoof-win", "Second visitor should retain the same p2 offer key");
-const pageVisit = await request("/gg/share-page/" + shareId, { redirect: "manual" });
+const pageVisit = await request("/gg/share-page/" + shareId + "?p1=%7Bp1%7D", { redirect: "manual" });
 assert(pageVisit.status === 302, "XoraTV page share should mint a click and redirect to the handoff page");
 const pageLocation = new URL(pageVisit.headers.get("location"), base);
 assert(pageLocation.pathname.startsWith("/gg/go/") && pageLocation.searchParams.get("p1") && pageLocation.searchParams.get("p2") === "awoof-win", "XoraTV page share should pass its newly minted p1 and offer-key p2 to the handoff page");
