@@ -349,7 +349,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
             .bind(diagnosticCode, diagnosticMessage, requestId).run();
           return json({ ok: true, received: true, accepted: true, requestId, processingStatus: "needs_review",
             diagnosticCode, earningsCredited: false, rawBodyTruncated,
-            message: "Callback received and its raw body retained. It was not parsed and no earnings were credited." }, 202);
+            message: "Callback received and its raw body retained. It was not parsed and no earnings were credited." }, 200);
         }
         if (contentType.includes("application/json")) {
           try {
@@ -546,7 +546,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         unknownParameters, duplicate, earningsCredited, creatorCommissionMinor,
         rawBodyTruncated,
         message: diagnosticMessage
-      }, 202);
+      }, 200);
     }
     return null;
   } catch (error) {
