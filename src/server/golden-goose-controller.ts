@@ -1,5 +1,6 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { verifyAdminSession } from "./admin-auth";
+import { queryRtdb } from "./xseries-service-account";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -15,6 +16,35 @@ interface GoldenGooseEnv {
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 const clean = (value: unknown, max = 120) => typeof value === "string" ? value.trim().slice(0, max) : "";
+
+async function upsertGoldenGooseCommission(params: {
+  clickId: string; creatorId: string; offerKey: string; amountMinor: number;
+}) {
+  const recordId = "golden_goose_" + params.clickId;
+  const path = "commerce/commissions/" + recordId;
+  const existing = await queryRtdb(path) as { amount?: number; createdAt?: string } | null;
+  const amount = params.amountMinor > 0
+    ? params.amountMinor / 100
+    : Math.max(0, Number(existing?.amount || 0));
+  const record = {
+    id: recordId,
+    creatorId: params.creatorId,
+    orderId: params.clickId,
+    source: "golden-goose",
+    amount,
+    referralCode: params.offerKey,
+    status: "pending",
+    createdAt: existing?.createdAt || new Date().toISOString(),
+    currency: "NGN",
+    partner: "golden-goose",
+  };
+  await queryRtdb(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(record),
+  });
+  return record;
+}
 
 const GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID = "9c90282d8eeea3f1";
 const GOLDEN_GOOSE_AWOOF_HOST = "frwoezq.bid";
@@ -437,10 +467,6 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         diagnosticCode = "unmatched_click_id";
         diagnosticMessage = "This click ID is not present in XoraTV recorded creator clicks.";
         processingStatus = "unmatched";
-      } else if (isRetiredTestClick) {
-        diagnosticCode = "retired_test_offer";
-        diagnosticMessage = "This click belongs to the retired Golden Goose test offer. Its historical record is preserved, but no new commission is credited.";
-        processingStatus = "ignored";
       } else if (suppliedOfferId && suppliedOfferId !== String(click.prize_id || "")) {
         diagnosticCode = "offer_id_mismatch";
         diagnosticMessage = "The supplied p2 does not match the offer stored against this click.";
@@ -448,10 +474,6 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       } else if (!normalizedEvent) {
         diagnosticCode = "unknown_event_type";
         diagnosticMessage = "The click matched, but the callback did not contain a recognized conversion event.";
-        processingStatus = "needs_review";
-      } else if (!payoutValid) {
-        diagnosticCode = "invalid_or_missing_payout";
-        diagnosticMessage = "The click and event matched, but a valid non-negative profit value was not supplied.";
         processingStatus = "needs_review";
       } else if (normalizedEvent === "subscription_pending") {
         diagnosticCode = "subscription_pending";
@@ -461,7 +483,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         const eventKey = partnerEventId ? "gg:" + partnerEventId : "gg-no-id:" + requestId;
         const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted')")
           .bind(eventKey, partnerEventId || null, click.click_id, click.prize_id, effectiveEventType,
-            payoutText, clean(pick(["eup"]).value, 128) || null, campaignId || null,
+            payoutText || null, clean(pick(["eup"]).value, 128) || null, campaignId || null,
             clean(pick(["landing_id"]).value, 128) || null, clean(pick(["operator"]).value, 128) || null,
             clean(pick(["source"]).value, 128) || null, clean(pick(["site"]).value, 64) || null,
             clean(pick(["prelanding_id"]).value, 128) || null).run() as { meta?: { changes?: number } };
@@ -471,24 +493,28 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           diagnosticMessage = "This partner event ID has already been processed; no second conversion was created.";
           processingStatus = "duplicate";
         } else {
-          const payoutMinor = Math.round(payoutNumber * 100);
-          const updated = await db.prepare("UPDATE gg_clicks SET status = 'converted', mode = 'live', converted_at = CURRENT_TIMESTAMP, payout_minor = ?, currency = 'NGN' WHERE click_id = ? AND status = 'clicked'")
-            .bind(payoutMinor, click.click_id)
-            .run() as { meta?: { changes?: number } };
-          if (updated.meta?.changes) {
-            earningsCredited = true;
-            creatorCommissionMinor = Math.round(payoutMinor * 0.25);
-            await db.prepare("INSERT OR IGNORE INTO gg_postback_events (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status) VALUES (?, ?, ?, ?, ?, 'NGN', ?)")
-              .bind(eventKey, click.click_id, partnerEventId || null, effectiveEventType, payoutMinor, "converted").run();
-            diagnosticCode = "conversion_recorded";
-            diagnosticMessage = "The approved conversion matched the creator click and its payout has been recorded for creator earnings.";
-            processingStatus = "converted";
-          } else {
-            diagnosticCode = "click_already_processed";
-            diagnosticMessage = "This click has already been processed; no duplicate creator commission was added.";
-            processingStatus = "duplicate";
-            duplicate = true;
-          }
+          const payoutMinor = payoutValid ? Math.round(payoutNumber * 100) : 0;
+          const commissionMinor = payoutValid
+            ? Math.round(payoutMinor * 0.25)
+            : Math.round(Number((await queryRtdb("commerce/commissions/golden_goose_" + click.click_id) as { amount?: number } | null)?.amount || 0) * 100);
+          await upsertGoldenGooseCommission({
+            clickId: click.click_id,
+            creatorId: click.creator_id,
+            offerKey: click.offer_key,
+            amountMinor: commissionMinor,
+          });
+          await db.prepare("UPDATE gg_clicks SET status = 'converted', mode = 'live', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'NGN' WHERE click_id = ? AND status IN ('clicked','converted')")
+            .bind(payoutValid ? 1 : 0, payoutMinor, click.click_id).run();
+          earningsCredited = true;
+          creatorCommissionMinor = commissionMinor;
+          await db.prepare("INSERT OR IGNORE INTO gg_postback_events (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status) VALUES (?, ?, ?, ?, ?, 'NGN', ?)")
+            .bind(eventKey, click.click_id, partnerEventId || null, effectiveEventType, payoutValid ? payoutMinor : null,
+              payoutValid ? "converted" : "pending_payout").run();
+          diagnosticCode = payoutValid ? "conversion_recorded" : "conversion_recorded_pending_payout";
+          diagnosticMessage = payoutValid
+            ? "The approved conversion matched the creator click and its 25% commission was written to the creator earnings ledger."
+            : "The approved conversion matched the creator click and was written to the creator earnings ledger with zero commission until Golden Goose supplies a numeric payout.";
+          processingStatus = payoutValid ? "converted" : "pending_payout";
         }
       } else {
         diagnosticCode = "non_commission_event";
