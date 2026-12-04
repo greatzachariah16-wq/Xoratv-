@@ -490,7 +490,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           offerKey: click.offer_key,
           amountMinor: commissionMinor,
         });
-        await db.prepare("UPDATE gg_clicks SET status = 'converted', mode = 'live', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'NGN' WHERE click_id = ? AND status IN ('clicked','converted')")
+        await db.prepare("UPDATE gg_clicks SET status = 'converted', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'NGN' WHERE click_id = ? AND status IN ('clicked','converted')")
           .bind(payoutValid ? 1 : 0, payoutMinor, click.click_id).run();
         earningsCredited = true;
         creatorCommissionMinor = Math.round(Number(commissionRecord.amount || 0) * 100);
