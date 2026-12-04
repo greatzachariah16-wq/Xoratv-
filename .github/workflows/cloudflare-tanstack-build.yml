@@ -44,7 +44,8 @@ jobs:
         run: npm run cf:build
       - name: Preview Cloudflare Worker and test routes
         run: |
-          XORATV_SMOKE_TEST=1 npm run cf:preview -- --host 127.0.0.1 --port 8787 > /tmp/xoratv-cf-preview.log 2>&1 &
+          printf 'XORATV_SMOKE_TEST=1\n' > .dev.vars
+          npm run cf:preview -- --host 127.0.0.1 --port 8787 > /tmp/xoratv-cf-preview.log 2>&1 &
           PREVIEW_PID=$!
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
           READY=0
