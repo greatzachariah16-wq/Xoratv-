@@ -132,7 +132,7 @@ function GoldenGooseOffersAdmin() {
           <p className="mt-1 text-xs leading-5 text-muted-foreground">Paste this URL into the Golden Goose campaign’s postback / callback setting. It accepts GET or POST callbacks and records p1, p2, event_id, event, eup and profit.</p>
           <code className="mt-3 block break-all rounded-xl border border-border bg-background p-3 text-[11px] leading-5">{POSTBACK_URL}</code>
           <button type="button" onClick={() => { void navigator.clipboard?.writeText(POSTBACK_URL); setMessage("Postback endpoint copied."); }} className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold"><Copy className="size-3.5" />Copy postback URL</button>
-          <p className="mt-3 text-[10px] leading-5 text-muted-foreground">The endpoint currently stores callbacks as unverified. It does not credit creator earnings because the campaign’s callback authentication and exact event mapping have not yet been confirmed with Golden Goose.</p>
+          <p className="mt-3 text-[10px] leading-5 text-muted-foreground">XoraTV retains every callback and matches p1 and p2 to the recorded creator click and offer. Only recognized approved events with a valid numeric payout become conversions; unmatched, pending, duplicate or malformed callbacks do not create earnings.</p>
         </section>
 
 
