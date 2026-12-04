@@ -89,7 +89,7 @@ const unknown = await request("/gg/go/" + unknownId);
 assert(unknown.status === 404, "Unknown click should return 404; got " + unknown.status);
 console.log("PASS unknown click returns 404");
 
-const mismatchP1 = await request("/gg/go/" + validId + "?p1=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p2=" + prizeId);
+const mismatchP1 = await request("/gg/go/" + validId + "?p1=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p2=golden-goose-main");
 assert(mismatchP1.status === 400, "Mismatched p1 should return 400; got " + mismatchP1.status);
 const mismatchP2 = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=wrong-offer");
 assert(mismatchP2.status === 400, "Mismatched p2 should return 400; got " + mismatchP2.status);
