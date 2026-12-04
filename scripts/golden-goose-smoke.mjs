@@ -109,7 +109,7 @@ const duplicateBody = await duplicatePostback.json();
 assert(duplicateBody.duplicate === true && duplicateBody.diagnosticCode === "duplicate_partner_event", "Duplicate partner event should be identified");
 console.log("PASS duplicate partner event is acknowledged and diagnosed without reprocessing");
 
-const sparsePostback = await request("/api/webhooks/goldengoose?p1=" + mtnId + "&p2=awoof-win&event=conversion&profit=0.39");
+const sparsePostback = await request("/api/webhooks/goldengoose?p1=" + mtnId + "&event=conversion&profit=0.39");
 assert(sparsePostback.status === 202, "Sparse Golden Goose callback should be retained; got " + sparsePostback.status);
 const sparseBody = await sparsePostback.json();
 assert(sparseBody.diagnosticCode === "conversion_recorded" && sparseBody.clickMatched && sparseBody.offerIdInferred && sparseBody.earningsCredited, "Awoof Win callback should resolve its stored offer and record a verified conversion");
