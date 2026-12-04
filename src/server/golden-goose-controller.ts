@@ -263,7 +263,21 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const redirectUrl = new URL("/gg/go/" + clickId, url.origin);
       redirectUrl.searchParams.set("p1", clickId);
       redirectUrl.searchParams.set("p2", offer.offer_key);
-      return json({ ok: true, clickId, redirectUrl: redirectUrl.toString(), tracking: "p1_p2_pending_partner_confirmation" });
+
+      // Give creators two shareable choices: the XoraTV handoff page above,
+      // or a direct Golden Goose offer URL carrying the same p1/p2 attribution.
+      const directOfferUrl = new URL("https://" + goldenGooseHost(campaignId) + "/cl/" + encodeURIComponent(campaignId));
+      directOfferUrl.searchParams.set("force_https", "1");
+      directOfferUrl.searchParams.set("p1", clickId);
+      directOfferUrl.searchParams.set("p2", offer.offer_key);
+
+      return json({
+        ok: true,
+        clickId,
+        redirectUrl: redirectUrl.toString(),
+        directOfferUrl: directOfferUrl.toString(),
+        tracking: "p1_p2_pending_partner_confirmation",
+      });
     }
 
     if (path.startsWith("/api/gg/creator-clicks/") && request.method === "DELETE") {
