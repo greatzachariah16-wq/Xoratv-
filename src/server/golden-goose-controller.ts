@@ -179,6 +179,9 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       if (!click) {
         return new Response("Promotion link not found.", { status: 404, headers: { "Cache-Control": "no-store" } });
       }
+      if (click.offer_key === "golden-goose-test-offer" || click.mode === "test") {
+        return new Response("This Golden Goose test offer has been retired.", { status: 410, headers: { "Cache-Control": "no-store" } });
+      }
       if (click.link_revoked_at || !click.prize_id || !click.campaign_id) {
         return new Response("This creator promotion link is no longer available.", { status: 410, headers: { "Cache-Control": "no-store" } });
       }
