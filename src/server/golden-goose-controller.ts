@@ -501,7 +501,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const normalizedFields = {
         clickId: clickId || null, clickIdSource: clickField.key || null,
         offerId: resolvedOfferId || null, offerIdSource: offerField.key || (click?.prize_id ? "stored_click_record" : null),
-        suppliedOfferId: suppliedOfferId || null, storedPrizeId: click?.prize_id || null,
+        suppliedOfferId: suppliedOfferId || null, storedOfferId: click?.prize_id || null,
         event: effectiveEventType || null, normalizedEvent: normalizedEvent || null,
         payout: payoutText || null, partnerEventId: partnerEventId || null,
         dedupeStatus: partnerEventId ? "partner_event_id" : "xora_click_status",
