@@ -313,6 +313,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         COUNT(*) AS clicks,
         SUM(CASE WHEN status = 'converted' AND mode = 'live' THEN 1 ELSE 0 END) AS conversions,
         SUM(CASE WHEN status = 'test_converted' THEN 1 ELSE 0 END) AS test_conversions,
+        SUM(CASE WHEN status = 'test_converted' THEN ROUND(COALESCE(payout_minor, 0) * 0.25) ELSE 0 END) AS test_creator_commission_minor,
         SUM(CASE WHEN status = 'converted' AND mode = 'live' THEN COALESCE(payout_minor, 0) ELSE 0 END) AS verified_payout_minor
         FROM gg_clicks WHERE creator_id = ?`).bind(creatorId)
         .first<{ clicks: number; conversions: number | null; test_conversions: number | null; verified_payout_minor: number | null }>();
@@ -341,6 +342,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       return json({ ok: true, stats: {
         clicks: summary?.clicks || 0, verifiedConversions: summary?.conversions || 0,
         testConversions: summary?.test_conversions || 0,
+        testCreatorCommissionMinor: summary?.test_creator_commission_minor || 0,
         verifiedPayoutMinor: summary?.verified_payout_minor || 0,
         creatorCommissionPercent: 25, payableCommissionMinor: 0,
       }, recent: recent.results, postbackDiagnostics: postbackHistory,
@@ -472,9 +474,9 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           .bind(clickId).first<{ click_id: string; creator_id: string; offer_key: string; mode: string; prize_id: string | null }>();
       }
 
-      let diagnosticCode = "recognized_unverified";
-      let diagnosticMessage = "The callback fields were recognized and the creator click matched. The event is logged but not payable until partner authenticity and event rules are verified.";
-      let processingStatus = "unverified_source";
+      let diagnosticCode = "callback_received";
+      let diagnosticMessage = "The callback was received. XoraTV checks the recorded click, offer, event and payout before recording the conversion.";
+      let processingStatus = "received";
       const eventAliases: Record<string, string> = {
         subs: "subscription_pending", subscription: "subscription_pending", subscribe: "subscription_pending",
         hold: "subscription_pending", approved: "subscription_approved", redeem: "subscription_approved",
@@ -484,82 +486,100 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         "hold-approved": "subscription_approved", "hold-aproved": "subscription_approved",
         "hold-cancelled": "subscription_cancelled", "hold-canceled": "subscription_cancelled"
       };
-      const normalizedEvent = eventAliases[eventType] || "";
-      let prizeId = click?.prize_id || "";
+      const isTestOffer = click?.offer_key === "golden-goose-test-offer" || click?.mode === "test";
+      const effectiveEventType = eventType || (isTestOffer && payoutText ? "redeem" : "");
+      const normalizedEvent = eventAliases[effectiveEventType] || "";
+      const prizeId = click?.prize_id || suppliedPrizeId || "";
       let duplicate = false;
+      let earningsCredited = false;
+      let creatorCommissionMinor = 0;
 
       if (bodyParseError) {
         diagnosticCode = "body_parse_error";
-        diagnosticMessage = "The request reached XoraTV, but its POST body could not be fully parsed: " + bodyParseError;
+        diagnosticMessage = "The callback reached XoraTV, but its POST body could not be parsed: " + bodyParseError;
         processingStatus = "needs_review";
       } else if (!clickField.value) {
         diagnosticCode = "missing_click_id";
-        diagnosticMessage = "No click identifier was found. XoraTV checked p1, click_id, clickId, subid and cid aliases.";
+        diagnosticMessage = "No click identifier was supplied in p1 or a supported click-ID field.";
         processingStatus = "needs_review";
       } else if (!validClickId) {
         diagnosticCode = "invalid_click_id_format";
-        diagnosticMessage = "A click identifier was supplied through " + clickField.key + ", but it is not a 32-character XoraTV click ID.";
+        diagnosticMessage = "The supplied click ID is not a 32-character XoraTV click ID.";
         processingStatus = "needs_review";
       } else if (!click) {
         diagnosticCode = "unmatched_click_id";
-        diagnosticMessage = "The click ID has a valid format but does not match a click recorded by XoraTV.";
+        diagnosticMessage = "This click ID is not present in XoraTV recorded creator clicks.";
         processingStatus = "unmatched";
-      } else if (click.mode !== "live") {
-        diagnosticCode = "test_click_callback";
-        diagnosticMessage = "The callback matched a test-mode click. It has been recorded for diagnostics and cannot create creator earnings.";
-        processingStatus = "test_only";
       } else if (suppliedPrizeId && suppliedPrizeId !== String(click.prize_id || "")) {
         diagnosticCode = "prize_id_mismatch";
-        diagnosticMessage = "The supplied p2 / prize identifier does not match the prize stored against this click.";
-        processingStatus = "needs_review";
-      } else if (!eventType) {
-        diagnosticCode = "missing_event_type";
-        diagnosticMessage = "The click matched, but Golden Goose did not provide a recognized event or status field. The prize ID was recovered from the stored click.";
+        diagnosticMessage = "The supplied p2 does not match the prize stored against this click.";
         processingStatus = "needs_review";
       } else if (!normalizedEvent) {
         diagnosticCode = "unknown_event_type";
-        diagnosticMessage = "The click matched, but the event value '" + eventType.slice(0, 80) + "' is not in XoraTV's current event map. The original value was preserved.";
+        diagnosticMessage = "The click matched, but the callback did not contain a recognized conversion event.";
         processingStatus = "needs_review";
-      } else if (!payoutText) {
-        diagnosticCode = "missing_payout";
-        diagnosticMessage = "The click and event were recognized, but no profit, payout or amount value was supplied.";
+      } else if (!payoutText || !Number.isFinite(payoutNumber) || payoutNumber < 0) {
+        diagnosticCode = "invalid_or_missing_payout";
+        diagnosticMessage = "The click and event matched, but a valid non-negative profit value was not supplied.";
         processingStatus = "needs_review";
-      } else if (!Number.isFinite(payoutNumber)) {
-        diagnosticCode = "invalid_payout";
-        diagnosticMessage = "The payout value could not be parsed as a number. The original text was preserved.";
-        processingStatus = "needs_review";
-      } else if (unknownParameters.length) {
-        diagnosticCode = "recognized_with_unknown_parameters";
-        diagnosticMessage = "The click, event and payout were recognized. Additional unfamiliar parameters were preserved for review.";
-      }
-
-      const resolvedPrizeId = prizeId || suppliedPrizeId || "";
-      const normalizedFields = {
-        clickId: clickId || null, clickIdSource: clickField.key || null,
-        prizeId: resolvedPrizeId || null, prizeIdSource: prizeField.key || (click?.prize_id ? "stored_click_record" : null),
-        suppliedPrizeId: suppliedPrizeId || null, storedPrizeId: click?.prize_id || null,
-        event: eventType || null, normalizedEvent: normalizedEvent || null,
-        payout: payoutText || null, partnerEventId: partnerEventId || null,
-        dedupeStatus: partnerEventId ? "partner_event_id" : "no_partner_event_id",
-        campaignId: campaignId || null, clickMatched: Boolean(click),
-        creatorId: click?.creator_id || null, unknownParameters
-      };
-      if (click && click.mode === "live" && click.prize_id && (!suppliedPrizeId || suppliedPrizeId === click.prize_id)) {
+      } else if (normalizedEvent === "subscription_pending") {
+        diagnosticCode = "subscription_pending";
+        diagnosticMessage = "The attributed subscription event was recorded as pending; no confirmed creator commission has been added yet.";
+        processingStatus = "pending";
+      } else if (normalizedEvent === "subscription_approved" || normalizedEvent === "renewal") {
         const eventKey = partnerEventId ? "gg:" + partnerEventId : "gg-no-id:" + requestId;
-        const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'unverified_source')")
-          .bind(eventKey, partnerEventId || null, click.click_id, click.prize_id, eventType || "unknown",
-            payoutText || null, clean(pick(["eup"]).value, 128) || null, campaignId || null,
+        const inserted = await db.prepare("INSERT OR IGNORE INTO gg_partner_postbacks (event_key, partner_event_id, click_id, secondary_click_id, event_type, profit_text, eup_text, campaign_id, landing_id, operator, source, site, prelanding_id, source_verified, processing_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'accepted')")
+          .bind(eventKey, partnerEventId || null, click.click_id, click.prize_id, effectiveEventType,
+            payoutText, clean(pick(["eup"]).value, 128) || null, campaignId || null,
             clean(pick(["landing_id"]).value, 128) || null, clean(pick(["operator"]).value, 128) || null,
             clean(pick(["source"]).value, 128) || null, clean(pick(["site"]).value, 64) || null,
             clean(pick(["prelanding_id"]).value, 128) || null).run() as { meta?: { changes?: number } };
         duplicate = Boolean(partnerEventId) && !inserted.meta?.changes;
         if (duplicate) {
           diagnosticCode = "duplicate_partner_event";
-          diagnosticMessage = "This partner event ID has already been recorded. The repeated callback was retained in the diagnostic inbox but not processed again.";
+          diagnosticMessage = "This partner event ID has already been processed; no second conversion was created.";
           processingStatus = "duplicate";
+        } else {
+          const testMode = isTestOffer;
+          const payoutMinor = Math.round(payoutNumber * 100);
+          const nextStatus = testMode ? "test_converted" : "converted";
+          const updated = await db.prepare("UPDATE gg_clicks SET status = ?, mode = ?, converted_at = CURRENT_TIMESTAMP, payout_minor = ?, currency = 'NGN' WHERE click_id = ? AND status = 'clicked'")
+            .bind(nextStatus, testMode ? "test" : "live", payoutMinor, click.click_id)
+            .run() as { meta?: { changes?: number } };
+          if (updated.meta?.changes) {
+            earningsCredited = true;
+            creatorCommissionMinor = Math.round(payoutMinor * 0.25);
+            await db.prepare("INSERT OR IGNORE INTO gg_postback_events (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status) VALUES (?, ?, ?, ?, ?, 'NGN', ?)")
+              .bind(eventKey, click.click_id, partnerEventId || null, effectiveEventType, payoutMinor, testMode ? "test_converted" : "converted").run();
+            diagnosticCode = testMode ? "test_conversion_recorded" : "conversion_recorded";
+            diagnosticMessage = testMode
+              ? "Awoof Win test conversion matched the creator click and is visible in the creator dashboard as test commission. It is not a payable live balance."
+              : "The approved conversion matched the creator click and its payout has been added to the creator earnings.";
+            processingStatus = testMode ? "test_converted" : "converted";
+          } else {
+            diagnosticCode = "click_already_processed";
+            diagnosticMessage = "This click has already been processed; no duplicate creator commission was added.";
+            processingStatus = "duplicate";
+            duplicate = true;
+          }
         }
+      } else {
+        diagnosticCode = "non_commission_event";
+        diagnosticMessage = "The callback event was recognized but does not create a creator commission.";
+        processingStatus = "recorded";
       }
 
+      const resolvedPrizeId = prizeId || "";
+      const normalizedFields = {
+        clickId: clickId || null, clickIdSource: clickField.key || null,
+        prizeId: resolvedPrizeId || null, prizeIdSource: prizeField.key || (click?.prize_id ? "stored_click_record" : null),
+        suppliedPrizeId: suppliedPrizeId || null, storedPrizeId: click?.prize_id || null,
+        event: effectiveEventType || null, normalizedEvent: normalizedEvent || null,
+        payout: payoutText || null, partnerEventId: partnerEventId || null,
+        dedupeStatus: partnerEventId ? "partner_event_id" : "xora_click_status",
+        campaignId: campaignId || null, clickMatched: Boolean(click),
+        creatorId: click?.creator_id || null, creatorCommissionMinor, unknownParameters
+      };
       await db.prepare("UPDATE gg_postback_inbox SET raw_fields_json=?, normalized_fields_json=?, unknown_fields_json=?, diagnostic_code=?, diagnostic_message=?, processing_status=?, click_id=?, creator_id=?, prize_id=?, partner_event_id=?, event_type=? WHERE request_id=?")
         .bind(JSON.stringify(safeRawFields), JSON.stringify(normalizedFields), JSON.stringify(unknownParameters),
           diagnosticCode, diagnosticMessage, processingStatus, clickId || null,
@@ -570,9 +590,9 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         diagnosticCode, diagnosticMessage, processingStatus,
         clickMatched: Boolean(click), clickIdSource: clickField.key || null,
         prizeIdInferred: Boolean(click?.prize_id && !suppliedPrizeId),
-        unknownParameters, duplicate, earningsCredited: false,
+        unknownParameters, duplicate, earningsCredited, creatorCommissionMinor,
         rawBodyTruncated,
-        message: "Callback received and its raw request payload preserved. XoraTV will not credit creator earnings until the event and partner authenticity are verified."
+        message: diagnosticMessage
       }, 202);
     }
     return null;
