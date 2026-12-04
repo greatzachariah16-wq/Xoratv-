@@ -93,10 +93,10 @@ console.log("PASS mismatched p1/p2 return 400");
 const postback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=" + prizeId + "&event=conversion&event_id=gg-smoke-event&profit=0.39");
 assert(postback.status === 202, "Valid postback should return 202; got " + postback.status);
 const postbackBody = await postback.json();
-assert(postbackBody.processingStatus === "unverified_source" && postbackBody.earningsCredited === false, "Postback verification/credit behavior changed");
+assert(postbackBody.processingStatus === "test_converted" && postbackBody.earningsCredited === true && postbackBody.creatorCommissionMinor === 10, "Awoof Win test conversion should create a visible test commission");
 const logged = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT processing_status FROM gg_partner_postbacks WHERE event_key = 'gg:gg-smoke-event'"], { encoding: "utf8" });
-assert(logged.includes("unverified_source"), "Postback event was not logged as unverified_source");
-console.log("PASS postback returns 202 and logs unverified_source without crediting earnings");
+assert(logged.includes("accepted"), "Postback event should be recorded as accepted after attribution and event validation");
+console.log("PASS approved Awoof Win test callback records creator test commission");
 
 const duplicatePostback = await request("/api/webhooks/goldengoose?p1=" + validId + "&p2=" + prizeId + "&event=conversion&event_id=gg-smoke-event&profit=0.39");
 assert(duplicatePostback.status === 202, "Duplicate callback should still be acknowledged; got " + duplicatePostback.status);
@@ -104,11 +104,11 @@ const duplicateBody = await duplicatePostback.json();
 assert(duplicateBody.duplicate === true && duplicateBody.diagnosticCode === "duplicate_partner_event", "Duplicate partner event should be identified");
 console.log("PASS duplicate partner event is acknowledged and diagnosed without reprocessing");
 
-const sparsePostback = await request("/api/webhooks/goldengoose?p1=" + validId + "&profit=0.39");
+const sparsePostback = await request("/api/webhooks/goldengoose?p1=" + mtnId + "&profit=0.39");
 assert(sparsePostback.status === 202, "Sparse Golden Goose callback should be retained; got " + sparsePostback.status);
 const sparseBody = await sparsePostback.json();
-assert(sparseBody.diagnosticCode === "missing_event_type" && sparseBody.clickMatched && sparseBody.prizeIdInferred, "Sparse p1/profit callback should infer prize and explain missing event");
-console.log("PASS p1/profit-only callback is retained and diagnosed");
+assert(sparseBody.diagnosticCode === "test_conversion_recorded" && sparseBody.clickMatched && sparseBody.prizeIdInferred && sparseBody.earningsCredited, "Awoof Win test callback should use its stored offer and p1/profit to record test commission");
+console.log("PASS p1/profit-only Awoof Win test callback records creator test commission");
 
 const aliasPostback = await request("/api/webhooks/goldengoose?click_id=" + validId + "&offer_id=" + prizeId + "&event_type=subscription&payout=0.39&vendor_extra=sample&password=secret-value");
 assert(aliasPostback.status === 202, "Alias callback should be accepted for diagnosis; got " + aliasPostback.status);
