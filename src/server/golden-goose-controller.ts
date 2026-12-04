@@ -1,6 +1,6 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { verifyAdminSession } from "./admin-auth";
-import { queryRtdb } from "./xseries-service-account";
+import { getLocalStore, queryRtdb } from "./xseries-service-account";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -11,6 +11,7 @@ interface D1Statement {
 interface D1Database { prepare(sql: string): D1Statement; }
 interface GoldenGooseEnv {
   XORATV_XSERIES_DB?: D1Database;
+  XORATV_SMOKE_TEST?: string;
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -19,10 +20,14 @@ const clean = (value: unknown, max = 120) => typeof value === "string" ? value.t
 
 async function upsertGoldenGooseCommission(params: {
   clickId: string; creatorId: string; offerKey: string; amountMinor: number | null;
+  smokeTest?: boolean;
 }) {
   const recordId = "golden_goose_" + params.clickId;
   const path = "commerce/commissions/" + recordId;
-  const existing = await queryRtdb(path) as { amount?: number; createdAt?: string } | null;
+  const localStore = getLocalStore();
+  const existing = (params.smokeTest
+    ? localStore.get(path)
+    : await queryRtdb(path)) as { amount?: number; createdAt?: string } | null;
   const amount = params.amountMinor === null
     ? Math.max(0, Number(existing?.amount || 0))
     : Math.max(0, params.amountMinor) / 100;
@@ -38,11 +43,15 @@ async function upsertGoldenGooseCommission(params: {
     currency: "NGN",
     partner: "golden-goose",
   };
-  await queryRtdb(path, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(record),
-  });
+  if (params.smokeTest) {
+    localStore.set(path, record);
+  } else {
+    await queryRtdb(path, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(record),
+    });
+  }
   return record;
 }
 
@@ -536,6 +545,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           creatorId: click.creator_id,
           offerKey: click.offer_key,
           amountMinor: commissionMinor,
+          smokeTest: env.XORATV_SMOKE_TEST === "1",
         });
         await db.prepare("UPDATE gg_clicks SET status = 'converted', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'NGN' WHERE click_id = ? AND status IN ('clicked','converted')")
           .bind(payoutValid ? 1 : 0, payoutMinor, click.click_id).run();
