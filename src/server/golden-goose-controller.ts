@@ -278,7 +278,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           requestId: row.request_id, receivedAt: row.received_at,
           diagnosticCode: row.diagnostic_code, diagnosticMessage: row.diagnostic_message,
           processingStatus: row.processing_status, clickId: row.click_id,
-          eventType: row.event_type, prizeId: row.prize_id,
+          eventType: row.event_type, offerId: row.prize_id,
           partnerEventId: row.partner_event_id, unknownParameters, rawFields, normalizedFields,
           rawBodyTruncated: row.raw_body_truncated === 1,
         };
