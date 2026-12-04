@@ -551,9 +551,11 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
             creatorCommissionMinor = Math.round(payoutMinor * 0.25);
             await db.prepare("INSERT OR IGNORE INTO gg_postback_events (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status) VALUES (?, ?, ?, ?, ?, 'NGN', ?)")
               .bind(eventKey, click.click_id, partnerEventId || null, effectiveEventType, payoutMinor, testMode ? "test_converted" : "converted").run();
-            diagnosticCode = testMode ? "test_conversion_recorded" : "conversion_recorded";
+            diagnosticCode = testMode ? (payoutValid ? "test_conversion_recorded" : "test_conversion_received_no_payout") : "conversion_recorded";
             diagnosticMessage = testMode
-              ? "Awoof Win test conversion matched the creator click and is visible in the creator dashboard as test commission. It is not a payable live balance."
+              ? (payoutValid
+                ? "Awoof Win test conversion matched the creator click and is visible in the creator dashboard as test commission. It is not a payable live balance."
+                : "Awoof Win test conversion matched the creator click and is visible in the creator dashboard. Golden Goose did not send a numeric profit value, so the test commission is ₦0 until a numeric payout callback arrives.")
               : "The approved conversion matched the creator click and its payout has been added to the creator earnings.";
             processingStatus = testMode ? "test_converted" : "converted";
           } else {
