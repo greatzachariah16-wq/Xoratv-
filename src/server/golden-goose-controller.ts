@@ -363,13 +363,13 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         return { value: "", key: "" };
       };
       const clickField = pick(["p1", "click_id", "clickid", "subid", "sub_id", "cid"]);
-      const prizeField = pick(["p2", "prize_id", "prizeid", "special_prize_id", "specialprizeid", "offer_id", "offerid"]);
+      const offerField = pick(["p2", "prize_id", "prizeid", "special_prize_id", "specialprizeid", "offer_id", "offerid"]);
       const eventField = pick(["event", "event_type", "eventtype", "status", "action", "type"]);
       const payoutField = pick(["profit", "payout", "amount", "revenue", "commission"]);
       const partnerIdField = pick(["event_id", "eventid", "transaction_id", "transactionid", "txid", "conversion_id"]);
       const campaignField = pick(["campaign_id", "campaignid"]);
       const clickId = clean(clickField.value, 64).toLowerCase();
-      const suppliedPrizeId = clean(prizeField.value, 100);
+      const suppliedOfferId = clean(offerField.value, 100);
       const eventType = clean(eventField.value, 80).toLowerCase();
       const payoutText = clean(payoutField.value, 32);
       const partnerEventId = clean(partnerIdField.value, 128);
@@ -418,7 +418,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const payoutValid = Boolean(payoutText) && Number.isFinite(payoutNumber) && payoutNumber >= 0;
       const effectiveEventType = eventType;
       const normalizedEvent = eventAliases[effectiveEventType] || "";
-      const prizeId = click?.prize_id || suppliedPrizeId || "";
+      const offerId = click?.prize_id || suppliedOfferId || "";
       let duplicate = false;
       let earningsCredited = false;
       let creatorCommissionMinor = 0;
@@ -443,7 +443,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         diagnosticCode = "retired_test_offer";
         diagnosticMessage = "This click belongs to the retired Golden Goose test offer. Its historical record is preserved, but no new commission is credited.";
         processingStatus = "ignored";
-      } else if (suppliedPrizeId && suppliedPrizeId !== String(click.prize_id || "")) {
+      } else if (suppliedOfferId && suppliedOfferId !== String(click.prize_id || "")) {
         diagnosticCode = "offer_id_mismatch";
         diagnosticMessage = "The supplied p2 does not match the offer stored against this click.";
         processingStatus = "needs_review";
@@ -498,11 +498,11 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         processingStatus = "recorded";
       }
 
-      const resolvedPrizeId = prizeId || "";
+      const resolvedOfferId = offerId || "";
       const normalizedFields = {
         clickId: clickId || null, clickIdSource: clickField.key || null,
-        prizeId: resolvedPrizeId || null, prizeIdSource: prizeField.key || (click?.prize_id ? "stored_click_record" : null),
-        suppliedPrizeId: suppliedPrizeId || null, storedPrizeId: click?.prize_id || null,
+        offerId: resolvedOfferId || null, offerIdSource: offerField.key || (click?.prize_id ? "stored_click_record" : null),
+        suppliedOfferId: suppliedOfferId || null, storedPrizeId: click?.prize_id || null,
         event: effectiveEventType || null, normalizedEvent: normalizedEvent || null,
         payout: payoutText || null, partnerEventId: partnerEventId || null,
         dedupeStatus: partnerEventId ? "partner_event_id" : "xora_click_status",
@@ -512,13 +512,13 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       await db.prepare("UPDATE gg_postback_inbox SET raw_fields_json=?, normalized_fields_json=?, unknown_fields_json=?, diagnostic_code=?, diagnostic_message=?, processing_status=?, click_id=?, creator_id=?, prize_id=?, partner_event_id=?, event_type=? WHERE request_id=?")
         .bind(JSON.stringify(safeRawFields), JSON.stringify(normalizedFields), JSON.stringify(unknownParameters),
           diagnosticCode, diagnosticMessage, processingStatus, clickId || null,
-          click?.creator_id || null, resolvedPrizeId || null, partnerEventId || null, eventType || null, requestId).run();
+          click?.creator_id || null, resolvedOfferId || null, partnerEventId || null, eventType || null, requestId).run();
 
       return json({
         ok: true, received: true, accepted: true, requestId,
         diagnosticCode, diagnosticMessage, processingStatus,
         clickMatched: Boolean(click), clickIdSource: clickField.key || null,
-        prizeIdInferred: Boolean(click?.prize_id && !suppliedPrizeId),
+        offerIdInferred: Boolean(click?.prize_id && !suppliedOfferId),
         unknownParameters, duplicate, earningsCredited, creatorCommissionMinor,
         rawBodyTruncated,
         message: diagnosticMessage
