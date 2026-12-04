@@ -8,7 +8,7 @@ const mtnId = "44444444444444444444444444444444";
 const noProfitId = "55555555555555555555555555555555";
 const unknownId = "99999999999999999999999999999999";
 const prizeId = "golden-goose-smoke-prize";
-const specialPrizeId = "special </script><script>alert(1)</script>";
+const unsafeOfferId = "special </script><script>alert(1)</script>";
 const campaignId = "campaign<&>";
 const sqlString = value => "'" + String(value).replace(/'/g, "''") + "'";
 
@@ -31,7 +31,7 @@ seed(`
   VALUES
     (${sqlString(validId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',NULL),
     (${sqlString(revokedId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',CURRENT_TIMESTAMP),
-    (${sqlString(specialId)},'smoke-creator','golden-goose-main','clicked','live',${sqlString(specialPrizeId)},${sqlString(campaignId)},NULL),
+    (${sqlString(specialId)},'smoke-creator','golden-goose-main','clicked','live',${sqlString(unsafeOfferId)},${sqlString(campaignId)},NULL),
     (${sqlString(mtnId)},'smoke-creator','awoof-win','clicked','live','awoof-win','9c90282d8eeea3f1',NULL),
     (${sqlString(noProfitId)},'smoke-creator','golden-goose-test-offer','clicked','test','golden-goose-test-offer','9c90282d8eeea3f1',NULL);
 `);
@@ -69,7 +69,7 @@ assert(!specialHtml.includes("</script><script>alert(1)</script>"), "Special cha
 const specialHref = specialHtml.match(/id="manual-offer" href="([^"]+)"/);
 assert(specialHref, "Special-character manual offer href missing");
 const specialDestination = new URL(specialHref[1].replace(/&amp;/g, "&"));
-assert(specialDestination.searchParams.get("p2") === specialPrizeId, "Special-character p2 was not preserved safely");
+assert(specialDestination.searchParams.get("p2") === unsafeOfferId, "Offer identifier containing special characters was not preserved safely");
 assert(specialDestination.pathname.endsWith(encodeURIComponent(campaignId)), "Special-character campaign path was not URL-encoded");
 assert(specialHtml.includes("Open offer"), "Special-character destination lost manual fallback");
 console.log("PASS special-character HTML/JS escaping");
