@@ -87,7 +87,6 @@ async function ensureTables(db: D1Database) {
       deleted_at=NULL, updated_at=CURRENT_TIMESTAMP`).run();
   // Retire the old fixture without deleting historical clicks or callbacks.
   await db.prepare("UPDATE gg_offers SET is_active=0, deleted_at=COALESCE(deleted_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE offer_key='golden-goose-test-offer'").run();
-  await db.prepare("UPDATE gg_prizes SET status='retired', updated_at=CURRENT_TIMESTAMP WHERE prize_id='golden-goose-test-offer'").run().catch(() => undefined);
 }
 
 function newClickId(): string {
