@@ -316,7 +316,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         SUM(CASE WHEN status = 'test_converted' THEN ROUND(COALESCE(payout_minor, 0) * 0.25) ELSE 0 END) AS test_creator_commission_minor,
         SUM(CASE WHEN status = 'converted' AND mode = 'live' THEN COALESCE(payout_minor, 0) ELSE 0 END) AS verified_payout_minor
         FROM gg_clicks WHERE creator_id = ?`).bind(creatorId)
-        .first<{ clicks: number; conversions: number | null; test_conversions: number | null; verified_payout_minor: number | null }>();
+        .first<{ clicks: number; conversions: number | null; test_conversions: number | null; test_creator_commission_minor: number | null; verified_payout_minor: number | null }>();
       const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
         .bind(creatorId).all<{ click_id: string; offer_key: string; status: string; mode: string; created_at: string; converted_at: string | null }>();
       const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json, i.raw_body_truncated FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50")
