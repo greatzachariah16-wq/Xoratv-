@@ -174,8 +174,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
     if (path.startsWith("/gg/go/") && request.method === "GET") {
       const clickId = clean(path.slice("/gg/go/".length), 64).toLowerCase();
       if (!/^[a-f0-9]{32}$/.test(clickId)) return new Response("Promotion link not found.", { status: 404 });
-      const click = await db.prepare("SELECT click_id, offer_key, prize_id, campaign_id, link_revoked_at FROM gg_clicks WHERE click_id = ? LIMIT 1")
-        .bind(clickId).first<{ click_id: string; offer_key: string; prize_id: string | null; campaign_id: string | null; link_revoked_at: string | null }>();
+      const click = await db.prepare("SELECT click_id, offer_key, prize_id, campaign_id, link_revoked_at, mode FROM gg_clicks WHERE click_id = ? LIMIT 1")
+        .bind(clickId).first<{ click_id: string; offer_key: string; prize_id: string | null; campaign_id: string | null; link_revoked_at: string | null; mode: string }>();
       if (!click) {
         return new Response("Promotion link not found.", { status: 404, headers: { "Cache-Control": "no-store" } });
       }
