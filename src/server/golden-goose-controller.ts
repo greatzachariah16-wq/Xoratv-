@@ -18,14 +18,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const clean = (value: unknown, max = 120) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
 async function upsertGoldenGooseCommission(params: {
-  clickId: string; creatorId: string; offerKey: string; amountMinor: number;
+  clickId: string; creatorId: string; offerKey: string; amountMinor: number | null;
 }) {
   const recordId = "golden_goose_" + params.clickId;
   const path = "commerce/commissions/" + recordId;
   const existing = await queryRtdb(path) as { amount?: number; createdAt?: string } | null;
-  const amount = params.amountMinor > 0
-    ? params.amountMinor / 100
-    : Math.max(0, Number(existing?.amount || 0));
+  const amount = params.amountMinor === null
+    ? Math.max(0, Number(existing?.amount || 0))
+    : Math.max(0, params.amountMinor) / 100;
   const record = {
     id: recordId,
     creatorId: params.creatorId,
@@ -493,10 +493,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           processingStatus = "duplicate";
         } else {
           const payoutMinor = payoutValid ? Math.round(payoutNumber * 100) : 0;
-          const commissionMinor = payoutValid
-            ? Math.round(payoutMinor * 0.25)
-            : Math.round(Number((await queryRtdb("commerce/commissions/golden_goose_" + click.click_id) as { amount?: number } | null)?.amount || 0) * 100);
-          await upsertGoldenGooseCommission({
+          const commissionMinor = payoutValid ? Math.round(payoutMinor * 0.25) : null;
+          const commissionRecord = await upsertGoldenGooseCommission({
             clickId: click.click_id,
             creatorId: click.creator_id,
             offerKey: click.offer_key,
@@ -505,7 +503,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           await db.prepare("UPDATE gg_clicks SET status = 'converted', mode = 'live', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'NGN' WHERE click_id = ? AND status IN ('clicked','converted')")
             .bind(payoutValid ? 1 : 0, payoutMinor, click.click_id).run();
           earningsCredited = true;
-          creatorCommissionMinor = commissionMinor;
+          creatorCommissionMinor = Math.round(Number(commissionRecord.amount || 0) * 100);
           await db.prepare("INSERT OR IGNORE INTO gg_postback_events (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status) VALUES (?, ?, ?, ?, ?, 'NGN', ?)")
             .bind(eventKey, click.click_id, partnerEventId || null, effectiveEventType, payoutValid ? payoutMinor : null,
               payoutValid ? "converted" : "pending_payout").run();
