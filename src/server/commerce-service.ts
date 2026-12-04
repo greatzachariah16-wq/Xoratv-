@@ -1603,7 +1603,7 @@ export async function createCreatorPromotionLink(params: { creatorId: string; se
 }
 
 export async function getCreatorPromotionLinks(creatorId: string): Promise<CreatorPromotionLink[]> {
-  // Retired prize tokens remain stored for audit/history, but are not exposed
+  // Legacy promotion tokens remain stored for audit/history, but are not exposed
   // in the creator workspace or accepted as active promotions.
   const links = await readPromotionLinks();
   return links.filter((link) => link.creatorId === creatorId && link.status !== "revoked" && String(link.service) !== "special-prize")
