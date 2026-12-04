@@ -34,11 +34,11 @@ console.log("PASS retired Special Prizes API is no longer mounted");
 seed(`
   INSERT OR REPLACE INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,link_revoked_at,is_share_seed)
   VALUES
-    (${sqlString(validId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',NULL),
-    (${sqlString(revokedId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',CURRENT_TIMESTAMP),
-    (${sqlString(specialId)},'smoke-creator','golden-goose-main','clicked','live',${sqlString(unsafeOfferId)},${sqlString(campaignId)},NULL),
-    (${sqlString(mtnId)},'smoke-creator','awoof-win','clicked','live','awoof-win','9c90282d8eeea3f1',NULL),
-    (${sqlString(noProfitId)},'smoke-creator','golden-goose-test-offer','clicked','test','golden-goose-test-offer','9c90282d8eeea3f1',NULL),
+    (${sqlString(validId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',NULL,0),
+    (${sqlString(revokedId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',CURRENT_TIMESTAMP,0),
+    (${sqlString(specialId)},'smoke-creator','golden-goose-main','clicked','live',${sqlString(unsafeOfferId)},${sqlString(campaignId)},NULL,0),
+    (${sqlString(mtnId)},'smoke-creator','awoof-win','clicked','live','awoof-win','9c90282d8eeea3f1',NULL,0),
+    (${sqlString(noProfitId)},'smoke-creator','golden-goose-test-offer','clicked','test','golden-goose-test-offer','9c90282d8eeea3f1',NULL,0),
     (${sqlString(shareId)},'smoke-creator','awoof-win','share_link','live','awoof-win','9c90282d8eeea3f1',NULL,1),
     (${sqlString(revokedShareId)},'smoke-creator','awoof-win','share_link','live','awoof-win','9c90282d8eeea3f1',CURRENT_TIMESTAMP,1);
 `);
@@ -69,21 +69,21 @@ assert(awoofDestination.searchParams.get("p1") === mtnId, "Awoof Win p1 creator 
 assert(awoofDestination.searchParams.get("p2") === "awoof-win", "Awoof Win p2 offer key missing");
 console.log("PASS Awoof Win ordinary offer uses frwoezq.bid with p1 and offer-key p2");
 
-const directVisitOne = await request("/gg/direct/" + shareId);
+const directVisitOne = await request("/gg/direct/" + shareId, { redirect: "manual" });
 assert(directVisitOne.status === 302, "Direct share URL should redirect to Golden Goose; got " + directVisitOne.status);
 const directOne = new URL(directVisitOne.headers.get("location"));
 assert(directOne.hostname === "frwoezq.bid", "Direct share should use the configured Golden Goose campaign host");
 assert(directOne.searchParams.get("p2") === "awoof-win", "Direct share should preserve the selected offer key in p2");
-const directVisitTwo = await request("/gg/direct/" + shareId);
+const directVisitTwo = await request("/gg/direct/" + shareId, { redirect: "manual" });
 assert(directVisitTwo.status === 302, "Second direct share visit should redirect; got " + directVisitTwo.status);
 const directTwo = new URL(directVisitTwo.headers.get("location"));
 assert(directTwo.searchParams.get("p1") && directTwo.searchParams.get("p1") !== directOne.searchParams.get("p1"), "Every direct visitor must receive a unique p1 click ID");
 assert(directTwo.searchParams.get("p2") === "awoof-win", "Second visitor should retain the same p2 offer key");
-const pageVisit = await request("/gg/share-page/" + shareId);
+const pageVisit = await request("/gg/share-page/" + shareId, { redirect: "manual" });
 assert(pageVisit.status === 302, "XoraTV page share should mint a click and redirect to the handoff page");
 const pageLocation = new URL(pageVisit.headers.get("location"), base);
 assert(pageLocation.pathname.startsWith("/gg/go/") && pageLocation.searchParams.get("p1") && pageLocation.searchParams.get("p2") === "awoof-win", "XoraTV page share should pass its newly minted p1 and offer-key p2 to the handoff page");
-const revokedShare = await request("/gg/direct/" + revokedShareId);
+const revokedShare = await request("/gg/direct/" + revokedShareId, { redirect: "manual" });
 assert(revokedShare.status === 410, "Revoked reusable share link should return 410");
 console.log("PASS reusable direct and XoraTV share URLs mint unique p1 per visit and preserve p2; revoked share links are blocked");
 
