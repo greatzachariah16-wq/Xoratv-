@@ -182,7 +182,7 @@ export const ADMIN_SECTIONS: AdminSectionItem[] = [
     category: "growth",
     description: "Manage creator promotion campaigns, link retirement and partner postback settings.",
     icon: Link2,
-    href: "/admin/commerce/special-prizes",
+    href: "/admin/commerce/golden-goose-offers",
     accentColor: "text-amber-500",
     badge: "Creators",
   },

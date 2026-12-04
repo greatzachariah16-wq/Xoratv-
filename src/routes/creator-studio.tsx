@@ -421,8 +421,7 @@ function CourseShelf({courses,isOwner=true}:{courses:any[];isOwner?:boolean}){re
 
 
 function GoldenGoosePanel(){
-  const [offerKey,setOfferKey]=useState("golden-goose-test-offer");
-  const [specialPrizeId,setSpecialPrizeId]=useState("golden-goose-test-offer");
+  const [offerKey,setOfferKey]=useState("");
   const [liveLinkUrl,setLiveLinkUrl]=useState("");
   const [busy,setBusy]=useState("");
   const [message,setMessage]=useState("");
@@ -430,22 +429,19 @@ function GoldenGoosePanel(){
     queryKey:["golden-goose","offers"],
     queryFn:()=>commerceFetch<{ok:true;offers:Array<{offerKey:string;title:string;campaignCode:string;active:boolean}>}>("/api/gg/offers"),
   });
-  const {data:prizesData}=useQuery({
-    queryKey:["golden-goose","special-prizes"],
-    queryFn:()=>commerceFetch<{ok:true;prizes:Array<{id:string;title:string;campaignId:string}>}>("/api/gg/prizes"),
-  });
   const {data:statsData,refetch:refetchStats}=useQuery({
     queryKey:["golden-goose","creator-stats"],
-    queryFn:()=>commerceFetch<{ok:true;stats:{clicks:number;verifiedConversions:number;testConversions:number;testCreatorCommissionMinor:number;verifiedPayoutMinor:number;creatorCommissionPercent:number;payableCommissionMinor:number};recent:Array<{click_id:string;offer_key:string;status:string;mode:string;created_at:string;link_revoked_at?:string|null;campaign_id?:string|null}>;postbackDiagnostics?:Array<{requestId:string;receivedAt:string;diagnosticCode:string;diagnosticMessage:string;processingStatus:string;clickId:string;eventType:string|null;prizeId:string|null;partnerEventId:string|null;unknownParameters:string[];rawFields:Record<string,string>;normalizedFields:Record<string,unknown>;rawBodyTruncated?:boolean}>;callbackInboxSummary?:{received:number;needsReview:number}}>("/api/gg/creator-stats"),
+    queryFn:()=>commerceFetch<{ok:true;stats:{clicks:number;verifiedConversions:number;verifiedPayoutMinor:number;creatorCommissionPercent:number;payableCommissionMinor:number};recent:Array<{click_id:string;offer_key:string;status:string;mode:string;created_at:string;link_revoked_at?:string|null;campaign_id?:string|null}>;postbackDiagnostics?:Array<{requestId:string;receivedAt:string;diagnosticCode:string;diagnosticMessage:string;processingStatus:string;clickId:string;eventType:string|null;offerId:string|null;partnerEventId:string|null;unknownParameters:string[];rawFields:Record<string,string>;normalizedFields:Record<string,unknown>;rawBodyTruncated?:boolean}>;callbackInboxSummary?:{received:number;needsReview:number}}>("/api/gg/creator-stats"),
     refetchInterval:15000,
   });
   const offers=offersData?.offers||[];
   const activeOffers=offers.filter((offer)=>offer.active);
-  const activePrizes=prizesData?.prizes||[];
   async function createClick(){
     setBusy("live");setMessage("");setLiveLinkUrl("");
     try{
-      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey,specialPrizeId,mode:"live"})});
+      const selectedOfferKey=offerKey||activeOffers[0]?.offerKey||"";
+      if(!selectedOfferKey)throw new Error("No active Golden Goose offers are available.");
+      const result=await commerceFetch<{ok:true;clickId:string;redirectUrl:string}>("/api/gg/click",{method:"POST",body:JSON.stringify({offerKey:selectedOfferKey})});
       setLiveLinkUrl(result.redirectUrl);
       setMessage("Affiliate link created. Copy it and share it with your audience.");
       await refetchStats();
@@ -472,12 +468,10 @@ function GoldenGoosePanel(){
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
       <Metric label="Clicks" value={stats?.clicks||0}/>
       <Metric label="Verified conversions" value={stats?.verifiedConversions||0}/>
-      <Metric label="Test conversions" value={stats?.testConversions||0}/>
-       <Metric label="Test creator commission" value={`₦${((stats?.testCreatorCommissionMinor||0)/100).toFixed(2)}`}/>
       <Metric label="Creator commission" value={`${stats?.creatorCommissionPercent??25}%`}/>
     </div>
     <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
-      <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Golden Goose callback inbox</h3><p className="mt-1 text-[11px] text-muted-foreground">Every callback is retained. Matched approved conversions update your activity; the Awoof Win test offer appears separately as test commission.</p></div><button type="button" onClick={()=>void refetchStats()} className="shrink-0 text-xs font-semibold text-primary">Refresh</button></div>
+      <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Golden Goose callback inbox</h3><p className="mt-1 text-[11px] text-muted-foreground">Every callback is retained. Matched approved conversions update your activity and verified live conversions are counted.</p></div><button type="button" onClick={()=>void refetchStats()} className="shrink-0 text-xs font-semibold text-primary">Refresh</button></div>
       <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-xl bg-background p-3"><p className="text-[10px] text-muted-foreground">Callbacks received</p><p className="mt-1 text-lg font-semibold tabular-nums">{statsData?.callbackInboxSummary?.received??0}</p></div><div className="rounded-xl bg-background p-3"><p className="text-[10px] text-muted-foreground">Needs review / unmatched</p><p className="mt-1 text-lg font-semibold tabular-nums">{statsData?.callbackInboxSummary?.needsReview??0}</p></div></div>
     </section>
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-card">
@@ -488,7 +482,7 @@ function GoldenGoosePanel(){
       {statsData?.postbackDiagnostics?.length?<div className="mt-3 space-y-2">{statsData.postbackDiagnostics.map((item)=><article key={item.requestId} className="rounded-xl border border-border bg-background p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-semibold uppercase tracking-wide">{item.diagnosticCode.replaceAll("_"," ")}</span><span className="rounded-full border border-border px-2 py-1 text-[10px] font-medium">{item.processingStatus}</span></div>
         <p className="mt-2 text-xs leading-5 text-foreground/85">{item.diagnosticMessage}</p>
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground"><span>{new Date(item.receivedAt).toLocaleString()}</span><span>Click {item.clickId.slice(0,10)}…</span>{item.eventType?<span>Event: {item.eventType}</span>:null}{item.prizeId?<span>Special Prize: {item.prizeId}</span>:null}{item.partnerEventId?<span>Partner event: {item.partnerEventId}</span>:null}</div>
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground"><span>{new Date(item.receivedAt).toLocaleString()}</span><span>Click {item.clickId.slice(0,10)}…</span>{item.eventType?<span>Event: {item.eventType}</span>:null}{item.offerId?<span>Offer ID: {item.offerId}</span>:null}{item.partnerEventId?<span>Partner event: {item.partnerEventId}</span>:null}</div>
         {item.unknownParameters?.length?<p className="mt-2 break-words text-[10px] text-amber-700 dark:text-amber-300">Unfamiliar fields: {item.unknownParameters.join(", ")}</p>:null}
         {item.rawBodyTruncated?<p className="mt-2 text-[10px] text-amber-700 dark:text-amber-300">The raw request body exceeded the 256 KiB retention limit and was truncated.</p>:null}
         <details className="mt-3 rounded-lg border border-border bg-muted/20 p-3">
@@ -501,21 +495,19 @@ function GoldenGoosePanel(){
       </article>)}</div>:<p className="mt-3 rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">No partner callbacks have been associated with your clicks yet. When one arrives, XoraTV will show what it recognized and what needs attention.</p>}
     </section>
     <div className="rounded-2xl border border-border bg-surface p-5 shadow-card space-y-3">
-      <div><h3 className="text-sm font-semibold">Choose an affiliate offer</h3><p className="mt-1 text-xs text-muted-foreground">Select an active Golden Goose campaign and the matching XoraTV Special Prize. Each link gets its own click ID (p1) and carries the selected Special Prize ID (p2).</p></div>
-      <select value={offerKey} onChange={(event)=>setOfferKey(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-3 text-sm" disabled={!activeOffers.length}>
+      <div><h3 className="text-sm font-semibold">Choose an affiliate offer</h3><p className="mt-1 text-xs text-muted-foreground">Choose any active campaign. XoraTV creates a unique click ID and attaches the selected offer automatically.</p></div>
+      <select value={offerKey||activeOffers[0]?.offerKey||""} onChange={(event)=>setOfferKey(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-3 text-sm" disabled={!activeOffers.length}>
         {activeOffers.map((offer)=><option key={offer.offerKey} value={offer.offerKey}>{offer.title}</option>)}
       </select>
       {activeOffers.length? <p className="text-[10px] text-muted-foreground">Campaign code: {activeOffers.find((offer)=>offer.offerKey===offerKey)?.campaignCode||activeOffers[0].campaignCode}</p>:<p className="text-xs text-muted-foreground">No active Golden Goose offers are configured.</p>}
-      <label className="block space-y-1.5"><span className="text-xs font-semibold">XoraTV Special Prize</span><select value={specialPrizeId} onChange={(event)=>setSpecialPrizeId(event.target.value)} className="w-full rounded-xl border border-border bg-background px-3 py-3 text-sm" disabled={!activePrizes.length}><option value="">Select a Special Prize</option>{activePrizes.map((prize)=><option key={prize.id} value={prize.id}>{prize.title} · {prize.id}</option>)}</select></label>
-      {!activePrizes.length?<p className="text-xs text-muted-foreground">No active Special Prizes with campaign details are available.</p>:null}
-      <button type="button" onClick={()=>void createClick()} disabled={!activeOffers.length||!specialPrizeId||!!busy} className="min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="live"?"Creating affiliate link…":"Create affiliate link"}</button>{liveLinkUrl?<div className="rounded-xl border border-primary/20 bg-primary/5 p-3"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold">Your live affiliate link</p><span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">LIVE</span></div><p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{liveLinkUrl}</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>void copyAffiliateLink(liveLinkUrl)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"><Copy className="size-3.5"/>Copy link</button><a href={liveLinkUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-semibold"><ExternalLink className="size-3.5"/>Open offer</a></div></div>:null}
+            <button type="button" onClick={()=>void createClick()} disabled={!activeOffers.length||!!busy} className="min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-50">{busy==="live"?"Creating affiliate link…":"Create affiliate link"}</button>{liveLinkUrl?<div className="rounded-xl border border-primary/20 bg-primary/5 p-3"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold">Your live affiliate link</p><span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">LIVE</span></div><p className="mt-2 break-all font-mono text-[11px] text-muted-foreground">{liveLinkUrl}</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={()=>void copyAffiliateLink(liveLinkUrl)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"><Copy className="size-3.5"/>Copy link</button><a href={liveLinkUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-semibold"><ExternalLink className="size-3.5"/>Open offer</a></div></div>:null}
       {message?<p role="status" className="rounded-xl bg-background p-3 text-xs leading-5 text-muted-foreground">{message}</p>:null}
     </div>
     <div className="rounded-2xl border border-border bg-surface p-5 shadow-card">
       <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Your affiliate activity</h3><button type="button" onClick={()=>{void refetchStats();void refetchOffers();}} className="text-xs font-semibold text-primary">Refresh</button></div>
-      {statsData?.recent?.length?<div className="mt-3 space-y-2">{statsData.recent.map((item)=><div key={item.click_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"><div className="min-w-0 flex-1"><p className="break-all font-mono text-[10px]">{item.click_id}</p><p className="mt-1 text-[10px] text-muted-foreground">{offers.find((offer)=>offer.offerKey===item.offer_key)?.title||item.offer_key} · {new Date(item.created_at).toLocaleString()}</p>{item.campaign_id?<button type="button" onClick={()=>{void copyAffiliateLink(window.location.origin+"/gg/go/"+item.click_id);}} className="mt-2 text-[10px] font-semibold text-primary underline">Copy affiliate link</button>:<p className="mt-2 text-[10px] text-muted-foreground">Legacy click record · no shareable short link</p>}</div><div className="flex items-center gap-2"><span className="rounded-full border border-border px-2.5 py-1 text-[10px] font-semibold">{item.mode==="test"?"TEST · "+item.status:item.status}</span><button type="button" onClick={()=>void removeCreatorLink(item.click_id)} disabled={!!busy} className="rounded-lg border border-destructive/30 px-2.5 py-1.5 text-[10px] font-semibold text-destructive disabled:opacity-50">{busy==="delete:"+item.click_id?"Revoking…":"Revoke"}</button></div></div>)}</div>:<p className="mt-3 text-xs text-muted-foreground">No promotion activity yet.</p>}
+      {statsData?.recent?.length?<div className="mt-3 space-y-2">{statsData.recent.map((item)=><div key={item.click_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background p-3"><div className="min-w-0 flex-1"><p className="break-all font-mono text-[10px]">{item.click_id}</p><p className="mt-1 text-[10px] text-muted-foreground">{offers.find((offer)=>offer.offerKey===item.offer_key)?.title||item.offer_key} · {new Date(item.created_at).toLocaleString()}</p>{item.campaign_id&&item.offer_key!=="golden-goose-test-offer"&&item.mode!=="test"?<button type="button" onClick={()=>{void copyAffiliateLink(window.location.origin+"/gg/go/"+item.click_id);}} className="mt-2 text-[10px] font-semibold text-primary underline">Copy affiliate link</button>:<p className="mt-2 text-[10px] text-muted-foreground">{item.mode==="test"||item.offer_key==="golden-goose-test-offer"?"Archived test record · no active shareable link":"Legacy click record · no shareable short link"}</p>}</div><div className="flex items-center gap-2"><span className="rounded-full border border-border px-2.5 py-1 text-[10px] font-semibold">{item.mode==="test"||item.offer_key==="golden-goose-test-offer"?"ARCHIVED · "+item.status:item.status}</span><button type="button" onClick={()=>void removeCreatorLink(item.click_id)} disabled={!!busy} className="rounded-lg border border-destructive/30 px-2.5 py-1.5 text-[10px] font-semibold text-destructive disabled:opacity-50">{busy==="delete:"+item.click_id?"Revoking…":"Revoke"}</button></div></div>)}</div>:<p className="mt-3 text-xs text-muted-foreground">No promotion activity yet.</p>}
     </div>
 
-    <p className="text-[10px] leading-5 text-muted-foreground">Affiliate links use an XoraTV short URL and forward to Golden Goose with p1 (the unique click ID) and p2 (the selected Special Prize ID). Golden Goose callbacks are matched to the creator click and offer. Approved Awoof Win test conversions appear as test commission; live approved conversions appear in verified conversions.</p>
+    <p className="text-[10px] leading-5 text-muted-foreground">Affiliate links use an XoraTV short URL. p1 identifies the creator click and p2 identifies the selected offer. Golden Goose callbacks are matched to that click and offer; only verified live conversions are counted.</p>
   </section>;
 }

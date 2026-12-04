@@ -1533,10 +1533,9 @@ export async function handleMeleWebhook(request: Request) {
 export type CreatorPromotionLink = {
   token: string;
   creatorId: string;
-  service: "data" | "course" | "offer" | "special-prize" | "data-reward";
+  service: "data" | "course" | "offer" | "data-reward";
   courseId?: string | null;
   offerId?: string | null;
-  specialPrizeId?: string | null;
   label: string;
   targetPath: string;
   clicks: number;
@@ -1604,10 +1603,10 @@ export async function createCreatorPromotionLink(params: { creatorId: string; se
 }
 
 export async function getCreatorPromotionLinks(creatorId: string): Promise<CreatorPromotionLink[]> {
-  // Retired prize tokens remain stored for audit/history, but are not exposed
+  // Legacy promotion tokens remain stored for audit/history, but are not exposed
   // in the creator workspace or accepted as active promotions.
   const links = await readPromotionLinks();
-  return links.filter((link) => link.creatorId === creatorId && link.status !== "revoked" && link.service !== "special-prize")
+  return links.filter((link) => link.creatorId === creatorId && link.status !== "revoked" && String(link.service) !== "special-prize")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -1657,12 +1656,11 @@ export async function getPromotionTarget(token: string) {
 
 export async function resolvePromotionLink(token: string) {
   const link = await getPromotionLink(token);
-  // Special Prize links are resolved only by the offer-aware redirect handler.
-  // Never count or reuse a revoked token through the generic redirect fallback.
-  if (!link || link.status === "revoked" || link.service === "special-prize") return null;
+  // Legacy prize tokens remain blocked; the Golden Goose offer handler owns current tracking.
+  if (!link || link.status === "revoked" || String(link.service) === "special-prize") return null;
   const now = new Date().toISOString();
   await queryRtdb(promotionLinkPath(token), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clicks: Number(link.clicks || 0) + 1, updatedAt: now }) });
-  const targetPath = link.service === "data-reward" ? "/auth" : link.service === "course" ? "/learn" : link.service === "offer" ? "/offers" : link.service === "special-prize" ? "/special-prizes" : "/data";
+  const targetPath = link.service === "data-reward" ? "/auth" : link.service === "course" ? "/learn" : link.service === "offer" ? "/offers" : "/data";
   const target = new URL(targetPath, "https://xoratv.local");
   if (link.service === "data-reward") {
     target.searchParams.set("mode", "signup");
@@ -1671,7 +1669,6 @@ export async function resolvePromotionLink(token: string) {
     target.searchParams.set("promo", link.token);
   }
   if (link.service === "offer" && link.offerId) target.searchParams.set("offer", link.offerId);
-  if (link.service === "special-prize" && link.specialPrizeId) target.searchParams.set("offer", link.specialPrizeId);
   return { ...link, targetPath: target.pathname + target.search };
 }
 

@@ -45,7 +45,7 @@ import { Route as AdminCommercePricingRouteImport } from './routes/admin.commerc
 import { Route as AdminCommerceTestDataRouteImport } from './routes/admin.commerce.test-data'
 import { Route as AdminCommerceCpaRouteImport } from './routes/admin.commerce.cpa'
 import { Route as AdminCommerceDiscountsRouteImport } from './routes/admin.commerce.discounts'
-import { Route as AdminCommerceSpecialPrizesRouteImport } from './routes/admin.commerce.special-prizes'
+import { Route as AdminCommerceGoldenGooseOffersRouteImport } from './routes/admin.commerce.golden-goose-offers'
 import { Route as AdminCampaignsManageRouteImport } from './routes/admin.campaigns.manage'
 import { Route as ChatRoomIdRouteImport } from './routes/chat.$roomId'
 import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
@@ -238,7 +238,7 @@ const AdminCommerceDiscountsRoute = AdminCommerceDiscountsRouteImport.update({
   path: '/commerce/discounts',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminCommerceSpecialPrizesRoute = AdminCommerceSpecialPrizesRouteImport.update({ id: '/admin/commerce/special-prizes', path: '/commerce/special-prizes', getParentRoute: () => AdminRoute } as any)
+const AdminCommerceGoldenGooseOffersRoute = AdminCommerceGoldenGooseOffersRouteImport.update({ id: '/admin/commerce/golden-goose-offers', path: '/commerce/golden-goose-offers', getParentRoute: () => AdminRoute } as any)
 const AdminCampaignsManageRoute = AdminCampaignsManageRouteImport.update({
   id: '/admin/campaigns/manage',
   path: '/manage',
@@ -352,7 +352,7 @@ export interface FileRoutesByFullPath {
   '/admin/commerce/test-data': typeof AdminCommerceTestDataRoute
   '/admin/commerce/cpa': typeof AdminCommerceCpaRoute
   '/admin/commerce/discounts': typeof AdminCommerceDiscountsRoute
-  '/admin/commerce/special-prizes': typeof AdminCommerceSpecialPrizesRoute
+  '/admin/commerce/golden-goose-offers': typeof AdminCommerceGoldenGooseOffersRoute
   '/admin/campaigns/manage': typeof AdminCampaignsManageRoute
   '/chat/$roomId': typeof ChatRoomIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
@@ -408,7 +408,7 @@ export interface FileRoutesByTo {
   '/admin/commerce/test-data': typeof AdminCommerceTestDataRoute
   '/admin/commerce/cpa': typeof AdminCommerceCpaRoute
   '/admin/commerce/discounts': typeof AdminCommerceDiscountsRoute
-  '/admin/commerce/special-prizes': typeof AdminCommerceSpecialPrizesRoute
+  '/admin/commerce/golden-goose-offers': typeof AdminCommerceGoldenGooseOffersRoute
   '/admin/campaigns/manage': typeof AdminCampaignsManageRoute
   '/chat/$roomId': typeof ChatRoomIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
@@ -464,7 +464,7 @@ export interface FileRoutesById {
   '/admin/commerce/test-data': typeof AdminCommerceTestDataRoute
   '/admin/commerce/cpa': typeof AdminCommerceCpaRoute
   '/admin/commerce/discounts': typeof AdminCommerceDiscountsRoute
-  '/admin/commerce/special-prizes': typeof AdminCommerceSpecialPrizesRoute
+  '/admin/commerce/golden-goose-offers': typeof AdminCommerceGoldenGooseOffersRoute
   '/admin/campaigns/manage': typeof AdminCampaignsManageRoute
   '/chat/$roomId': typeof ChatRoomIdRoute
   '/profile/$username': typeof ProfileUsernameRoute
@@ -520,7 +520,7 @@ export interface FileRouteTypes {
     | '/admin/commerce/test-data'
     | '/admin/commerce/cpa'
     | '/admin/commerce/discounts'
-    | '/admin/commerce/special-prizes'
+    | '/admin/commerce/golden-goose-offers'
     | '/admin/campaigns/manage'
     | '/chat/$roomId'
     | '/profile/$username'
@@ -564,7 +564,7 @@ export interface FileRouteTypes {
     | '/admin/commerce/test-data'
     | '/admin/commerce/cpa'
     | '/admin/commerce/discounts'
-    | '/admin/commerce/special-prizes'
+    | '/admin/commerce/golden-goose-offers'
     | '/admin/campaigns'
     | '/admin/discovery'
     | '/admin/fraud'
@@ -613,7 +613,7 @@ export interface FileRouteTypes {
     | '/admin/commerce/test-data'
     | '/admin/commerce/cpa'
     | '/admin/commerce/discounts'
-    | '/admin/commerce/special-prizes'
+    | '/admin/commerce/golden-goose-offers'
     | '/admin/campaigns'
     | '/admin/discovery'
     | '/admin/fraud'
@@ -966,7 +966,7 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCommerceDiscountsRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/commerce/special-prizes': { id: '/admin/commerce/special-prizes'; path: '/commerce/special-prizes'; fullPath: '/admin/commerce/special-prizes'; preLoaderRoute: typeof AdminCommerceSpecialPrizesRouteImport; parentRoute: typeof AdminRoute }
+    '/admin/commerce/golden-goose-offers': { id: '/admin/commerce/golden-goose-offers'; path: '/commerce/golden-goose-offers'; fullPath: '/admin/commerce/golden-goose-offers'; preLoaderRoute: typeof AdminCommerceGoldenGooseOffersRouteImport; parentRoute: typeof AdminRoute }
     '/admin/campaigns/manage': {
       id: '/admin/campaigns/manage'
       path: '/manage'
@@ -1035,7 +1035,7 @@ interface AdminRouteChildren {
   AdminCommerceTestDataRoute: typeof AdminCommerceTestDataRoute
   AdminCommerceCpaRoute: typeof AdminCommerceCpaRoute
   AdminCommerceDiscountsRoute: typeof AdminCommerceDiscountsRoute
-  AdminCommerceSpecialPrizesRoute: typeof AdminCommerceSpecialPrizesRoute
+  AdminCommerceGoldenGooseOffersRoute: typeof AdminCommerceGoldenGooseOffersRoute
   AdminCampaignsManageRoute: typeof AdminCampaignsManageRoute
   AdminCampaignsRoute: typeof AdminCampaignsRoute
   AdminDiscoveryRoute: typeof AdminDiscoveryRoute
@@ -1056,7 +1056,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCommerceTestDataRoute: AdminCommerceTestDataRoute,
   AdminCommerceCpaRoute: AdminCommerceCpaRoute,
   AdminCommerceDiscountsRoute: AdminCommerceDiscountsRoute,
-  AdminCommerceSpecialPrizesRoute: AdminCommerceSpecialPrizesRoute,
+  AdminCommerceGoldenGooseOffersRoute: AdminCommerceGoldenGooseOffersRoute,
   AdminCampaignsManageRoute: AdminCampaignsManageRoute,
   AdminCampaignsRoute: AdminCampaignsRoute,
   AdminDiscoveryRoute: AdminDiscoveryRoute,
