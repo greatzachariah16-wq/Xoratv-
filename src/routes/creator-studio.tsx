@@ -469,10 +469,11 @@ function GoldenGoosePanel(){
   const stats=statsData?.stats;
   return <section className="space-y-4">
     <PanelTitle eyebrow="Creator Studio · Affiliate Offers" title="Affiliate offers" text="Choose an active offer, create a trackable affiliate link, and manage your clicks and conversion activity."/>
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
       <Metric label="Clicks" value={stats?.clicks||0}/>
       <Metric label="Verified conversions" value={stats?.verifiedConversions||0}/>
       <Metric label="Test conversions" value={stats?.testConversions||0}/>
+       <Metric label="Test creator commission" value={`₦${((stats?.testCreatorCommissionMinor||0)/100).toFixed(2)}`}/>
       <Metric label="Creator commission" value={`${stats?.creatorCommissionPercent??25}%`}/>
     </div>
     <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
