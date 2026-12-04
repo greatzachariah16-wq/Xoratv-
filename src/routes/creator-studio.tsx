@@ -469,14 +469,15 @@ function GoldenGoosePanel(){
       <Metric label="Clicks" value={stats?.clicks||0}/>
       <Metric label="Verified conversions" value={stats?.verifiedConversions||0}/>
       <Metric label="Creator commission" value={`${stats?.creatorCommissionPercent??25}%`}/>
+      <Metric label="Creator earnings" value={`₦${((stats?.payableCommissionMinor||0)/100).toFixed(2)}`}/>
     </div>
     <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
-      <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Golden Goose callback inbox</h3><p className="mt-1 text-[11px] text-muted-foreground">Every callback is retained. Matched approved conversions update your activity and verified live conversions are counted.</p></div><button type="button" onClick={()=>void refetchStats()} className="shrink-0 text-xs font-semibold text-primary">Refresh</button></div>
+      <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Golden Goose callback inbox</h3><p className="mt-1 text-[11px] text-muted-foreground">Every callback is retained. Matched approved conversions update your activity and creator earnings, including callbacks from test clicks.</p></div><button type="button" onClick={()=>void refetchStats()} className="shrink-0 text-xs font-semibold text-primary">Refresh</button></div>
       <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-xl bg-background p-3"><p className="text-[10px] text-muted-foreground">Callbacks received</p><p className="mt-1 text-lg font-semibold tabular-nums">{statsData?.callbackInboxSummary?.received??0}</p></div><div className="rounded-xl bg-background p-3"><p className="text-[10px] text-muted-foreground">Needs review / unmatched</p><p className="mt-1 text-lg font-semibold tabular-nums">{statsData?.callbackInboxSummary?.needsReview??0}</p></div></div>
     </section>
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h3 className="text-sm font-semibold">Conversion callback diagnostics</h3><p className="mt-1 text-[11px] text-muted-foreground">Partner callbacks associated with your tracked clicks. These records explain what XoraTV received; they do not confirm payable earnings.</p></div>
+        <div><h3 className="text-sm font-semibold">Conversion callback diagnostics</h3><p className="mt-1 text-[11px] text-muted-foreground">Partner callbacks associated with your tracked clicks. These records explain what XoraTV received and how it matched your click; credited earnings appear above.</p></div>
         <button type="button" onClick={()=>void refetchStats()} className="text-xs font-semibold text-primary">Refresh diagnostics</button>
       </div>
       {statsData?.postbackDiagnostics?.length?<div className="mt-3 space-y-2">{statsData.postbackDiagnostics.map((item)=><article key={item.requestId} className="rounded-xl border border-border bg-background p-3">
