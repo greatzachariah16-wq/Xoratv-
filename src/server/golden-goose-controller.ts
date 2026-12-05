@@ -18,6 +18,22 @@ const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 const clean = (value: unknown, max = 120) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
+// Golden Goose sends profit as the value substituted into its {profit} macro.
+// Keep the provider's raw text for diagnostics, but normalize common USD display
+// forms before converting to cents. An unresolved literal macro is never earnings.
+function parseGoldenGooseUsdProfit(raw: string): number | null {
+  const value = String(raw || "").trim();
+  if (!value || /^\{[^{}]+\}$/.test(value)) return null;
+  const normalized = value
+    .replace(/^\s*(?:USD|US\$|\$)\s*/i, "")
+    .replace(/\s*(?:USD|US\$|\$)\s*$/i, "")
+    .replace(/,/g, "")
+    .trim();
+  if (!/^\d+(?:\.\d{1,6})?$/.test(normalized)) return null;
+  const amount = Number(normalized);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
 async function upsertGoldenGooseCommission(params: {
   clickId: string; creatorId: string; offerKey: string; amountMinor: number | null;
   smokeTest?: boolean;
@@ -40,7 +56,7 @@ async function upsertGoldenGooseCommission(params: {
     referralCode: params.offerKey,
     status: "pending",
     createdAt: existing?.createdAt || new Date().toISOString(),
-    currency: "NGN",
+    currency: "USD",
     partner: "golden-goose",
   };
   if (params.smokeTest) {
@@ -75,7 +91,7 @@ async function ensureTables(db: D1Database) {
     click_id TEXT PRIMARY KEY, creator_id TEXT NOT NULL, offer_key TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'clicked', mode TEXT NOT NULL DEFAULT 'live',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, converted_at TEXT,
-    payout_minor INTEGER, currency TEXT NOT NULL DEFAULT 'NGN', prize_id TEXT, campaign_id TEXT,
+    payout_minor INTEGER, currency TEXT NOT NULL DEFAULT 'USD', prize_id TEXT, campaign_id TEXT,
     is_share_seed INTEGER NOT NULL DEFAULT 0,
     link_revoked_at TEXT, creator_hidden_at TEXT
   )`).run();
@@ -90,10 +106,14 @@ async function ensureTables(db: D1Database) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_postback_events (
     event_key TEXT PRIMARY KEY, click_id TEXT NOT NULL, transaction_id TEXT,
     partner_status TEXT NOT NULL, reported_payout_minor INTEGER,
-    currency TEXT NOT NULL DEFAULT 'NGN', processing_status TEXT NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'USD', processing_status TEXT NOT NULL,
     received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`).run();
   await db.prepare("CREATE INDEX IF NOT EXISTS idx_gg_postback_click ON gg_postback_events(click_id, received_at)").run();
+// Golden Goose reports partner profit in USD. Correct historical labels in this
+// dedicated integration ledger; values are already USD cents and are not FX-converted.
+await db.prepare("UPDATE gg_clicks SET currency = 'USD' WHERE currency IS NULL OR currency != 'USD'").run();
+await db.prepare("UPDATE gg_postback_events SET currency = 'USD' WHERE currency IS NULL OR currency != 'USD'").run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_partner_postbacks (
     event_key TEXT PRIMARY KEY, partner_event_id TEXT, click_id TEXT NOT NULL,
     secondary_click_id TEXT, event_type TEXT NOT NULL, profit_text TEXT, eup_text TEXT,
@@ -230,7 +250,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       // A shared URL is a reusable entry point, not a click ID. Mint and persist
       // a fresh click ID on every visit so each visitor receives independent p1.
       const clickId = newClickId();
-      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0)")
+      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed, currency) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0, 'USD')")
         .bind(clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id).run();
       const offerUrl = new URL("https://" + goldenGooseHost(share.campaign_id) + "/cl/" + encodeURIComponent(share.campaign_id));
       offerUrl.searchParams.set("force_https", "1");
@@ -311,7 +331,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       // Store a reusable share token. Each visit to either share URL mints its
       // own click row and partner p1; the token itself is never sent as p1.
       const shareId = newClickId();
-      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed) VALUES (?, ?, ?, 'share_link', 'live', ?, ?, 1)")
+      await db.prepare("INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed, currency) VALUES (?, ?, ?, 'share_link', 'live', ?, ?, 1, 'USD')")
         .bind(shareId, creatorId, offer.offer_key, offer.offer_key, campaignId).run();
       const redirectUrl = new URL("/gg/share-page/" + shareId, url.origin);
       const directOfferUrl = new URL("/gg/direct/" + shareId, url.origin);
@@ -346,8 +366,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const summary = await db.prepare(`SELECT
         COUNT(*) AS clicks,
         SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) AS conversions,
-        SUM(CASE WHEN status = 'converted' THEN COALESCE(payout_minor, 0) ELSE 0 END) AS verified_payout_minor,
-        SUM(CASE WHEN status = 'converted' THEN ROUND(COALESCE(payout_minor, 0) * 0.25) ELSE 0 END) AS creator_commission_minor
+        SUM(CASE WHEN status = 'converted' AND currency = 'USD' THEN COALESCE(payout_minor, 0) ELSE 0 END) AS verified_payout_minor,
+        SUM(CASE WHEN status = 'converted' AND currency = 'USD' THEN ROUND(COALESCE(payout_minor, 0) * 0.25) ELSE 0 END) AS creator_commission_minor
         FROM gg_clicks WHERE creator_id = ? AND is_share_seed = 0`).bind(creatorId)
         .first<{ clicks: number; conversions: number | null; verified_payout_minor: number | null; creator_commission_minor: number | null }>();
       const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id, is_share_seed FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
@@ -463,7 +483,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const payoutText = clean(payoutField.value, 32);
       const partnerEventId = clean(partnerIdField.value, 128);
       const campaignId = clean(campaignField.value, 128);
-      const payoutNumber = payoutText ? Number(payoutText) : NaN;
+      const payoutNumber = parseGoldenGooseUsdProfit(payoutText);
       const knownParameterNames = new Set([
         "p1","click_id","clickid","subid","sub_id","cid",
         "p2","prize_id","prizeid","special_prize_id","specialprizeid","offer_id","offerid",
@@ -503,7 +523,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         "hold-approved": "subscription_approved", "hold-aproved": "subscription_approved",
         "hold-cancelled": "subscription_cancelled", "hold-canceled": "subscription_cancelled"
       };
-      const payoutValid = Boolean(payoutText) && Number.isFinite(payoutNumber) && payoutNumber >= 0;
+      const payoutValid = payoutNumber !== null;
       const effectiveEventType = eventType;
       const normalizedEvent = eventAliases[effectiveEventType] || "";
       const offerId = click?.prize_id || suppliedOfferId || "";
@@ -541,7 +561,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         processingStatus = "pending";
       } else if (normalizedEvent === "subscription_approved" || normalizedEvent === "renewal") {
         const eventKey = partnerEventId ? "gg:" + partnerEventId : "gg-no-id:" + requestId;
-        const payoutMinor = payoutValid ? Math.round(payoutNumber * 100) : 0;
+        const payoutMinor = payoutValid ? Math.round((payoutNumber as number) * 100) : 0;
         const commissionMinor = payoutValid ? Math.round(payoutMinor * 0.25) : null;
         // The creator ledger uses a stable click-based key, so retries and later
         // payout updates amend the same commission instead of creating duplicates.
@@ -552,7 +572,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           amountMinor: commissionMinor,
           smokeTest: env.XORATV_SMOKE_TEST === "1",
         });
-        await db.prepare("UPDATE gg_clicks SET status = 'converted', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'NGN' WHERE click_id = ? AND status IN ('clicked','converted')")
+        await db.prepare("UPDATE gg_clicks SET status = 'converted', converted_at = COALESCE(converted_at, CURRENT_TIMESTAMP), payout_minor = CASE WHEN ? = 1 THEN ? ELSE COALESCE(payout_minor, 0) END, currency = 'USD' WHERE click_id = ? AND status IN ('clicked','converted')")
           .bind(payoutValid ? 1 : 0, payoutMinor, click.click_id).run();
         earningsCredited = true;
         creatorCommissionMinor = Math.round(Number(commissionRecord.amount || 0) * 100);
@@ -568,7 +588,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
           diagnosticMessage = "This partner event ID was already processed. The same creator earnings record was checked without creating a duplicate commission.";
           processingStatus = "duplicate";
         } else {
-          await db.prepare("INSERT OR IGNORE INTO gg_postback_events (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status) VALUES (?, ?, ?, ?, ?, 'NGN', ?)")
+          await db.prepare("INSERT OR IGNORE INTO gg_postback_events (event_key, click_id, transaction_id, partner_status, reported_payout_minor, currency, processing_status) VALUES (?, ?, ?, ?, ?, 'USD', ?)")
             .bind(eventKey, click.click_id, partnerEventId || null, effectiveEventType, payoutValid ? payoutMinor : null,
               payoutValid ? "converted" : "pending_payout").run();
           diagnosticCode = payoutValid ? "conversion_recorded" : "conversion_recorded_pending_payout";
