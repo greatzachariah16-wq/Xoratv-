@@ -147,7 +147,7 @@ const noProfitPostback = await request("/api/webhooks/goldengoose?p1=" + noProfi
 assert(noProfitPostback.status === 200, "Test-offer callback with unresolved profit should be acknowledged");
 const noProfitBody = await noProfitPostback.json();
 assert(noProfitBody.diagnosticCode === "conversion_recorded_pending_payout" && noProfitBody.earningsCredited === true && noProfitBody.creatorCommissionMinor === 0, "Matched test callbacks must create a zero-value creator earnings record while payout is unresolved");
-const testPayoutPostback = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&p2=golden-goose-test-offer&event=conversion&event_id=gg-smoke-test-paid&profit=0.39");
+const testPayoutPostback = await request("/api/webhooks/goldengoose?p1=" + noProfitId + "&p2=golden-goose-test-offer&event=conversion&event_id=gg-smoke-test-paid&profit=%240.39%20USD");
 assert(testPayoutPostback.status === 200, "Later numeric payout callback should be acknowledged");
 const testPayoutBody = await testPayoutPostback.json();
 assert(testPayoutBody.diagnosticCode === "conversion_recorded" && testPayoutBody.earningsCredited === true && testPayoutBody.creatorCommissionMinor === 10, "Later numeric test payout must update the same creator earnings record");
