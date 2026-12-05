@@ -129,7 +129,7 @@ function GoldenGooseOffersAdmin() {
 
         <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
           <div className="flex items-center gap-2"><Link2 className="size-4 text-primary" /><h2 className="text-sm font-semibold">XoraTV server postback endpoint</h2></div>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">Paste this URL into the Golden Goose campaign’s postback / callback setting. It accepts GET or POST callbacks and records p1, p2, event_id, event, eup and profit.</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Paste this URL into the Golden Goose campaign’s postback / callback setting. It accepts GET or POST callbacks and records p1, p2, event_id, event, eup and profit. Golden Goose profit is interpreted and stored in USD without NGN conversion.</p>
           <code className="mt-3 block break-all rounded-xl border border-border bg-background p-3 text-[11px] leading-5">{POSTBACK_URL}</code>
           <button type="button" onClick={() => { void navigator.clipboard?.writeText(POSTBACK_URL); setMessage("Postback endpoint copied."); }} className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold"><Copy className="size-3.5" />Copy postback URL</button>
           <p className="mt-3 text-[10px] leading-5 text-muted-foreground">XoraTV retains every callback and matches p1 and p2 to the recorded creator click and offer. Only recognized approved events with a valid numeric payout become conversions; unmatched, pending, duplicate or malformed callbacks do not create earnings.</p>
