@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, AlertCircle, ArrowUpRight, Check, CheckCircle2, ChevronDown, Clock3, Copy, ExternalLink, Link2, Loader2, Plus, ShieldCheck, Zap } from "lucide-react";
 import { commerceFetch } from "@/lib/commerce";
+import { GoldenGooseCallbackInspector } from "@/components/xora/GoldenGooseCallbackInspector";
 type Offer = { offerKey: string; title: string; campaignCode: string; active: boolean };
 type Click = {
   click_id: string;
@@ -374,88 +375,7 @@ export function GoldenGoosePanel() {
           </section>
         </aside>
       </div>
-      <section className="overflow-hidden rounded-[30px] border border-border bg-surface shadow-card">
-        <div className="flex flex-col gap-3 border-b border-border/70 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
-          <div>
-            <p className="inline-flex items-center gap-2 text-[9px] font-bold uppercase tracking-[.2em] text-primary">
-              <Activity className="size-3.5" />
-              Tracking intelligence
-            </p>
-            <h3 className="mt-1 font-display text-2xl font-semibold tracking-tight sm:text-3xl">Diagnostic inbox</h3>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Fresh issues stay visible. Older errors are archived until you choose to inspect them.</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full border border-border bg-background px-3 py-1.5 text-[10px] font-semibold">{issues.length} issues</span>
-            <button onClick={() => void refetch()} className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-border bg-background px-3 text-[10px] font-semibold">
-              <Activity className="size-3.5" />
-              Refresh
-            </button>
-          </div>
-        </div>
-        <div className="p-5 sm:p-6 lg:p-7">
-          {fresh.length ? (
-            <>
-              <div className="mb-3 flex items-center justify-between">
-                <p className="text-[9px] font-bold uppercase tracking-[.16em] text-amber-800">Fresh issues · newest first</p>
-                <span className="text-[9px] text-muted-foreground">Latest {fresh.length}</span>
-              </div>
-              <div className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-                {fresh.map((x) => (
-                  <DiagnosticCard key={x.requestId} item={x} />
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="flex items-center gap-3 rounded-[22px] border border-emerald-500/20 bg-emerald-500/[.055] p-5">
-              <CheckCircle2 className="size-6 shrink-0 text-emerald-700" />
-              <div>
-                <p className="text-sm font-semibold">No fresh issues to review</p>
-                <p className="mt-1 text-xs text-muted-foreground">New callback problems appear here automatically.</p>
-              </div>
-            </div>
-          )}
-          {older.length ? (
-            <details className="mt-4 rounded-2xl border border-border bg-background">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5">
-                <span className="flex items-center gap-2">
-                  <Clock3 className="size-4 text-muted-foreground" />
-                  <span>
-                    <b className="block text-xs">Older issues</b>
-                    <small className="text-[10px] text-muted-foreground">Collapsed history · open when needed</small>
-                  </span>
-                </span>
-                <span className="rounded-full bg-muted px-2.5 py-1 text-[9px] font-bold">{older.length}</span>
-              </summary>
-              <div className="grid gap-3 border-t border-border p-3 lg:grid-cols-2">
-                {older.map((x) => (
-                  <DiagnosticCard key={x.requestId} item={x} compact />
-                ))}
-              </div>
-            </details>
-          ) : null}
-          {accepted.length ? (
-            <details className="mt-3 rounded-2xl border border-border bg-background">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5">
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 className="size-4 text-emerald-700" />
-                  <b className="text-xs">Accepted and informational callbacks</b>
-                </span>
-                <span className="rounded-full bg-muted px-2.5 py-1 text-[9px] font-bold">{accepted.length}</span>
-              </summary>
-              <div className="grid gap-2 border-t border-border p-3 lg:grid-cols-2">
-                {accepted.slice(0, 12).map((x) => (
-                  <div key={x.requestId} className="rounded-xl border border-border p-3">
-                    <b className="text-[10px] uppercase">{x.diagnosticCode.replaceAll("_", " ")}</b>
-                    <p className="mt-1 text-xs text-muted-foreground">{x.diagnosticMessage}</p>
-                    <code className="mt-2 block break-all text-[10px]">{x.clickId || "No click ID"}</code>
-                  </div>
-                ))}
-              </div>
-            </details>
-          ) : null}
-          {!diagnostics.length ? <p className="mt-4 rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No callbacks have been received for your tracked clicks yet.</p> : null}
-        </div>
-      </section>
+      <GoldenGooseCallbackInspector mode="creator" />
       <p className="px-1 text-[10px] leading-5 text-muted-foreground">
         Each visitor receives a unique P1 click ID. Golden Goose profit is recorded in USD and matched to the corresponding click before creator commission is calculated.
       </p>
