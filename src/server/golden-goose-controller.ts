@@ -209,6 +209,31 @@ async function receiveGoldenGoosePostback(request: Request, url: URL, db: D1Data
   }
 }
 
+
+function callbackSafeHeaders(raw: string, admin: boolean): Record<string,string> {
+  let headers: Record<string,string> = {}; try { headers=JSON.parse(raw || "{}"); } catch {}
+  if(admin)return headers;
+  const sensitive=/(authorization|cookie|set-cookie|token|secret|api[-_]?key|^x-forwarded-for$|^cf-connecting-ip$|^x-real-ip$|^forwarded$)/i;
+  return Object.fromEntries(Object.entries(headers).map(([k,v])=>[k,sensitive.test(k)?"[redacted]":v]));
+}
+function callbackRawFields(raw:string,admin:boolean):Record<string,string>{
+  let fields:Record<string,string>={};try{fields=JSON.parse(raw||"{}");}catch{}
+  if(admin)return fields;
+  const sensitive=/(authorization|cookie|token|secret|api[-_]?key|email|phone|msisdn|^ip$|ip[-_]?address)/i;
+  return Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,sensitive.test(k)?"[redacted]":v]));
+}
+async function callbackDetail(db:D1Database,requestId:string,admin:boolean,creatorId?:string){
+  const row=await db.prepare("SELECT i.*,c.offer_key AS click_offer_key,c.created_at AS click_created_at,c.status AS click_status,c.payout_minor AS click_payout_minor,c.currency AS click_currency,c.creator_id AS click_creator_id,c.prize_id AS click_prize_id,o.title AS offer_title,ch.display_name AS creator_name,ch.username AS creator_username FROM gg_postback_inbox i LEFT JOIN gg_clicks c ON c.click_id=i.click_id LEFT JOIN gg_offers o ON o.offer_key=c.offer_key LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id WHERE i.request_id=? LIMIT 1").bind(requestId).first<any>();
+  if(!row||(!admin&&(!creatorId||row.click_creator_id!==creatorId)))return null;
+  let normalized:Record<string,unknown>={};try{normalized=JSON.parse(row.normalized_fields_json||"{}");}catch{}
+  const rawFields=callbackRawFields(row.raw_fields_json,admin);
+  const query=Object.fromEntries(new URLSearchParams(row.raw_query_string||"").entries());
+  const click=row.click_id?{clickId:row.click_id,creatorId:row.click_creator_id,creatorName:row.creator_name||row.creator_username||row.click_creator_id,offerKey:row.click_offer_key,offer:row.offer_title||row.click_offer_key,createdAt:row.click_created_at,status:row.click_status,payoutMinor:row.click_payout_minor,currency:row.click_currency}:null;
+  const history=row.click_id?await db.prepare("SELECT request_id,received_at,event_type,processing_status,diagnostic_code,response_status,response_text FROM gg_postback_inbox WHERE click_id=? ORDER BY received_at ASC,request_id ASC").bind(row.click_id).all<any>():{results:[]};
+  let unknownFields:string[]=[];try{unknownFields=JSON.parse(row.unknown_fields_json||"[]");}catch{}
+  return {id:row.request_id,requestId:row.request_id,time:row.received_at,status:row.processing_status,event:row.event_type,clickId:row.click_id,profit:normalized.profitUsd??rawFields.profit??null,offer:row.offer_title||row.click_offer_key||row.prize_id,diagnosticCode:row.diagnostic_code,diagnosticMessage:row.diagnostic_message,query,headers:callbackSafeHeaders(row.raw_headers_json,admin),rawBody:row.raw_request_body||"",normalized,rawFields,unknownFields,response:{status:row.response_status||200,text:row.response_text||"OK"},click,timeline:history.results.map((x:any)=>({requestId:x.request_id,time:x.received_at,event:x.event_type,status:x.processing_status,code:x.diagnostic_code,responseStatus:x.response_status||200,responseText:x.response_text||"OK"})),rawBodyTruncated:row.raw_body_truncated===1,creatorName:row.creator_name||row.creator_username||row.click_creator_id||null,creatorId:row.click_creator_id||null};
+}
+
 export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv: Record<string, unknown>): Promise<Response | null> {
   const path = url.pathname;
   if (!path.startsWith("/api/gg/") && path !== "/api/webhooks/goldengoose" && !path.startsWith("/gg/")) return null;
@@ -222,6 +247,44 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
 
   try {
     await ensureTables(db);
+
+
+    if (path === "/api/gg/creator-callbacks" && request.method === "GET") {
+      const creatorId=await getAuthenticatedUserId(request);
+      if(!creatorId)return json({ok:false,error:"Sign in to view your callback activity."},401);
+      const status=clean(url.searchParams.get("status"),40),q=clean(url.searchParams.get("q"),160),range=clean(url.searchParams.get("range"),8),cursor=clean(url.searchParams.get("cursor"),80);
+      const clauses=["c.creator_id=?"];const binds:unknown[]=[creatorId];
+      if(status&&status!=="all"){clauses.push("i.processing_status=?");binds.push(status);}
+      if(q){clauses.push("(i.click_id LIKE ? OR i.partner_event_id LIKE ?)");binds.push("%"+q+"%","%"+q+"%");}
+      if(["1h","24h","7d"].includes(range)){clauses.push("i.received_at >= datetime('now', ?)");binds.push(range==="1h"?"-1 hour":range==="24h"?"-1 day":"-7 days");}
+      if(cursor){clauses.push("i.received_at < ?");binds.push(cursor);}
+      const rows=await db.prepare("SELECT i.request_id,i.received_at,i.processing_status,i.event_type,i.click_id,i.partner_event_id,i.raw_fields_json,i.normalized_fields_json,o.title AS offer_title,c.offer_key FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id=i.click_id LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE "+clauses.join(" AND ")+" ORDER BY i.received_at DESC LIMIT 50").bind(...binds).all<any>();
+      const summary=await db.prepare("SELECT COUNT(*) AS received,SUM(CASE WHEN i.processing_status='converted' THEN 1 ELSE 0 END) AS converted,SUM(CASE WHEN i.processing_status='pending' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN i.processing_status='needs_review' THEN 1 ELSE 0 END) AS needs_review,SUM(CASE WHEN i.processing_status='unmatched' THEN 1 ELSE 0 END) AS unmatched FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id=i.click_id WHERE c.creator_id=?").bind(creatorId).first<any>();
+      return json({ok:true,rows:rows.results.map((r:any)=>{let raw:any={},norm:any={};try{raw=JSON.parse(r.raw_fields_json||"{}");}catch{}try{norm=JSON.parse(r.normalized_fields_json||"{}");}catch{}return {id:r.request_id,time:r.received_at,status:r.processing_status,event:r.event_type,clickId:r.click_id,shortClickId:r.click_id?String(r.click_id).slice(0,6)+"..."+String(r.click_id).slice(-4):"",partnerEventId:r.partner_event_id,profit:norm.profitUsd??raw.profit??null,offer:r.offer_title||r.offer_key};}),summary:summary||{},nextCursor:rows.results.length?rows.results[rows.results.length-1].received_at:null});
+    }
+
+    if (path.startsWith("/api/gg/callbacks/") && request.method === "GET") {
+      const requestId=decodeURIComponent(path.slice("/api/gg/callbacks/".length));
+      const admin=verifyAdminSession(request).valid;
+      const creatorId=admin?undefined:await getAuthenticatedUserId(request);
+      if(!admin&&!creatorId)return json({ok:false,error:"Sign in to view callback details."},401);
+      const detail=await callbackDetail(db,requestId,admin,creatorId);
+      if(!detail)return json({ok:false,error:"Callback not found."},404);
+      return json({ok:true,detail});
+    }
+
+    if (path === "/api/gg/admin/callbacks" && request.method === "GET") {
+      if(!verifyAdminSession(request).valid)return json({ok:false,error:"Admin access is required."},401);
+      const q=clean(url.searchParams.get("q"),160),status=clean(url.searchParams.get("status"),40),range=clean(url.searchParams.get("range"),8);
+      const clauses:string[]=[];const binds:unknown[]=[];
+      if(status&&status!=="all"){clauses.push("i.processing_status=?");binds.push(status);}
+      if(q){clauses.push("(i.click_id LIKE ? OR i.partner_event_id LIKE ?)");binds.push("%"+q+"%","%"+q+"%");}
+      if(["1h","24h","7d"].includes(range)){clauses.push("i.received_at >= datetime('now', ?)");binds.push(range==="1h"?"-1 hour":range==="24h"?"-1 day":"-7 days");}
+      const where=clauses.length?" WHERE "+clauses.join(" AND "):"";
+      const rows=await db.prepare("SELECT i.request_id,i.received_at,i.processing_status,i.event_type,i.click_id,i.partner_event_id,i.raw_fields_json,i.normalized_fields_json,o.title AS offer_title,c.offer_key,ch.display_name AS creator_name,ch.username AS creator_username,c.creator_id FROM gg_postback_inbox i LEFT JOIN gg_clicks c ON c.click_id=i.click_id LEFT JOIN gg_offers o ON o.offer_key=c.offer_key LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id"+where+" ORDER BY i.received_at DESC LIMIT 100").bind(...binds).all<any>();
+      const totals=await db.prepare("SELECT c.creator_id,COALESCE(ch.display_name,ch.username,c.creator_id) AS creator_name,COUNT(*) AS received,SUM(CASE WHEN i.processing_status='converted' THEN 1 ELSE 0 END) AS converted FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id=i.click_id LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id GROUP BY c.creator_id ORDER BY received DESC").all<any>();
+      return json({ok:true,rows:rows.results.map((r:any)=>{let raw:any={},norm:any={};try{raw=JSON.parse(r.raw_fields_json||"{}");}catch{}try{norm=JSON.parse(r.normalized_fields_json||"{}");}catch{}return {id:r.request_id,time:r.received_at,status:r.processing_status,event:r.event_type,clickId:r.click_id,shortClickId:r.click_id?String(r.click_id).slice(0,6)+"..."+String(r.click_id).slice(-4):"",partnerEventId:r.partner_event_id,profit:norm.profitUsd??raw.profit??null,offer:r.offer_title||r.offer_key,creatorName:r.creator_name||r.creator_username||r.creator_id,creatorId:r.creator_id};}),creatorTotals:totals.results});
+    }
 
     if (path === "/api/gg/offers" && request.method === "GET") {
       const userId = await getAuthenticatedUserId(request);
