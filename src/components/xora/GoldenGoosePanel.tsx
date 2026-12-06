@@ -10,6 +10,9 @@ type Click = {
   status: string;
   created_at: string;
   is_share_seed?: number;
+  offer_title?: string | null;
+  payout_minor?: number | null;
+  currency?: string;
 };
 type Diagnostic = {
   requestId: string;
@@ -326,11 +329,11 @@ export function GoldenGoosePanel() {
             {clicks.length ? (
               <div className="mt-4 max-h-[390px] space-y-2 overflow-y-auto pr-1">
                 {clicks.slice(0, 8).map((x) => (
-                  <button type="button" key={x.click_id} onClick={()=>setFocusClickId(x.click_id)} className="w-full rounded-2xl border border-border bg-background p-3 text-left transition hover:border-primary/40">
-                    <div className="flex items-center justify-between gap-2"><span className="truncate text-xs font-semibold">{(x as any).offer_title || x.offer_key}</span><span className={"rounded-full px-2 py-1 text-[9px] font-bold " + (x.status === "converted" ? "bg-emerald-500/10 text-emerald-700" : x.status === "pending" ? "bg-amber-500/10 text-amber-800" : "bg-muted text-muted-foreground")}>{x.status === "converted" ? "Converted" : x.status === "pending" ? "Pending" : "Clicked"}</span></div>
-                    <code className="mt-2 block break-all font-mono text-[10px] leading-5">{x.click_id}</code>
-                    <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[9px] text-muted-foreground">{new Date(x.created_at).toLocaleString()}</span><span className="flex items-center gap-2"><span role="button" tabIndex={0} onClick={e=>{e.stopPropagation();void copy(x.click_id,"Click ID");}} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2 text-[9px] font-semibold"><Copy className="size-3"/>Copy ID</span>{x.is_share_seed === 1 ? <span role="button" tabIndex={0} onClick={e=>{e.stopPropagation();void revoke(x.click_id);}} className="inline-flex min-h-9 items-center px-2 text-[9px] font-semibold text-destructive">{busy===x.click_id?"Revoking…":"Revoke link"}</span>:null}</span></div>
-                  </button>
+                  <article key={x.click_id} role="button" tabIndex={0} onClick={()=>setFocusClickId(x.click_id)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setFocusClickId(x.click_id);}}} className="w-full rounded-2xl border border-border bg-background p-3 text-left transition hover:border-primary/40">
+                    <div className="flex items-center justify-between gap-2"><span className="truncate text-xs font-semibold">{x.offer_title || x.offer_key}</span><span className={"rounded-full px-2 py-1 text-[9px] font-bold " + (x.status === "converted" ? "bg-emerald-500/10 text-emerald-700" : x.status === "pending" ? "bg-amber-500/10 text-amber-800" : "bg-muted text-muted-foreground")}>{x.status === "converted" ? "Converted" : x.status === "pending" ? "Pending" : "Clicked"}</span></div>
+                    <code className="mt-2 block break-all font-mono text-[10px] leading-5">{x.click_id.slice(0,6)}...{x.click_id.slice(-4)}</code>
+                    <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[9px] text-muted-foreground">{new Date(x.created_at).toLocaleString()}</span><span className="flex items-center gap-2"><button type="button" onClick={e=>{e.stopPropagation();void copy(x.click_id,"Click ID");}} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2 text-[9px] font-semibold"><Copy className="size-3"/>Copy ID</button>{x.is_share_seed === 1 ? <button type="button" onClick={e=>{e.stopPropagation();void revoke(x.click_id);}} className="inline-flex min-h-9 items-center px-2 text-[9px] font-semibold text-destructive">{busy===x.click_id?"Revoking…":"Revoke link"}</button>:null}</span></div>
+                  </article>
                 ))}
               </div>
             ) : (
