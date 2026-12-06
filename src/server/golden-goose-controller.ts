@@ -286,7 +286,7 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
       const admin=verifyAdminSession(request).valid;
       const creatorId=admin?undefined:await getAuthenticatedUserId(request);
       if(!admin&&!creatorId)return json({ok:false,error:"Sign in to view callback details."},401);
-      const detail=await callbackDetail(db,requestId,admin,creatorId);
+      const detail=await callbackDetail(db,requestId,admin,creatorId ?? undefined);
       if(!detail)return json({ok:false,error:"Callback not found."},404);
       return json({ok:true,detail});
     }
