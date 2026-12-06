@@ -82,8 +82,7 @@ export function GoldenGoosePanel() {
       await navigator.clipboard.writeText(value);
       setCopied(label + " copied");
     } catch {
-      window.prompt("Copy this item", value);
-      setCopied("Copy prompt opened");
+      setCopied("Could not copy. Check clipboard permission.");
     }
     window.setTimeout(() => setCopied(""), 2600);
   }
