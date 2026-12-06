@@ -37,3 +37,4 @@ export const rescorePostFn = createServerFn({ method: "POST" })
   });
 
 // Trigger the Cloudflare staging rebuild after restoring complete source blobs.
+// The staging workflow warms the D1 schema and applies migrations before callback smoke tests.
