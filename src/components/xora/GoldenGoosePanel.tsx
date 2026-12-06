@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { toast } from "sonner";
+import { copyText } from "@/components/xora/ui/clipboard";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -92,13 +94,15 @@ export function GoldenGoosePanel() {
     (x) => !clickLookup || x.click_id.toLowerCase().includes(clickLookup.toLowerCase()),
   );
   async function copy(value: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(value);
+    const copiedSuccessfully = await copyText(value);
+    if (copiedSuccessfully) {
+      toast.success(label + " copied");
       setCopied(label + " copied");
-    } catch {
-      setCopied("Could not copy. Check clipboard permission.");
+    } else {
+      toast.error("Copy failed. Select and copy the text manually.");
+      setCopied("Copy failed. Select and copy manually.");
     }
-    window.setTimeout(() => setCopied(""), 2600);
+    window.setTimeout(() => setCopied(""), 1800);
   }
   async function createLink() {
     setBusy("create");
