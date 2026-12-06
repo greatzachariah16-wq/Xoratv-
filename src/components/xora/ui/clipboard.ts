@@ -1,6 +1,6 @@
 export async function copyText(value: string): Promise<boolean> {
   if (!value) return false;
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+  if (typeof window !== "undefined" && window.isSecureContext && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(value);
       return true;

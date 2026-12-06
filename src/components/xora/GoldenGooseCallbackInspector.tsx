@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronRight, Clock3, Copy, Pause, Play, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDown, Check, ChevronRight, Copy, MousePointer2, Pause, Play, RefreshCw, Search, X } from "lucide-react";
 import { commerceFetch } from "@/lib/commerce";
+import { toast as notify } from "sonner";
+import { copyText } from "@/components/xora/ui/clipboard";
+import { ActionButton } from "@/components/xora/ui/ActionButton";
 
 type InspectorMode = "creator" | "admin";
 type CallbackRow = {
   id: string;
+  kind?: "click" | "callback";
+  rowId?: number;
+  entryType?: string | null;
+  requestId?: string | null;
   time: string;
   status: string;
   event: string | null;
@@ -17,6 +25,13 @@ type CallbackRow = {
   creatorName?: string | null;
   creatorId?: string | null;
 };
+type ClickActivityDetail = {
+  ok: true;
+  click: Record<string, unknown>;
+  callbacks: CallbackDetail[];
+  timeline: Array<{ kind: string; time: string; status: string; event?: string }>;
+};
+type CallbackActivityDetail = { ok: true; detail: CallbackDetail };
 type CallbackDetail = CallbackRow & {
   requestId: string;
   method: string;
@@ -42,6 +57,12 @@ type CallbackDetail = CallbackRow & {
     status: string;
     payoutMinor: number;
     currency: string;
+    creatorCommissionMinor?: number;
+    entryType?: string | null;
+    userAgent?: string | null;
+    country?: string | null;
+    referrer?: string | null;
+    outboundUrl?: string | null;
   };
   timeline: Array<{
     requestId: string;
@@ -79,8 +100,8 @@ const money = (v: unknown) => {
   if (!Number.isFinite(n)) return "—";
   return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
-const ago = (value: string) => {
-  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+const ago = (value: string, now = Date.now()) => {
+  const seconds = Math.max(0, Math.floor((now - new Date(value).getTime()) / 1000));
   if (seconds < 60) return seconds + "s ago";
   if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
   if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
@@ -89,9 +110,11 @@ const ago = (value: string) => {
 export function GoldenGooseCallbackInspector({
   mode,
   focusClickId,
+  directLink,
 }: {
   mode: InspectorMode;
   focusClickId?: string;
+  directLink?: string;
 }) {
   const [status, setStatus] = useState("all");
   const [eventFilter, setEventFilter] = useState("all");
@@ -101,47 +124,57 @@ export function GoldenGooseCallbackInspector({
   const [activeTab, setActiveTab] = useState<"request" | "response" | "normalized">("request");
   const [paused, setPaused] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [toast, setToast] = useState("");
+  const [manualCopyText, setManualCopyText] = useState("");
+  const [copiedLabel, setCopiedLabel] = useState("");
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
   const previousIds = useRef<Set<string> | null>(null);
+  const lastFocusId = useRef("");
   const [lastUpdated, setLastUpdated] = useState(Date.now());
+  const [clock, setClock] = useState(Date.now());
+  const [kind, setKind] = useState("all");
+  const [moreFilters, setMoreFilters] = useState(false);
+  const [scrolledDown, setScrolledDown] = useState(false);
+  const [justUpdated, setJustUpdated] = useState(false);
+  const detailCloseRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const streamRef = useRef<HTMLDivElement>(null);
   const queryString = new URLSearchParams({
     status,
     event: eventFilter,
     q: search,
     range,
+    kind,
   }).toString();
   const listQuery = useQuery({
-    queryKey: ["golden-goose", "callback-inspector", mode, status, range, search],
+    queryKey: ["golden-goose", "callback-inspector", mode, status, range, search, kind, eventFilter],
     queryFn: () =>
       commerceFetch<{
         ok: true;
         rows: CallbackRow[];
-        summary?: Record<string, number>;
-        creatorTotals?: Array<{
-          creator_id: string;
-          creator_name: string;
-          received: number;
-          converted: number;
-        }>;
+        counts: Record<string, number>;
+        receiverHealth?: { lastCallbackAt: string | null; processingErrors24h: number };
+        creatorTotals?: Array<{ creator_id: string; creator_name: string; received: number; converted: number }>;
       }>(
-        (mode === "admin" ? "/api/gg/admin/callbacks" : "/api/gg/creator-callbacks") +
+        (mode === "admin" ? "/api/gg/admin/activity" : "/api/gg/creator-activity") +
           "?" +
           queryString,
       ),
     refetchInterval: () =>
       !paused && typeof document !== "undefined" && document.visibilityState === "visible"
-        ? 15000
+        ? 5000
         : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
-  const detailQuery = useQuery({
-    queryKey: ["golden-goose", "callback-detail", selectedId],
-    queryFn: () =>
-      commerceFetch<{ ok: true; detail: CallbackDetail }>(
-        "/api/gg/callbacks/" + encodeURIComponent(selectedId),
-      ),
+  const selectedClickId = selectedId.startsWith("click:") ? selectedId.slice(6) : "";
+  const selectedCallbackId = selectedId.startsWith("callback:") ? selectedId.slice(9) : selectedId;
+  const detailQuery = useQuery<ClickActivityDetail | CallbackActivityDetail>({
+    queryKey: ["golden-goose", "activity-detail", selectedId],
+    queryFn: () => selectedClickId
+      ? commerceFetch<ClickActivityDetail>("/api/gg/clicks/" + encodeURIComponent(selectedClickId))
+      : commerceFetch<CallbackActivityDetail>(
+          "/api/gg/callbacks/" + encodeURIComponent(selectedCallbackId),
+        ),
     enabled: Boolean(selectedId),
   });
   useEffect(() => {
@@ -151,10 +184,33 @@ export function GoldenGooseCallbackInspector({
     if (listQuery.dataUpdatedAt) setLastUpdated(listQuery.dataUpdatedAt);
   }, [listQuery.dataUpdatedAt]);
   useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 2600);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (!selectedId) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    detailCloseRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setSelectedId(""); return; }
+      if (event.key === "Tab") {
+        const dialog = document.querySelector<HTMLElement>("[data-gg-detail-dialog]");
+        const focusable = dialog ? Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')) : [];
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, [selectedId]);
   const rows = useMemo(() => listQuery.data?.rows || [], [listQuery.data?.rows]);
   useEffect(() => {
     const current = new Set(rows.map((row) => row.id));
@@ -164,35 +220,90 @@ export function GoldenGooseCallbackInspector({
       const added = new Set([...current].filter((id) => !previous.has(id)));
       if (added.size) {
         setFreshIds(added);
-        const timer = window.setTimeout(() => setFreshIds(new Set()), 3200);
+        const timer = window.setTimeout(() => setFreshIds(new Set()), 6000);
+        const firstNewClick = rows.find((row) => added.has(row.id) && row.kind === "click");
+        if (firstNewClick?.clickId) {
+          const id = firstNewClick.clickId;
+          notify.info("New click · " + id.slice(0, 8) + "…" + id.slice(-4), {
+            action: { label: "Copy", onClick: () => void copy(id, "Click ID") },
+          });
+        }
         return () => window.clearTimeout(timer);
       }
     }
   }, [rows]);
   useEffect(() => {
-    if (focusClickId) {
-      setSearch(focusClickId);
-      const match = rows.find((row) => row.clickId === focusClickId);
-      if (match) setSelectedId(match.id);
-    }
-  }, [focusClickId, rows]);
-  const summary = useMemo(() => {
-    if (mode === "creator" && listQuery.data?.summary) return listQuery.data.summary;
-    return {
-      received: rows.length,
-      converted: rows.filter((x) => x.status === "converted").length,
-      pending: rows.filter((x) => x.status === "pending").length,
-      needs_review: rows.filter((x) => x.status === "needs_review").length,
-      unmatched: rows.filter((x) => x.status === "unmatched").length,
-    };
-  }, [mode, listQuery.data, rows]);
-  const detail = detailQuery.data?.detail;
+    if (!focusClickId || lastFocusId.current === focusClickId) return;
+    lastFocusId.current = focusClickId;
+    setSearch(focusClickId);
+  }, [focusClickId]);
+  useEffect(() => {
+    if (!focusClickId) return;
+    const match = rows.find((row) => row.clickId === focusClickId);
+    if (match && selectedId !== match.id) setSelectedId(match.id);
+  }, [focusClickId, rows, selectedId]);
+  const summary = listQuery.data?.counts || {};
+  const clickDetail = selectedClickId && detailQuery.data && "click" in detailQuery.data
+    ? detailQuery.data
+    : null;
+  const callbackDetailData = detailQuery.data && "detail" in detailQuery.data
+    ? detailQuery.data.detail
+    : clickDetail?.callbacks?.[0];
+  const clickRecord = clickDetail?.click as Record<string, unknown> | undefined;
+  const detail: CallbackDetail | undefined = callbackDetailData || (clickRecord ? {
+    id: "click:" + String(clickRecord.click_id),
+    requestId: "",
+    kind: "click",
+    rowId: 0,
+    time: String(clickRecord.created_at || ""),
+    status: String(clickRecord.status || "clicked"),
+    event: null,
+    clickId: String(clickRecord.click_id || ""),
+    shortClickId: String(clickRecord.click_id || ""),
+    partnerEventId: null,
+    profit: null,
+    offer: String(clickRecord.offer_title || clickRecord.offer_key || ""),
+    method: "GET",
+    contentType: null,
+    requestPath: "/gg/direct/",
+    rawQueryString: null,
+    query: {},
+    headers: {},
+    rawBody: "",
+    rawBodyTruncated: false,
+    normalized: {},
+    rawFields: {},
+    unknownFields: [],
+    diagnosticCode: "click_created",
+    diagnosticMessage: "Clicked. No callback yet. Look for this ID in Golden Goose P1 statistics.",
+    response: { status: 0, text: "Awaiting callback" },
+    click: {
+      clickId: String(clickRecord.click_id || ""),
+      creatorId: String(clickRecord.creator_id || ""),
+      creatorName: String(clickRecord.creator_name || ""),
+      offer: String(clickRecord.offer_title || clickRecord.offer_key || ""),
+      createdAt: String(clickRecord.created_at || ""),
+      status: String(clickRecord.status || "clicked"),
+      payoutMinor: Number(clickRecord.payout_minor || 0),
+      currency: String(clickRecord.currency || "USD"),
+      creatorCommissionMinor: Number(clickRecord.creatorCommissionMinor || 0),
+      entryType: String(clickRecord.entry_type || ""),
+      userAgent: String(clickRecord.user_agent || ""),
+      country: String(clickRecord.country || ""),
+      referrer: String(clickRecord.referrer || ""),
+      outboundUrl: String(clickRecord.outboundUrl || ""),
+    },
+    timeline: [],
+  } : undefined);
   async function copy(value: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setToast(label + " copied");
-    } catch {
-      setToast("Could not copy. Check clipboard permission.");
+    const copied = await copyText(value);
+    if (copied) {
+      setCopiedLabel(label);
+      window.setTimeout(() => setCopiedLabel(""), 1800);
+      notify.success(label + " copied");
+    } else {
+      setManualCopyText(value);
+      notify.error("Copy failed. Press and hold to copy manually.");
     }
   }
   function curlFor(d: CallbackDetail) {
@@ -211,7 +322,7 @@ export function GoldenGooseCallbackInspector({
     );
   }
   function evidence(d: CallbackDetail) {
-    const commission = Math.round(Number(d.profit || 0) * 100 * 0.25);
+    const commission = Number(d.click?.creatorCommissionMinor || 0);
     return [
       "Golden Goose callback evidence",
       "Click ID: " + (d.click?.clickId || d.clickId || "unmatched"),
@@ -227,13 +338,17 @@ export function GoldenGooseCallbackInspector({
     ].join("\n");
   }
   const tiles = [
-    ["received", "Received"],
+    ["clicks", "Clicks"],
+    ["callbacks", "Callbacks"],
     ["converted", "Converted"],
     ["pending", "Pending"],
     ["needs_review", "Needs review"],
-    ["unmatched", "Unmatched"],
+    ...(mode === "admin" ? [["unmatched", "Unmatched"] as const] : []),
   ] as const;
   const filteredRows = rows;
+  const selectedIndex = rows.findIndex((row) => row.id === selectedId);
+  const newerRow = selectedIndex > 0 ? rows[selectedIndex - 1] : null;
+  const olderRow = selectedIndex >= 0 && selectedIndex < rows.length - 1 ? rows[selectedIndex + 1] : null;
   const panel = (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -253,221 +368,207 @@ export function GoldenGooseCallbackInspector({
                 }
               ></span>
             </span>
-            <span className="text-xs font-semibold uppercase tracking-[.16em] text-[#a84f31]">
-              Callback inspector
+            <span className="text-xs font-semibold uppercase tracking-[.16em] text-primary">
+              Live activity
             </span>
-            <span className="text-[11px] text-stone-500">
-              updated {mounted ? ago(new Date(lastUpdated).toISOString()) : "just now"}
+            <span className="text-xs text-muted-foreground">
+              Updated {mounted ? ago(new Date(lastUpdated).toISOString(), clock) : "just now"}
             </span>
           </div>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#30231e]">
-            Partner event stream
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">
+            Golden Goose event stream
           </h2>
         </div>
         <div className="flex items-center gap-2">
-          <button
+          <ActionButton
             type="button"
             onClick={() => setPaused((x) => !x)}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-[#e9ddd4] bg-white px-3 text-xs font-semibold text-[#624f45]"
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground"
           >
             {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? "Resume" : "Pause"}
-          </button>
-          <button
+          </ActionButton>
+          <ActionButton
             type="button"
-            onClick={() => {
-              void listQuery.refetch();
-              if (selectedId) void detailQuery.refetch();
+            disabled={listQuery.isFetching || detailQuery.isFetching}
+            onClick={async () => {
+              const retry = async () => {
+                const results = await Promise.all([listQuery.refetch(), ...(selectedId ? [detailQuery.refetch()] : [])]);
+                if (results.some((result) => result.isError)) throw new Error("Refresh failed");
+                setJustUpdated(true);
+                window.setTimeout(() => setJustUpdated(false), 1500);
+                notify.success("Updated just now");
+              };
+              try { await retry(); }
+              catch { notify.error("Refresh failed.", { action: { label: "Retry", onClick: () => void retry() } }); }
             }}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-[#e9ddd4] bg-white px-3 text-xs font-semibold text-[#624f45]"
+            className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground"
           >
             <RefreshCw size={14} className={listQuery.isFetching ? "animate-spin" : ""} />
-            Refresh
-          </button>
+            {justUpdated ? "Updated just now" : "Refresh"}
+          </ActionButton>
         </div>
       </div>
       <div className="flex gap-2 overflow-x-auto pb-1">
         {tiles.map(([key, label]) => (
-          <button
+          <ActionButton
             key={key}
             type="button"
-            onClick={() => setStatus(key === "received" ? "all" : key)}
+            aria-pressed={(key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)}
+            onClick={() => { if (key === "clicks" || key === "callbacks") { setKind(key === "clicks" ? "click" : "callback"); setStatus("all"); } else { setKind("all"); setStatus(key); } }}
             className={
               "min-w-[112px] flex-1 rounded-2xl border px-3 py-3 text-left transition " +
-              (status === (key === "received" ? "all" : key)
-                ? "border-[#b65332] bg-[#fff3ec]"
-                : "border-[#eee3db] bg-white")
+              ((key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)
+                ? "border-primary bg-primary/10"
+                : "border-border bg-surface")
             }
           >
-            <span className="block whitespace-nowrap text-[11px] text-stone-500">{label}</span>
-            <span className="mt-1 block text-2xl font-semibold tabular-nums text-[#30231e]">
+            <span className="block whitespace-nowrap text-xs text-stone-500">{label}</span>
+            <span className="mt-1 block text-2xl font-semibold tabular-nums text-foreground">
               {summary[key] || 0}
             </span>
-          </button>
+          </ActionButton>
         ))}
       </div>
-      <div className="space-y-3 rounded-2xl border border-[#eadfd7] bg-white p-3 sm:p-4">
-        <label className="flex h-12 items-center gap-2 rounded-xl border border-[#eadfd7] bg-[#fcf8f4] px-3">
+      <div className="space-y-3 rounded-2xl border border-border bg-surface p-3 sm:p-4">
+        <label className="flex h-12 items-center gap-2 rounded-xl border border-border bg-muted/30 px-3">
           <Search size={16} className="text-stone-400" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Paste a click ID or partner event ID"
+            placeholder="Paste a click ID"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-stone-400"
           />
         </label>
         <div className="flex flex-wrap gap-2">
-          {statuses.map(([value, label]) => (
-            <button
+          {statuses.filter(([value]) => value !== "all" && (mode === "admin" || value !== "unmatched")).map(([value, label]) => (
+            <ActionButton
               key={value}
               type="button"
-              onClick={() => setStatus(value)}
+              aria-pressed={status === value && kind === "all"}
+              onClick={() => { setKind("all"); setStatus(value); }}
               className={
                 "min-h-11 rounded-full border px-3 text-xs font-semibold " +
                 (status === value
-                  ? "border-[#ae5131] bg-[#ae5131] text-white"
-                  : "border-[#eadfd7] bg-white text-[#69564c]")
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-surface text-muted-foreground")
               }
             >
               {label}
-            </button>
+            </ActionButton>
           ))}
         </div>
         <div className="flex gap-2">
           {ranges.map((value) => (
-            <button
+            <ActionButton
               key={value}
               type="button"
+              aria-pressed={range === value}
               onClick={() => setRange(value)}
               className={
                 "min-h-10 rounded-full px-4 text-xs font-semibold " +
-                (range === value ? "bg-[#f0dfd4] text-[#8f432a]" : "bg-[#f8f3ef] text-stone-500")
+                (range === value ? "bg-primary/10 text-primary" : "bg-muted/30 text-stone-500")
               }
             >
               {value}
-            </button>
+            </ActionButton>
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
-          <span className="self-center pr-1 text-[11px] text-stone-400">Event</span>
+          <ActionButton type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters((value) => !value)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">More filters</ActionButton>
+        </div>
+        {moreFilters ? <div className="flex flex-wrap gap-2">
+          <span className="self-center pr-1 text-xs text-muted-foreground">Event</span>
           {["all", "subs", "redeem", "rebill", "unsubs", "hold"].map((value) => (
-            <button
+            <ActionButton
               key={value}
               type="button"
+              aria-pressed={eventFilter === value}
               onClick={() => setEventFilter(value)}
               className={
                 "min-h-10 rounded-full border px-3 text-xs font-semibold " +
                 (eventFilter === value
-                  ? "border-[#ad5232] bg-[#f6e7de] text-[#8f432a]"
-                  : "border-[#eadfd7] bg-white text-stone-500")
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-surface text-stone-500")
               }
             >
               {value === "all" ? "All events" : value}
-            </button>
+            </ActionButton>
           ))}
-        </div>
+        </div> : null}
       </div>
-      <div className="overflow-hidden rounded-2xl border border-[#eadfd7] bg-white">
-        <div className="flex items-center justify-between border-b border-[#f0e8e2] px-4 py-3">
-          <p className="text-xs font-semibold text-[#4b382f]">
+      <div ref={streamRef} className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <p className="text-xs font-semibold text-foreground">
             Newest first{" "}
-            <span className="font-normal text-stone-400">· {filteredRows.length} events</span>
+            <span className="font-normal text-muted-foreground">· {filteredRows.length} events</span>
           </p>
-          {listQuery.isFetching && <span className="text-[11px] text-stone-400">Refreshing…</span>}
+          {listQuery.isFetching && <span className="text-xs text-muted-foreground">Refreshing…</span>}
+          {freshIds.size > 0 && scrolledDown ? <ActionButton type="button" onClick={() => streamRef.current?.scrollTo({ top: 0, behavior: "smooth" })} className="sticky top-14 z-20 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">{freshIds.size} new · Back to top</ActionButton> : null}
         </div>
         {listQuery.isLoading ? (
           <div className="space-y-2 p-4">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-14 animate-pulse rounded-xl bg-[#f7f1ec]" />
+              <div key={n} className="h-14 animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
         ) : listQuery.isError ? (
-          <div className="p-8 text-center text-sm text-rose-700">
-            Callback activity could not be loaded.{" "}
-            <button onClick={() => void listQuery.refetch()} className="underline">
+          <div className="p-8 text-center text-sm text-destructive">
+            Activity could not be loaded.{" "}
+            <ActionButton type="button" onClick={() => void listQuery.refetch()} className="min-h-11 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">
               Try again
-            </button>
+            </ActionButton>
           </div>
         ) : filteredRows.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-semibold text-[#4b382f]">No callbacks in this view</p>
-            <p className="mt-1 text-xs text-stone-500">
-              New partner requests will appear here when received.
-            </p>
+            <p className="text-sm font-semibold text-foreground">No activity in this view</p>
+            <p className="mt-1 text-xs text-muted-foreground">Open your link to create the first click.</p>
+            {directLink ? <ActionButton variant="primary" onClick={() => void copy(directLink, "Direct link")} className="mt-3">Copy direct link</ActionButton> : null}
           </div>
         ) : (
-          <div aria-live="polite" className="divide-y divide-[#f2eae4]">
+          <div aria-live="polite" className="divide-y divide-border">
             {filteredRows.map((row) => (
-              <button
-                type="button"
-                key={row.id}
-                onClick={() => {
-                  setSelectedId(row.id);
-                  setActiveTab("request");
-                }}
-                className={
-                  "flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[#fcf7f3] " +
-                  (selectedId === row.id
-                    ? "bg-[#fff5ef]"
-                    : freshIds.has(row.id)
-                      ? "bg-emerald-50/70"
-                      : "")
-                }
-              >
-                <span
-                  className={
-                    "size-2 shrink-0 rounded-full " +
-                    (row.status === "converted"
-                      ? "bg-emerald-500"
-                      : row.status === "needs_review"
-                        ? "bg-amber-500"
-                        : row.status === "unmatched"
-                          ? "bg-rose-500"
-                          : row.status === "duplicate"
-                            ? "bg-stone-400"
-                            : "bg-sky-500")
-                  }
-                ></span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold capitalize text-[#46352d]">
-                      {statusLabel(row.status)}
+              <div key={row.id} className={"flex min-h-16 items-stretch gap-2 border-b border-border px-3 py-2 transition " + (selectedId === row.id ? "bg-primary/5" : freshIds.has(row.id) ? "bg-primary/[.04]" : "")}>
+                <ActionButton
+                  type="button"
+                  title={new Date(row.time).toLocaleString()}
+                  onClick={() => {
+                    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                    setSelectedId(row.id);
+                    setActiveTab("request");
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span className={"size-2 shrink-0 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
+                  <span className="shrink-0 text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={16} /> : <ArrowDown size={16} />}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-foreground">{row.kind === "click" ? "Click" : "Callback" + (row.event ? " · " + row.event : "")}</span>
+                      <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold">{statusLabel(row.status)}</span>
+                      {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">New</span> : null}
                     </span>
-                    {row.event && (
-                      <span className="rounded-md bg-[#f4ebe5] px-2 py-0.5 text-xs font-semibold uppercase text-[#8e5038]">
-                        {row.event}
-                      </span>
-                    )}
-                    {mode === "admin" && row.creatorName && (
-                      <span className="text-[10px] text-stone-500">{row.creatorName}</span>
-                    )}
+                    <span className="mt-1 block break-all whitespace-pre-wrap font-mono text-xs text-muted-foreground">{row.clickId ? String(row.clickId).match(/.{1,16}/g)?.join("\n") : row.partnerEventId || "No click ID"}</span>
+                    <span className="mt-1 block truncate text-xs text-muted-foreground">{row.offer || "Unknown offer"} · {row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : "Partner callback"}{mode === "admin" && row.creatorName ? " · " + row.creatorName : ""}</span>
                   </span>
-                  <span className="mt-1 block truncate font-mono text-[11px] text-stone-500">
-                    {row.shortClickId || row.partnerEventId || "No click ID"}{" "}
-                    <span className="font-sans">· {row.offer || "Unknown offer"}</span>
+                  <span className="shrink-0 text-right">
+                    {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
+                    <span className="mt-1 block text-xs text-muted-foreground">{mounted ? ago(row.time, clock) : "—"}</span>
                   </span>
-                </span>
-                <span className="shrink-0 text-right">
-                  <span className="block text-xs font-semibold tabular-nums text-[#3f3029]">
-                    {money(row.profit)}
-                  </span>
-                  <span className="mt-1 block text-[10px] text-stone-400">
-                    {mounted ? ago(row.time) : "—"}
-                  </span>
-                </span>
-                <ChevronRight size={15} className="shrink-0 text-stone-300" />
-              </button>
+                  <ChevronRight size={15} className="shrink-0 text-muted-foreground" />
+                </ActionButton>
+                {row.clickId ? <ActionButton type="button" aria-label="Copy click ID" title="Copy click ID" onClick={() => void copy(row.clickId || "", "Click ID")} className="size-11 shrink-0 self-center rounded-xl border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{copiedLabel === "Click ID" ? <Check size={14} /> : <Copy size={14} />}</ActionButton> : null}
+              </div>
             ))}
           </div>
         )}
       </div>
       {mode === "admin" && listQuery.data?.creatorTotals?.length ? (
-        <div className="rounded-2xl border border-[#eadfd7] bg-white p-4">
-          <h3 className="text-xs font-semibold text-[#4b382f]">Creator totals</h3>
+        <div className="rounded-2xl border border-border bg-surface p-4">
+          <h3 className="text-xs font-semibold text-foreground">Creator totals</h3>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {listQuery.data.creatorTotals.map((c) => (
-              <div key={c.creator_id} className="rounded-xl bg-[#faf5f0] p-3">
-                <p className="truncate text-xs font-semibold text-[#4b382f]">{c.creator_name}</p>
-                <p className="mt-1 text-[11px] text-stone-500">
+              <div key={c.creator_id} className="rounded-xl bg-muted/30 p-3">
+                <p className="truncate text-xs font-semibold text-foreground">{c.creator_name}</p>
+                <p className="mt-1 text-xs text-stone-500">
                   {c.received} received · {c.converted} converted
                 </p>
               </div>
@@ -478,49 +579,56 @@ export function GoldenGooseCallbackInspector({
     </div>
   );
   return (
-    <section className="relative min-w-0">
-      {mode === "admin" ? panel : <div className="w-full">{panel}</div>}
-      {selectedId && (
+    <section className={"relative min-w-0 " + (selectedId ? "md:pr-[50vw]" : "")}>
+      <div className="min-w-0">{panel}</div>
+      {selectedId && mounted ? createPortal(
         <div
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/35 md:items-stretch md:justify-end"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/35 md:pointer-events-none md:items-stretch md:justify-end md:bg-transparent"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setSelectedId("");
           }}
         >
-          <aside className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#eadfd7] bg-[#fffdfb] shadow-2xl md:my-3 md:mr-3 md:h-[calc(100vh-24px)] md:max-h-none md:rounded-3xl">
-            <div className="flex items-start justify-between gap-3 border-b border-[#eee4dc] p-4 sm:p-5">
+          <aside data-gg-detail-dialog role="dialog" aria-modal="true" aria-label="Activity detail" className="pointer-events-auto flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-border bg-surface shadow-2xl md:my-3 md:mr-3 md:h-[calc(100vh-24px)] md:max-h-none md:w-[48vw] md:max-w-[760px] md:rounded-3xl">
+            <div className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#a84f31]">
+                <p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">
                   Request detail
                 </p>
-                <h3 className="mt-1 text-lg font-semibold text-[#30231e]">
+                <h3 className="mt-1 text-lg font-semibold text-foreground">
                   {detail ? statusLabel(detail.status) : "Loading callback…"}
                 </h3>
                 {detail && (
-                  <p className="mt-1 text-xs text-stone-500">{detail.diagnosticMessage}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{detail.diagnosticMessage}</p>
                 )}
               </div>
-              <button
+              <div className="flex items-center gap-2">
+                <ActionButton size="sm" disabled={!newerRow} onClick={() => newerRow && setSelectedId(newerRow.id)}>Previous</ActionButton>
+                <ActionButton size="sm" disabled={!olderRow} onClick={() => olderRow && setSelectedId(olderRow.id)}>Next</ActionButton>
+              <ActionButton
+                ref={detailCloseRef}
                 type="button"
                 onClick={() => setSelectedId("")}
-                className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f5eee8] text-[#5d493e]"
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-muted text-foreground"
                 aria-label="Close detail"
               >
                 <X size={18} />
-              </button>
+              </ActionButton>
+              </div>
             </div>
             {detailQuery.isLoading ? (
               <div className="space-y-3 p-5">
-                <div className="h-20 animate-pulse rounded-xl bg-[#f4ede7]" />
-                <div className="h-40 animate-pulse rounded-xl bg-[#f4ede7]" />
+                <div className="h-20 animate-pulse rounded-xl bg-muted" />
+                <div className="h-40 animate-pulse rounded-xl bg-muted" />
               </div>
             ) : detailQuery.isError || !detail ? (
               <div className="p-6 text-sm text-rose-700">Could not load this callback detail.</div>
             ) : (
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-                <div className="rounded-2xl border border-[#eadfd7] bg-[#fcf7f2] p-4">
-                  <p className="text-sm font-semibold text-[#44332b]">
-                    {detail.status === "converted"
+                <div className="rounded-2xl border border-border bg-muted/30 p-4">
+                  <p className="text-sm font-semibold text-foreground">
+                    {detail.status === "clicked"
+                      ? "Clicked · No callback yet"
+                      : detail.status === "converted"
                       ? "Sale recorded"
                       : detail.status === "pending"
                         ? "Lead pending"
@@ -535,7 +643,7 @@ export function GoldenGooseCallbackInspector({
                   <p className="mt-1 text-xs leading-5 text-stone-600">
                     {detail.diagnosticMessage}
                   </p>
-                  <p className="mt-2 text-[11px] font-semibold text-[#9a4a2e]">
+                  <p className="mt-2 text-xs font-semibold text-primary">
                     Next step:{" "}
                     {detail.status === "unmatched"
                       ? "Compare this exact P1 with Golden Goose P1 statistics."
@@ -546,38 +654,50 @@ export function GoldenGooseCallbackInspector({
                           : "Reconcile this event against the partner report."}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[#eadfd7] bg-white p-4">
+                <div className="rounded-2xl border border-border bg-surface p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       Full click ID
                     </span>
-                    <button
+                    <ActionButton
                       type="button"
                       onClick={() => void copy(detail.clickId || "", "Click ID")}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#f5eee8] px-3 text-xs font-semibold text-[#8d442c]"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-muted px-3 text-xs font-semibold text-primary"
                     >
                       <Copy size={14} />
-                      Copy
-                    </button>
+                      {copiedLabel === "Click ID" ? "Copied" : "Copy"}
+                    </ActionButton>
                   </div>
-                  <p className="mt-2 break-all font-mono text-xs text-[#3f3029]">
+                  <p className="mt-2 break-all font-mono text-xs text-foreground">
                     {detail.clickId || "No matched click ID"}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[#eadfd7] bg-white p-4">
-                  <h4 className="text-xs font-semibold text-[#4b382f]">Click timeline</h4>
-                  <ol className="mt-3 space-y-3 border-l border-[#e7d6ca] pl-4">
+                <div className="rounded-2xl border border-border bg-surface p-4">
+                  <h4 className="text-xs font-semibold text-foreground">Click details</h4>
+                  <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
+                    <dt className="text-muted-foreground">Created</dt><dd className="text-right">{detail.click?.createdAt ? new Date(detail.click.createdAt).toLocaleString() : "—"}</dd>
+                    <dt className="text-muted-foreground">UTC</dt><dd className="text-right">{detail.click?.createdAt || "—"}</dd>
+                    <dt className="text-muted-foreground">Offer</dt><dd className="text-right">{detail.click?.offer || detail.offer || "—"}</dd>
+                    <dt className="text-muted-foreground">Entry</dt><dd className="text-right">{detail.click?.entryType === "direct" ? "Direct link" : detail.click?.entryType === "share_page" ? "Share page" : "—"}</dd>
+                    {mode === "admin" ? <><dt className="text-muted-foreground">Creator</dt><dd className="text-right">{detail.click?.creatorName || "—"}</dd><dt className="text-muted-foreground">User agent</dt><dd className="break-all text-right">{detail.click?.userAgent || "—"}</dd><dt className="text-muted-foreground">Country</dt><dd className="text-right">{detail.click?.country || "—"}</dd></> : null}
+                    <dt className="text-muted-foreground">Referrer</dt><dd className="break-all text-right">{detail.click?.referrer || "—"}</dd>
+                  </dl>
+                  {detail.click?.outboundUrl ? <div className="mt-3 rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Golden Goose destination</p><code className="mt-2 block break-all text-xs">{detail.click.outboundUrl}</code><ActionButton type="button" onClick={() => void copy(detail.click?.outboundUrl || "", "Destination URL")} className="mt-2 min-h-11 rounded-xl border border-border px-3 text-xs font-semibold"><Copy size={13} className="mr-1 inline" />{copiedLabel === "Destination URL" ? "Copied" : "Copy URL"}</ActionButton></div> : null}
+                </div>
+                <div className="rounded-2xl border border-border bg-surface p-4">
+                  <h4 className="text-xs font-semibold text-foreground">Click timeline</h4>
+                  <ol className="mt-3 space-y-3 border-l border-border pl-4">
                     {detail.click && (
                       <li className="relative text-xs">
-                        <span className="absolute -left-[21px] top-1 size-2 rounded-full bg-[#b65a38]" />
-                        <p className="font-semibold text-[#49372e]">Click created</p>
+                        <span className="absolute -left-[21px] top-1 size-2 rounded-full bg-primary" />
+                        <p className="font-semibold text-foreground">Click created</p>
                         <p className="mt-0.5 text-stone-500">{detail.click.createdAt}</p>
                       </li>
                     )}
                     {detail.timeline.map((t) => (
                       <li key={t.requestId} className="relative text-xs">
                         <span className="absolute -left-[21px] top-1 size-2 rounded-full bg-emerald-500" />
-                        <p className="font-semibold text-[#49372e]">
+                        <p className="font-semibold text-foreground">
                           {t.event || "Sale"} · {statusLabel(t.status)}
                         </p>
                         <p className="mt-0.5 text-stone-500">
@@ -587,8 +707,8 @@ export function GoldenGooseCallbackInspector({
                     ))}
                   </ol>
                 </div>
-                <div className="rounded-2xl border border-[#eadfd7] bg-white p-4">
-                  <h4 className="text-xs font-semibold text-[#4b382f]">Earnings</h4>
+                <div className="rounded-2xl border border-border bg-surface p-4">
+                  <h4 className="text-xs font-semibold text-foreground">Earnings</h4>
                   <div className="mt-3 flex items-center justify-between text-xs">
                     <span className="text-stone-500">Partner profit</span>
                     <b>{money(detail.profit)}</b>
@@ -596,31 +716,31 @@ export function GoldenGooseCallbackInspector({
                   <div className="mt-2 flex items-center justify-between text-xs">
                     <span className="text-stone-500">25% creator commission</span>
                     <b className="text-emerald-700">
-                      {money(Math.round(Number(detail.profit || 0) * 100 * 0.25) / 100)}
+                      {money(Number(detail.click?.creatorCommissionMinor || 0) / 100)}
                     </b>
                   </div>
-                  <p className="mt-2 text-[11px] text-stone-500">
+                  <p className="mt-2 text-xs text-muted-foreground">
                     State: {statusLabel(detail.status)} · USD
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {(["request", "response", "normalized"] as const).map((t) => (
-                    <button
+                    <ActionButton
                       key={t}
                       type="button"
                       onClick={() => setActiveTab(t)}
                       className={
                         "min-h-10 rounded-full px-4 text-xs font-semibold capitalize " +
                         (activeTab === t
-                          ? "bg-[#ad5232] text-white"
-                          : "bg-[#f3ebe5] text-[#68544a]")
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted text-muted-foreground")
                       }
                     >
                       {t}
-                    </button>
+                    </ActionButton>
                   ))}
                 </div>
-                <div className="overflow-hidden rounded-2xl border border-[#eadfd7] bg-[#251e1a] text-[#f7eee8]">
+                <div className="overflow-hidden rounded-2xl border border-border bg-foreground text-background">
                   <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
                     <span className="text-xs font-semibold">
                       {activeTab === "request"
@@ -629,7 +749,7 @@ export function GoldenGooseCallbackInspector({
                           ? "Xora response · HTTP " + detail.response.status
                           : "Normalized fields"}
                     </span>
-                    <button
+                    <ActionButton
                       type="button"
                       onClick={() =>
                         void copy(
@@ -651,16 +771,16 @@ export function GoldenGooseCallbackInspector({
                           "JSON",
                         )
                       }
-                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-3 text-xs"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface/10 px-3 text-xs"
                     >
                       <Copy size={13} />
-                      Copy JSON
-                    </button>
+                      {copiedLabel === "JSON" ? "Copied" : "Copy JSON"}
+                    </ActionButton>
                   </div>
                   {activeTab === "request" ? (
                     <div className="space-y-4 p-4">
                       <div>
-                        <p className="mb-2 text-xs font-semibold text-white/70">Query parameters</p>
+                        <p className="mb-2 text-xs font-semibold text-primary-foreground/70">Query parameters</p>
                         <div className="overflow-hidden rounded-xl border border-white/10">
                           {Object.entries(detail.query).length ? (
                             Object.entries(detail.query).map(([key, value]) => (
@@ -669,7 +789,7 @@ export function GoldenGooseCallbackInspector({
                                 className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 last:border-0"
                               >
                                 <code className="text-xs">{key}</code>
-                                <span className="break-all text-xs text-white/80">{value}</span>
+                                <span className="break-all text-xs text-primary-foreground/80">{value}</span>
                                 {detail.unknownFields.includes(key) ? (
                                   <span className="rounded-full bg-amber-300/15 px-2 py-1 text-xs text-amber-200">
                                     Unknown parameter
@@ -678,18 +798,18 @@ export function GoldenGooseCallbackInspector({
                               </div>
                             ))
                           ) : (
-                            <p className="p-3 text-xs text-white/50">No query parameters</p>
+                            <p className="p-3 text-xs text-primary-foreground/50">No query parameters</p>
                           )}
                         </div>
                       </div>
                       <div>
-                        <p className="mb-2 text-xs font-semibold text-white/70">Headers</p>
+                        <p className="mb-2 text-xs font-semibold text-primary-foreground/70">Headers</p>
                         <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-black/20 p-3 font-mono text-xs leading-5">
                           {JSON.stringify(detail.headers, null, 2)}
                         </pre>
                       </div>
                       <div>
-                        <p className="mb-2 text-xs font-semibold text-white/70">
+                        <p className="mb-2 text-xs font-semibold text-primary-foreground/70">
                           Raw body {detail.rawBodyTruncated ? "· truncated" : ""}
                         </p>
                         <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-black/20 p-3 font-mono text-xs leading-5">
@@ -713,40 +833,40 @@ export function GoldenGooseCallbackInspector({
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button
+                  <ActionButton
                     type="button"
                     onClick={() => void copy(curlFor(detail), "cURL")}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#e8d9ce] bg-white px-4 text-xs font-semibold text-[#6c5144]"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-muted-foreground"
                   >
                     <Copy size={14} />
-                    Copy as cURL
-                  </button>
+                    {copiedLabel === "cURL" ? "Copied" : "Copy as cURL"}
+                  </ActionButton>
                   {mode === "admin" && (
-                    <button
+                    <ActionButton
                       type="button"
                       onClick={() => void copy(evidence(detail), "Evidence")}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ad5232] px-4 text-xs font-semibold text-white"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground"
                     >
                       <Copy size={14} />
-                      Copy evidence
-                    </button>
+                      {copiedLabel === "Evidence" ? "Copied" : "Copy evidence"}
+                    </ActionButton>
                   )}
                 </div>
               </div>
             )}
           </aside>
+        </div>,
+        document.body,
+      ) : null}
+      {manualCopyText && mounted ? createPortal((
+        <div role="dialog" aria-modal="true" aria-label="Copy text manually" className="fixed inset-0 z-[1000] grid place-items-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-5 shadow-2xl">
+            <h3 className="text-sm font-semibold text-foreground">Press and hold to copy</h3>
+            <textarea readOnly autoFocus value={manualCopyText} onFocus={(event) => event.currentTarget.select()} className="mt-3 min-h-28 w-full rounded-xl border border-border bg-background p-3 font-mono text-xs text-foreground" />
+            <ActionButton type="button" onClick={() => setManualCopyText("")} className="mt-3 min-h-11 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">Close</ActionButton>
+          </div>
         </div>
-      )}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-6 left-1/2 z-[120] flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#30231e] px-5 py-3 text-sm font-semibold text-white shadow-2xl"
-        >
-          <Check size={16} className="text-emerald-300" />
-          {toast}
-        </div>
-      )}
+      ), document.body) : null}
     </section>
   );
 }

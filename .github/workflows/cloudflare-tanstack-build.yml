@@ -2,6 +2,19 @@ name: Cloudflare TanStack build and deploy
 # Deploys the Cloudflare TanStack Worker after backend or UI changes are merged.
 
 on:
+  pull_request:
+    branches:
+      - cloudflare-backend-staging
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "vite.cloudflare.config.ts"
+      - "wrangler.jsonc"
+      - "src/**"
+      - "migrations/**"
+      - "scripts/golden-goose-smoke.mjs"
+      - "public/**"
+      - ".github/workflows/cloudflare-tanstack-build.yml"
   push:
     branches:
       - cloudflare-backend-staging
@@ -30,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cloudflare-backend-staging
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -73,7 +86,11 @@ jobs:
           done
           curl --silent --show-error --fail --max-time 20 "http://127.0.0.1:8787/api/tv/channels?limit=2" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const x=JSON.parse(d);if(!x.ok||!Array.isArray(x.channels)||x.channels.length>2)process.exit(1);console.log("PASS /api/tv/channels")})'
           curl --silent --show-error --fail --max-time 20 "http://127.0.0.1:8787/api/tv/guide?channel=bbc.uk&hours=12" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const x=JSON.parse(d);if(!x.ok||!Array.isArray(x.programmes))process.exit(1);console.log("PASS /api/tv/guide")})'
-          XORATV_SMOKE_BASE_URL=http://127.0.0.1:8787 node scripts/golden-goose-smoke.mjs
+          if ! XORATV_SMOKE_BASE_URL=http://127.0.0.1:8787 node scripts/golden-goose-smoke.mjs; then
+            echo "Golden Goose smoke failed; Cloudflare preview log follows:"
+            cat /tmp/xoratv-cf-preview.log
+            exit 1
+          fi
           for route in /api/gg/offers; do
             status=$(curl --silent --max-time 15 --output /dev/null --write-out "%{http_code}" "http://127.0.0.1:8787$route")
             if [ "$status" = "401" ]; then
@@ -92,6 +109,7 @@ jobs:
       - name: Validate deploy package
         run: npx wrangler deploy --dry-run
       - name: Deploy XoraTV to the app Worker
+        if: github.event_name != 'pull_request'
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::error::GitHub Actions secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID must be configured."

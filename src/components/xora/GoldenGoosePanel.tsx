@@ -1,22 +1,17 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { copyText } from "@/components/xora/ui/clipboard";
+import { CopyButton } from "@/components/xora/ui/CopyButton";
+import { ActionButton } from "@/components/xora/ui/ActionButton";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
-  AlertCircle,
   ArrowUpRight,
-  Check,
-  CheckCircle2,
   ChevronDown,
   Clock3,
-  Copy,
-  ExternalLink,
   Link2,
   Loader2,
   Plus,
   ShieldCheck,
-  Zap,
 } from "lucide-react";
 import { commerceFetch } from "@/lib/commerce";
 import { GoldenGooseCallbackInspector } from "@/components/xora/GoldenGooseCallbackInspector";
@@ -53,8 +48,10 @@ type Dashboard = {
     verifiedConversions: number;
     creatorCommissionPercent: number;
     payableCommissionMinor: number;
+    creatorCommissionMinor?: number;
   };
   recent: Click[];
+  links?: Array<{ token: string; offer_key: string; offer_title: string | null; created_at: string; link_revoked_at: string | null; click_count: number; conversion_count: number }>;
   postbackDiagnostics?: Diagnostic[];
   callbackInboxSummary?: { received: number; needsReview: number };
 };
@@ -70,10 +67,9 @@ export function GoldenGoosePanel() {
   const [shareUrl, setShareUrl] = useState("");
   const [directUrl, setDirectUrl] = useState("");
   const [busy, setBusy] = useState("");
+  const [revokeTarget, setRevokeTarget] = useState("");
   const [notice, setNotice] = useState("");
-  const [copied, setCopied] = useState("");
-  const [clickLookup, setClickLookup] = useState("");
-  const [focusClickId, setFocusClickId] = useState("");
+  const focusClickId = "";
   const { data: offersData, refetch: refetchOffers } = useQuery({
     queryKey: ["golden-goose", "offers"],
     queryFn: () => commerceFetch<{ ok: true; offers: Offer[] }>("/api/gg/offers"),
@@ -90,20 +86,7 @@ export function GoldenGoosePanel() {
   const fresh = issues.slice(0, 3);
   const older = issues.slice(3);
   const accepted = diagnostics.filter((x) => !issueStatuses.has(x.processingStatus));
-  const clicks = (data?.recent || []).filter(
-    (x) => !clickLookup || x.click_id.toLowerCase().includes(clickLookup.toLowerCase()),
-  );
-  async function copy(value: string, label: string) {
-    const copiedSuccessfully = await copyText(value);
-    if (copiedSuccessfully) {
-      toast.success(label + " copied");
-      setCopied(label + " copied");
-    } else {
-      toast.error("Copy failed. Select and copy the text manually.");
-      setCopied("Copy failed. Select and copy manually.");
-    }
-    window.setTimeout(() => setCopied(""), 1800);
-  }
+  const links = data?.links || [];
   async function createLink() {
     setBusy("create");
     setNotice("");
@@ -127,15 +110,19 @@ export function GoldenGoosePanel() {
     }
   }
   async function revoke(id: string) {
-    if (!window.confirm("Revoke this link? Existing click and callback history will be preserved."))
-      return;
+    setRevokeTarget(id);
+  }
+  async function confirmRevoke() {
+    const id = revokeTarget;
+    if (!id) return;
+    setRevokeTarget("");
     setBusy(id);
     try {
       await commerceFetch("/api/gg/creator-clicks/" + encodeURIComponent(id), { method: "DELETE" });
-      setNotice("Link revoked. Historical records are preserved.");
+      toast.success("Link revoked. Historical records are preserved.");
       await refetch();
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not revoke this link.");
+      toast.error(e instanceof Error ? e.message : "Could not revoke this link.");
     } finally {
       setBusy("");
     }
@@ -156,11 +143,11 @@ export function GoldenGoosePanel() {
       >
         <span className="absolute inset-y-0 left-0 w-1 bg-amber-500" />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <b className="text-[10px] uppercase tracking-wider text-amber-800">
+          <b className="text-xs uppercase tracking-wider text-amber-800">
             {item.diagnosticCode.replaceAll("_", " ")}
           </b>
           <span
-            className={"rounded-full border px-2 py-1 text-[9px] " + tone(item.processingStatus)}
+            className={"rounded-full border px-2 py-1 text-xs " + tone(item.processingStatus)}
           >
             {item.processingStatus}
           </span>
@@ -168,24 +155,16 @@ export function GoldenGoosePanel() {
         <p className="mt-3 text-[13px] leading-6">{item.diagnosticMessage}</p>
         <div className="mt-3 rounded-xl border border-border bg-muted/25 p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[9px] font-bold uppercase text-muted-foreground">
+            <span className="text-xs font-bold uppercase text-muted-foreground">
               Actual visitor click ID
             </span>
-            <button
-              type="button"
-              onClick={() => item.clickId && void copy(item.clickId, "Click ID")}
-              disabled={!item.clickId}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-semibold"
-            >
-              <Copy className="size-3" />
-              Copy ID
-            </button>
+            {item.clickId ? <CopyButton value={item.clickId} label="Copy ID" /> : <ActionButton disabled>Copy ID</ActionButton>}
           </div>
-          <code className="mt-2 block break-all font-mono text-[11px]">
+          <code className="mt-2 block break-all font-mono text-xs">
             {item.clickId || "No click ID received"}
           </code>
         </div>
-        <div className="mt-3 flex flex-wrap gap-3 text-[10px] text-muted-foreground">
+        <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
           <span>
             <Clock3 className="mr-1 inline size-3" />
             {new Date(item.receivedAt).toLocaleString()}
@@ -195,14 +174,14 @@ export function GoldenGoosePanel() {
           {item.partnerEventId ? <span>Ref · {item.partnerEventId}</span> : null}
         </div>
         <details className="mt-3 border-t border-border pt-3">
-          <summary className="flex cursor-pointer list-none items-center justify-between text-[10px] font-semibold text-muted-foreground">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-muted-foreground">
             Inspect payload <ChevronDown className="size-3.5" />
           </summary>
           <div className="mt-3 grid gap-3 xl:grid-cols-2">
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/40 p-2 text-[10px]">
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/40 p-2 text-xs">
               {JSON.stringify(item.rawFields || {}, null, 2)}
             </pre>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/40 p-2 text-[10px]">
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/40 p-2 text-xs">
               {JSON.stringify(item.normalizedFields || {}, null, 2)}
             </pre>
           </div>
@@ -214,14 +193,14 @@ export function GoldenGoosePanel() {
     <section className="space-y-5 sm:space-y-6">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[.22em] text-primary">
+          <p className="text-xs font-bold uppercase tracking-[.22em] text-primary">
             Creator Studio / Partner network
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
               Affiliate offers
             </h2>
-            <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[9px] font-bold uppercase text-emerald-700">
+            <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold uppercase text-emerald-700">
               Live tracking
             </span>
           </div>
@@ -229,7 +208,7 @@ export function GoldenGoosePanel() {
             Partner clicks, verified conversions, USD earnings and callback health in one view.
           </p>
         </div>
-        <button
+        <ActionButton
           type="button"
           onClick={() => {
             void refetch();
@@ -239,19 +218,19 @@ export function GoldenGoosePanel() {
         >
           <Activity className={"size-4 " + (isFetching ? "animate-pulse" : "")} />
           Refresh live data
-        </button>
+        </ActionButton>
       </header>
       <section className="relative isolate overflow-hidden rounded-[30px] bg-[#30221d] p-5 text-[#fffaf4] shadow-[0_24px_70px_-32px_rgba(48,34,29,.6)] sm:p-7 lg:p-8">
         <div className="pointer-events-none absolute -right-16 -top-28 size-80 rounded-full bg-[#bd6546]/35 blur-3xl" />
         <div className="relative grid gap-7 lg:grid-cols-[1.1fr_.9fr] lg:items-end">
           <div>
-            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[#eab18f]">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.2em] text-[#eab18f]">
               <ShieldCheck className="size-4" />
               Partner earnings · USD
             </div>
             <p className="mt-5 text-xs text-white/65">Available creator commission</p>
             <p className="mt-1 font-display text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
-              {usd(data?.stats.payableCommissionMinor || 0)}
+              {usd(data?.stats.creatorCommissionMinor ?? data?.stats.payableCommissionMinor ?? 0)}
             </p>
             <p className="mt-3 max-w-md text-xs leading-5 text-white/60">
               Golden Goose profit is recorded in US dollars. Commission is calculated from
@@ -260,15 +239,15 @@ export function GoldenGoosePanel() {
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             <div className="rounded-2xl border border-white/10 bg-white/[.07] p-3.5">
-              <p className="text-[9px] uppercase text-white/55">Visitor clicks</p>
+              <p className="text-xs uppercase text-white/55">Visitor clicks</p>
               <p className="mt-2 text-2xl font-semibold">{data?.stats.clicks || 0}</p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-white/[.07] p-3.5">
-              <p className="text-[9px] uppercase text-white/55">Conversions</p>
+              <p className="text-xs uppercase text-white/55">Conversions</p>
               <p className="mt-2 text-2xl font-semibold">{data?.stats.verifiedConversions || 0}</p>
             </div>
             <div className="col-span-2 rounded-2xl border border-white/10 bg-white/[.07] p-3.5 sm:col-span-1">
-              <p className="text-[9px] uppercase text-white/55">Commission rate</p>
+              <p className="text-xs uppercase text-white/55">Commission rate</p>
               <p className="mt-2 text-2xl font-semibold">
                 {data?.stats.creatorCommissionPercent ?? 25}%
               </p>
@@ -283,7 +262,7 @@ export function GoldenGoosePanel() {
               <Link2 className="size-5" />
             </div>
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-[.18em] text-primary">
+              <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">
                 Link studio
               </p>
               <h3 className="mt-1 font-display text-xl font-semibold sm:text-2xl">
@@ -295,22 +274,17 @@ export function GoldenGoosePanel() {
             </div>
           </div>
           <div className="space-y-4 p-5 sm:p-6">
-            <label className="block text-xs font-semibold">
-              Choose a campaign
-              <select
-                value={offerKey || activeOffers[0]?.offerKey || ""}
-                onChange={(e) => setOfferKey(e.target.value)}
-                className="mt-2 min-h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal"
-                disabled={!activeOffers.length}
-              >
-                {activeOffers.map((x) => (
-                  <option key={x.offerKey} value={x.offerKey}>
-                    {x.title}
-                  </option>
+            <div className="space-y-2">
+              <p className="text-xs font-semibold">Choose a campaign</p>
+              <div role="radiogroup" aria-label="Choose a campaign" className="grid gap-2 sm:grid-cols-2">
+                {activeOffers.map((offer) => (
+                  <ActionButton key={offer.offerKey} type="button" role="radio" aria-checked={(offerKey || activeOffers[0]?.offerKey) === offer.offerKey} onClick={() => setOfferKey(offer.offerKey)} className={"min-h-11 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " + ((offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "border-primary bg-primary/10 text-foreground" : "border-border bg-background text-muted-foreground")}>
+                    {offer.title}
+                  </ActionButton>
                 ))}
-              </select>
-            </label>
-            <button
+              </div>
+            </div>
+            <ActionButton
               type="button"
               onClick={() => void createLink()}
               disabled={!activeOffers.length || !!busy}
@@ -323,63 +297,21 @@ export function GoldenGoosePanel() {
               )}
               {busy === "create" ? "Building link…" : "Create affiliate link"}
               <ArrowUpRight className="size-4" />
-            </button>
+            </ActionButton>
             {shareUrl || directUrl ? (
               <div className="grid gap-3 lg:grid-cols-2">
                 {shareUrl ? (
                   <div className="min-w-0 rounded-2xl border border-primary/20 bg-primary/[.045] p-3">
                     <b className="text-xs">XoraTV share page</b>
-                    <code className="mt-2 block break-all text-[10px] leading-5">{shareUrl}</code>
-                    <button
-                      onClick={() => void copy(shareUrl, "Share link")}
-                      className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary text-xs font-semibold text-primary-foreground"
-                    >
-                      <Copy className="size-3.5" />
-                      Copy share link
-                    </button>
+                    <code className="mt-2 block break-all text-xs leading-5">{shareUrl}</code>
+                    <CopyButton value={shareUrl} label="Copy share link" className="mt-3 w-full justify-center" />
                   </div>
                 ) : null}
                 {directUrl ? (
                   <div className="min-w-0 rounded-2xl border border-border bg-background p-3">
                     <b className="text-xs">Direct offer link</b>
-                    <code className="mt-2 block break-all text-[10px] leading-5">{directUrl}</code>
-                    <button
-                      onClick={() => void copy(directUrl, "Direct link")}
-                      className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-foreground text-xs font-semibold text-background"
-                    >
-                      <Copy className="size-3.5" />
-                      Copy direct link
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            {shareUrl || directUrl ? (
-              <div className="grid gap-3 lg:grid-cols-2">
-                {shareUrl ? (
-                  <div className="min-w-0 rounded-2xl border border-primary/20 bg-primary/[.045] p-3">
-                    <b className="text-xs">XoraTV share page</b>
-                    <code className="mt-2 block break-all text-[10px]">{shareUrl}</code>
-                    <button
-                      onClick={() => void copy(shareUrl, "Share link")}
-                      className="mt-3 min-h-10 w-full rounded-lg bg-primary text-xs font-semibold text-primary-foreground"
-                    >
-                      <Copy className="mr-2 inline size-3.5" />
-                      Copy share link
-                    </button>
-                  </div>
-                ) : null}
-                {directUrl ? (
-                  <div className="min-w-0 rounded-2xl border border-border bg-background p-3">
-                    <b className="text-xs">Direct offer link</b>
-                    <code className="mt-2 block break-all text-[10px]">{directUrl}</code>
-                    <button
-                      onClick={() => void copy(directUrl, "Direct link")}
-                      className="mt-3 min-h-10 w-full rounded-lg bg-foreground text-xs font-semibold text-background"
-                    >
-                      <Copy className="mr-2 inline size-3.5" />
-                      Copy direct link
-                    </button>
+                    <code className="mt-2 block break-all text-xs leading-5">{directUrl}</code>
+                    <CopyButton value={directUrl} label="Copy direct link" className="mt-3 w-full justify-center" />
                   </div>
                 ) : null}
               </div>
@@ -398,134 +330,52 @@ export function GoldenGoosePanel() {
           <section className="min-w-0 rounded-[28px] border border-border bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-[9px] font-bold uppercase tracking-[.18em] text-primary">
-                  Click ledger
-                </p>
-                <h3 className="mt-1 font-display text-xl font-semibold">Latest activity</h3>
+                <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Link ledger</p>
+                <h3 className="mt-1 font-display text-xl font-semibold">Your links</h3>
               </div>
-              <span className="text-[10px] text-muted-foreground">{clicks.length} records</span>
+              <span className="text-xs text-muted-foreground">{links.length} links</span>
             </div>
-            <div className="mt-3 flex h-11 items-center gap-2 rounded-xl border border-border bg-background px-3">
-              <input
-                value={clickLookup}
-                onChange={(e) => setClickLookup(e.target.value)}
-                placeholder="Paste a click ID"
-                className="min-w-0 flex-1 bg-transparent text-xs outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setFocusClickId(clickLookup.trim())}
-                disabled={!clickLookup.trim()}
-                className="min-h-9 rounded-lg bg-primary px-3 text-[10px] font-semibold text-primary-foreground disabled:opacity-40"
-              >
-                Find
-              </button>
-            </div>
-            {clicks.length ? (
+            {links.length ? (
               <div className="mt-4 max-h-[390px] space-y-2 overflow-y-auto pr-1">
-                {clicks.slice(0, 8).map((x) => (
-                  <article
-                    key={x.click_id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setFocusClickId(x.click_id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setFocusClickId(x.click_id);
-                      }
-                    }}
-                    className="w-full rounded-2xl border border-border bg-background p-3 text-left transition hover:border-primary/40"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold">
-                        {x.offer_title || x.offer_key}
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        <span
-                          className={
-                            "rounded-full px-2 py-1 text-[9px] font-bold " +
-                            (x.status === "converted"
-                              ? "bg-emerald-500/10 text-emerald-700"
-                              : x.status === "pending"
-                                ? "bg-amber-500/10 text-amber-800"
-                                : "bg-muted text-muted-foreground")
-                          }
-                        >
-                          {x.status === "converted"
-                            ? "Converted"
-                            : x.status === "pending"
-                              ? "Pending"
-                              : x.status === "cancelled"
-                                ? "Cancelled"
-                                : "Clicked"}
-                        </span>
-                        {x.status === "converted" ? (
-                          <span className="text-[10px] font-semibold text-emerald-700">
-                            {usd(x.payout_minor || 0)}
-                          </span>
-                        ) : null}
-                      </span>
+                {links.map((link) => (
+                  <div key={link.token} className="rounded-2xl border border-border bg-background p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold">{link.offer_title || link.offer_key}</p>
+                        <code className="mt-1 block break-all font-mono text-xs text-muted-foreground">{link.token}</code>
+                        <p className="mt-2 text-xs text-muted-foreground">{new Date(link.created_at).toLocaleString()}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{link.click_count} clicks · {link.conversion_count} conversions</p>
+                      </div>
+                      <ActionButton type="button" onClick={() => void revoke(link.token)} disabled={!!link.link_revoked_at || !!busy} className="min-h-11 shrink-0 rounded-xl border border-destructive/30 px-3 text-xs font-semibold text-destructive disabled:opacity-50">
+                        {link.link_revoked_at ? "Revoked" : busy === link.token ? "Revoking…" : "Revoke"}
+                      </ActionButton>
                     </div>
-                    <code className="mt-2 block break-all font-mono text-[10px] leading-5">
-                      {x.click_id.slice(0, 6)}...{x.click_id.slice(-4)}
-                    </code>
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <span className="text-[9px] text-muted-foreground">
-                        {new Date(x.created_at).toLocaleString()}
-                      </span>
-                      <span className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void copy(x.click_id, "Click ID");
-                          }}
-                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2 text-[9px] font-semibold"
-                        >
-                          <Copy className="size-3" />
-                          Copy ID
-                        </button>
-                        {x.is_share_seed === 1 ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void revoke(x.click_id);
-                            }}
-                            className="inline-flex min-h-9 items-center px-2 text-[9px] font-semibold text-destructive"
-                          >
-                            {busy === x.click_id ? "Revoking…" : "Revoke link"}
-                          </button>
-                        ) : null}
-                      </span>
-                    </div>
-                  </article>
+                  </div>
                 ))}
               </div>
             ) : (
-              <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">
-                Share a link to see each visitor’s actual click ID here.
-              </p>
+              <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">Create a link to see its visitor clicks here.</p>
             )}
           </section>
         </aside>
       </div>
-      <GoldenGooseCallbackInspector mode="creator" focusClickId={focusClickId} />
-      <p className="px-1 text-[10px] leading-5 text-muted-foreground">
+      <GoldenGooseCallbackInspector mode="creator" focusClickId={focusClickId} directLink={directUrl} />
+      {revokeTarget ? (
+        <div role="alertdialog" aria-modal="true" aria-labelledby="revoke-title" onKeyDown={(event) => { if (event.key === "Tab") { const nodes = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),textarea,input')); const first = nodes[0]; const last = nodes[nodes.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); } } }} className="fixed inset-0 z-[1000] grid place-items-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-2xl">
+            <h3 id="revoke-title" className="text-sm font-semibold">Revoke affiliate link?</h3>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">New visitors will no longer be able to use this link. Existing click and callback history will be preserved.</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <ActionButton autoFocus onClick={() => setRevokeTarget("")}>Cancel</ActionButton>
+              <ActionButton variant="danger" onClick={() => void confirmRevoke()}>Revoke link</ActionButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <p className="px-1 text-xs leading-5 text-muted-foreground">
         Each visitor receives a unique P1 click ID. Golden Goose profit is recorded in USD and
         matched to the corresponding click before creator commission is calculated.
       </p>
-      {copied ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 left-1/2 z-[120] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-primary/20 bg-foreground px-4 py-3 text-xs font-semibold text-background shadow-2xl"
-        >
-          <Check className="size-4" />
-          {copied}
-        </div>
-      ) : null}
     </section>
   );
 }

@@ -10,6 +10,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
 
   return (
     <Sonner
+      position="bottom-center"
+      duration={2400}
+      visibleToasts={3}
+      closeButton
+      style={{ zIndex: 1000 }}
+      offset="calc(env(safe-area-inset-bottom) + 88px)"
       className={`toaster group ${isChatRoute ? "xora-chat-toast" : ""}`}
       toastOptions={{
         classNames: {
