@@ -184,7 +184,9 @@ async function receiveGoldenGoosePostback(request: Request, url: URL, db: D1Data
       .bind(requestId,request.method,contentType || null,truncated ? rawBody.slice(0,262144) : rawBody || null,url.search.slice(1) || null,url.pathname,truncated ? 1 : 0,JSON.stringify(rawHeaders)).run();
   } catch { return new Response("Receipt storage failed",{status:500,headers:{"Content-Type":"text/plain; charset=utf-8"}}); }
   const rawFields = exactGoldenGooseFields(url,rawBody,contentType);
-  try { await db.prepare("UPDATE gg_postback_inbox SET raw_fields_json=? WHERE request_id=?").bind(JSON.stringify(rawFields),requestId).run(); } catch {
+  const knownMacros = new Set(["p1","profit","event","event_id","profit_currency_alfa"]);
+  const unknownFields = Object.keys(rawFields).filter(key => !knownMacros.has(key));
+  try { await db.prepare("UPDATE gg_postback_inbox SET raw_fields_json=?,unknown_fields_json=? WHERE request_id=?").bind(JSON.stringify(rawFields),JSON.stringify(unknownFields),requestId).run(); } catch {
     try { await db.prepare("UPDATE gg_postback_inbox SET diagnostic_code='processing_error',diagnostic_message='Raw request saved but field extraction failed.',processing_status='needs_review',response_status=200,response_text='OK' WHERE request_id=?").bind(requestId).run(); } catch {}
     return goldenGooseOk();
   }
