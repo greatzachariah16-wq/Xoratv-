@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 
 const base = process.env.XORATV_SMOKE_BASE_URL || "http://127.0.0.1:8787";
-const validId = "11111111111111111111111111111111";
+const runTag = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+const validId = "11111111111111111111" + runTag;
 const revokedId = "22222222222222222222222222222222";
-const specialId = "33333333333333333333333333333333";
-const mtnId = "44444444444444444444444444444444";
-const noProfitId = "55555555555555555555555555555555";
-const unknownId = "99999999999999999999999999999999";
+const specialId = "33333333333333333333" + runTag;
+const mtnId = "44444444444444444444" + runTag;
+const noProfitId = "55555555555555555555" + runTag;
+const unknownId = "99999999999999999999" + runTag;
 const shareId = "66666666666666666666666666666666";
 const revokedShareId = "77777777777777777777777777777777";
 const unsafeOfferId = "special </script><script>alert(1)</script>";
