@@ -91,8 +91,6 @@ jobs:
           npm run cf:build
       - name: Validate deploy package
         run: npx wrangler deploy --dry-run
-      - name: Apply Golden Goose callback inbox migration
-        run: npx wrangler d1 migrations apply xoratv-xseries --remote
       - name: Deploy XoraTV to the app Worker
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
