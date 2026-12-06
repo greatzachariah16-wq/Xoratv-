@@ -159,6 +159,14 @@ await postback("p1=%7Bp1%7D&profit=%7Bprofit%7D");
 inboxHas("SELECT diagnostic_code FROM gg_postback_inbox WHERE diagnostic_code='unresolved_macro'","unresolved_macro","literal macros must be diagnosed");
 console.log("PASS unresolved macros are retained as unresolved_macro");
 
+await postback("p1=" + revokedId + "&p2=not-the-click-offer&profit=0.25");
+inboxHas("SELECT processing_status FROM gg_postback_inbox WHERE click_id='" + revokedId + "'","converted","p2 must not block a matched click sale");
+await postback("p1=" + shareId + "&event=unexpected_event&profit=0.25");
+inboxHas("SELECT diagnostic_code FROM gg_postback_inbox WHERE click_id='" + shareId + "' AND event_type='unexpected_event'","unknown_event","unknown event values must be retained for review");
+await postback("p1=" + validId + "&profit=0.77&__simulate_processing_failure=1");
+inboxHas("SELECT diagnostic_code FROM gg_postback_inbox WHERE diagnostic_code='processing_error'","processing_error","post-receipt processing failures must be stored while returning 200 OK");
+console.log("PASS p2 is ignored, unknown events are reviewed, and post-receipt failures remain acknowledged");
+
 const inboxCount = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS total FROM gg_postback_inbox"], { encoding: "utf8" });
 assert(inboxCount.includes("total"), "Raw callback receipts should be stored in the inbox");
 const legacyEvents = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS total FROM gg_partner_postbacks WHERE click_id IN ('" + validId + "','" + mtnId + "','" + specialId + "','" + noProfitId + "')"], { encoding: "utf8" });
