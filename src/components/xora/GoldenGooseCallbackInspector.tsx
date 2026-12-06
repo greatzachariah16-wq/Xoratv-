@@ -36,6 +36,7 @@ const ago = (value:string) => {
 };
 export function GoldenGooseCallbackInspector({mode,focusClickId}:{mode:InspectorMode;focusClickId?:string}) {
   const [status,setStatus]=useState("all");
+  const [eventFilter,setEventFilter]=useState("all");
   const [range,setRange]=useState<(typeof ranges)[number]>("24h");
   const [search,setSearch]=useState("");
   const [selectedId,setSelectedId]=useState("");
@@ -43,7 +44,7 @@ export function GoldenGooseCallbackInspector({mode,focusClickId}:{mode:Inspector
   const [paused,setPaused]=useState(false);
   const [toast,setToast]=useState("");
   const [lastUpdated,setLastUpdated]=useState(Date.now());
-  const queryString=new URLSearchParams({status,q:search,range}).toString();
+  const queryString=new URLSearchParams({status,event:eventFilter,q:search,range}).toString();
   const listQuery=useQuery({
     queryKey:["golden-goose","callback-inspector",mode,status,range,search],
     queryFn:()=>commerceFetch<{ok:true;rows:CallbackRow[];summary?:Record<string,number>;creatorTotals?:Array<{creator_id:string;creator_name:string;received:number;converted:number}>}>(
@@ -60,7 +61,7 @@ export function GoldenGooseCallbackInspector({mode,focusClickId}:{mode:Inspector
   });
   useEffect(()=>{if(listQuery.dataUpdatedAt)setLastUpdated(listQuery.dataUpdatedAt);},[listQuery.dataUpdatedAt]);
   useEffect(()=>{if(!toast)return;const timer=window.setTimeout(()=>setToast(""),2600);return()=>window.clearTimeout(timer);},[toast]);
-  const rows=listQuery.data?.rows||[];
+  const rows=useMemo(()=>listQuery.data?.rows||[],[listQuery.data?.rows]);
   useEffect(()=>{if(focusClickId){setSearch(focusClickId);const match=rows.find(row=>row.clickId===focusClickId);if(match)setSelectedId(match.id);}},[focusClickId,rows]);
   const summary=useMemo(()=>{
     if(mode==="creator"&&listQuery.data?.summary)return listQuery.data.summary;
@@ -94,10 +95,11 @@ export function GoldenGooseCallbackInspector({mode,focusClickId}:{mode:Inspector
       <label className="flex h-12 items-center gap-2 rounded-xl border border-[#eadfd7] bg-[#fcf8f4] px-3"><Search size={16} className="text-stone-400"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Paste a click ID or partner event ID" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-stone-400"/></label>
       <div className="flex flex-wrap gap-2">{statuses.map(([value,label])=><button key={value} type="button" onClick={()=>setStatus(value)} className={"min-h-10 rounded-full border px-3 text-xs font-semibold "+(status===value?"border-[#ae5131] bg-[#ae5131] text-white":"border-[#eadfd7] bg-white text-[#69564c]")}>{label}</button>)}</div>
       <div className="flex gap-2">{ranges.map(value=><button key={value} type="button" onClick={()=>setRange(value)} className={"min-h-10 rounded-full px-4 text-xs font-semibold "+(range===value?"bg-[#f0dfd4] text-[#8f432a]":"bg-[#f8f3ef] text-stone-500")}>{value}</button>)}</div>
+      <div className="flex flex-wrap gap-2"><span className="self-center pr-1 text-[11px] text-stone-400">Event</span>{["all","subs","redeem","rebill","unsubs","hold"].map(value=><button key={value} type="button" onClick={()=>setEventFilter(value)} className={"min-h-10 rounded-full border px-3 text-xs font-semibold "+(eventFilter===value?"border-[#ad5232] bg-[#f6e7de] text-[#8f432a]":"border-[#eadfd7] bg-white text-stone-500")}>{value==="all"?"All events":value}</button>)}</div>
     </div>
     <div className="overflow-hidden rounded-2xl border border-[#eadfd7] bg-white">
       <div className="flex items-center justify-between border-b border-[#f0e8e2] px-4 py-3"><p className="text-xs font-semibold text-[#4b382f]">Newest first <span className="font-normal text-stone-400">· {filteredRows.length} events</span></p>{listQuery.isFetching&&<span className="text-[11px] text-stone-400">Refreshing…</span>}</div>
-      {listQuery.isLoading?<div className="space-y-2 p-4">{[1,2,3,4].map(n=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f7f1ec]"/>)}</div>:listQuery.isError?<div className="p-8 text-center text-sm text-rose-700">Callback activity could not be loaded. <button onClick={()=>void listQuery.refetch()} className="underline">Try again</button></div>:filteredRows.length===0?<div className="p-10 text-center"><p className="text-sm font-semibold text-[#4b382f]">No callbacks in this view</p><p className="mt-1 text-xs text-stone-500">New partner requests will appear here when received.</p></div>:<div className="divide-y divide-[#f2eae4]">{filteredRows.map(row=><button type="button" key={row.id} onClick={()=>{setSelectedId(row.id);setActiveTab("request");}} className={"flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[#fcf7f3] "+(selectedId===row.id?"bg-[#fff5ef]":"")}>
+      {listQuery.isLoading?<div className="space-y-2 p-4">{[1,2,3,4].map(n=><div key={n} className="h-14 animate-pulse rounded-xl bg-[#f7f1ec]"/>)}</div>:listQuery.isError?<div className="p-8 text-center text-sm text-rose-700">Callback activity could not be loaded. <button onClick={()=>void listQuery.refetch()} className="underline">Try again</button></div>:filteredRows.length===0?<div className="p-10 text-center"><p className="text-sm font-semibold text-[#4b382f]">No callbacks in this view</p><p className="mt-1 text-xs text-stone-500">New partner requests will appear here when received.</p></div>:<div aria-live="polite" className="divide-y divide-[#f2eae4]">{filteredRows.map(row=><button type="button" key={row.id} onClick={()=>{setSelectedId(row.id);setActiveTab("request");}} className={"flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[#fcf7f3] "+(selectedId===row.id?"bg-[#fff5ef]":"")}>
         <span className={"size-2 shrink-0 rounded-full "+(row.status==="converted"?"bg-emerald-500":row.status==="needs_review"?"bg-amber-500":row.status==="unmatched"?"bg-rose-500":row.status==="duplicate"?"bg-stone-400":"bg-sky-500")}></span>
         <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold capitalize text-[#46352d]">{statusLabel(row.status)}</span>{row.event&&<span className="rounded-md bg-[#f4ebe5] px-2 py-0.5 text-[10px] font-semibold uppercase text-[#8e5038]">{row.event}</span>}{mode==="admin"&&row.creatorName&&<span className="text-[10px] text-stone-500">{row.creatorName}</span>}</span><span className="mt-1 block truncate font-mono text-[11px] text-stone-500">{row.shortClickId||row.partnerEventId||"No click ID"} <span className="font-sans">· {row.offer||"Unknown offer"}</span></span></span>
         <span className="shrink-0 text-right"><span className="block text-xs font-semibold tabular-nums text-[#3f3029]">{money(row.profit)}</span><span className="mt-1 block text-[10px] text-stone-400">{ago(row.time)}</span></span><ChevronRight size={15} className="shrink-0 text-stone-300"/>
