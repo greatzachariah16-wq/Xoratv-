@@ -270,6 +270,26 @@ function newClickId(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function buildGoldenGooseDestination(campaignId: string, clickId: string, offerKey: string): URL {
+  const destination = new URL(
+    "https://" + goldenGooseHost(campaignId) + "/cl/" + encodeURIComponent(campaignId),
+  );
+  destination.searchParams.set("force_https", "1");
+  destination.searchParams.set("p1", clickId);
+  destination.searchParams.set("p2", offerKey);
+  return destination;
+}
+
+function clickEntryMetadata(request: Request, entryType: "direct" | "share_page") {
+  const cloudflareRequest = request as Request & { cf?: { country?: string } };
+  return {
+    entryType,
+    userAgent: clean(request.headers.get("user-agent"), 300) || null,
+    referrer: clean(request.headers.get("referer"), 300) || null,
+    country: clean(cloudflareRequest.cf?.country, 8) || null,
+  };
+}
+
 type GoldenGooseClick = {
   click_id: string;
   creator_id: string;
@@ -345,10 +365,21 @@ async function receiveGoldenGoosePostback(
       )
       .run();
   } catch {
-    return new Response("Receipt storage failed", {
-      status: 500,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
+    // Older D1 schemas may not yet have the additive diagnostic columns. Retry
+    // once with the original receipt columns so the partner callback is retained.
+    try {
+      await db
+        .prepare(
+          "INSERT INTO gg_postback_inbox (request_id,method,content_type,raw_fields_json,normalized_fields_json,unknown_fields_json,diagnostic_code,diagnostic_message,processing_status) VALUES (?,?,?,'{}','{}','[]','received','Raw request saved using compatibility columns.','received')",
+        )
+        .bind(requestId, request.method, contentType || null)
+        .run();
+    } catch {
+      return new Response("Receipt storage failed", {
+        status: 500,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
   }
   const rawFields = exactGoldenGooseFields(url, rawBody, contentType);
   const knownMacros = new Set(["p1", "profit", "event", "event_id", "profit_currency_alfa"]);
@@ -1097,21 +1128,24 @@ export async function handleGoldenGooseRoute(
       // A shared URL is a reusable entry point, not a click ID. Mint and persist
       // a fresh click ID on every visit so each visitor receives independent p1.
       const clickId = newClickId();
+      const entry = clickEntryMetadata(request, direct ? "direct" : "share_page");
       await db
         .prepare(
-          "INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed, currency) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0, 'USD')",
+          "INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed, currency, entry_type, user_agent, referrer, country) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0, 'USD', ?, ?, ?, ?)",
         )
-        .bind(clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id)
+        .bind(
+          clickId,
+          share.creator_id,
+          share.offer_key,
+          share.prize_id,
+          share.campaign_id,
+          entry.entryType,
+          entry.userAgent,
+          entry.referrer,
+          entry.country,
+        )
         .run();
-      const offerUrl = new URL(
-        "https://" +
-          goldenGooseHost(share.campaign_id) +
-          "/cl/" +
-          encodeURIComponent(share.campaign_id),
-      );
-      offerUrl.searchParams.set("force_https", "1");
-      offerUrl.searchParams.set("p1", clickId);
-      offerUrl.searchParams.set("p2", share.prize_id);
+      const offerUrl = buildGoldenGooseDestination(share.campaign_id, clickId, share.prize_id);
       if (direct) {
         return new Response(null, {
           status: 302,
@@ -1176,15 +1210,11 @@ export async function handleGoldenGooseRoute(
       }
       // Build the tracked partner destination server-side. URLSearchParams encodes
       // attribution values, and the JSON string is escaped before entering inline JS.
-      const offerUrl = new URL(
-        "https://" +
-          goldenGooseHost(click.campaign_id) +
-          "/cl/" +
-          encodeURIComponent(click.campaign_id),
+      const offerUrl = buildGoldenGooseDestination(
+        click.campaign_id,
+        click.click_id,
+        click.prize_id,
       );
-      offerUrl.searchParams.set("force_https", "1");
-      offerUrl.searchParams.set("p1", click.click_id);
-      offerUrl.searchParams.set("p2", click.prize_id);
       const finalUrl = offerUrl.toString();
       const escapeHtmlAttribute = (value: string) =>
         value
