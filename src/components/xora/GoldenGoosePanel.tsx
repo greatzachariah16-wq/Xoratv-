@@ -13,9 +13,6 @@ type Click = {
   currency?: string;
   offer_title?: string | null;
   is_share_seed?: number;
-  offer_title?: string | null;
-  payout_minor?: number | null;
-  currency?: string;
 };
 type Diagnostic = {
   requestId: string;
