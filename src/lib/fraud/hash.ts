@@ -34,19 +34,18 @@ export function murmurhash3_32(key: string, seed = 0x9747b28c): string {
 
   k1 = 0;
 
-  switch (remainder) {
-    case 3:
-      k1 ^= (key.charCodeAt(i + 2) & 0xff) << 16;
-    /* falls through */
-    case 2:
-      k1 ^= (key.charCodeAt(i + 1) & 0xff) << 8;
-    /* falls through */
-    case 1:
-      k1 ^= key.charCodeAt(i) & 0xff;
-      k1 = ((k1 & 0xffff) * c1 + ((((k1 >>> 16) * c1) & 0xffff) << 16)) & 0xffffffff;
-      k1 = (k1 << 15) | (k1 >>> 17);
-      k1 = ((k1 & 0xffff) * c2 + ((((k1 >>> 16) * c2) & 0xffff) << 16)) & 0xffffffff;
-      h1 ^= k1;
+  if (remainder >= 3) {
+    k1 ^= (key.charCodeAt(i + 2) & 0xff) << 16;
+  }
+  if (remainder >= 2) {
+    k1 ^= (key.charCodeAt(i + 1) & 0xff) << 8;
+  }
+  if (remainder >= 1) {
+    k1 ^= key.charCodeAt(i) & 0xff;
+    k1 = ((k1 & 0xffff) * c1 + ((((k1 >>> 16) * c1) & 0xffff) << 16)) & 0xffffffff;
+    k1 = (k1 << 15) | (k1 >>> 17);
+    k1 = ((k1 & 0xffff) * c2 + ((((k1 >>> 16) * c2) & 0xffff) << 16)) & 0xffffffff;
+    h1 ^= k1;
   }
 
   h1 ^= key.length;
@@ -64,6 +63,4 @@ export function murmurhash3_32(key: string, seed = 0x9747b28c): string {
  * Generates an 8-character hex hash from any string or object.
  */
 export function hashString(value: string | object): string {
-  const str = typeof value === "string" ? value : JSON.stringify(value);
-  return murmurhash3_32(str);
-}
+  const str = type...[truncated]

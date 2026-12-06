@@ -20,7 +20,7 @@ const requireAdminAuth = createMiddleware().server(async ({ next }) => {
 /** Admin-triggered discovery pass across the open sources. */
 export const runDiscoveryFn = createServerFn({ method: "POST" })
   .middleware([requireAdminAuth])
-  .inputValidator((data: unknown) => sourceSchema.parse(data))
+  .validator((data: unknown) => sourceSchema.parse(data))
   .handler(async ({ data }) => {
     const { runDiscovery } = await import("./engine.server");
     const results = await runDiscovery(data?.source as ContentSource | undefined);
@@ -30,7 +30,7 @@ export const runDiscoveryFn = createServerFn({ method: "POST" })
 /** Admin-triggered re-score of a single already-discovered post. */
 export const rescorePostFn = createServerFn({ method: "POST" })
   .middleware([requireAdminAuth])
-  .inputValidator((data: unknown) => z.object({ postId: z.string() }).parse(data))
+  .validator((data: unknown) => z.object({ postId: z.string() }).parse(data))
   .handler(async ({ data }) => {
     const { rescorePost } = await import("./engine.server");
     return rescorePost(data.postId);

@@ -5,9 +5,16 @@ export function compactNumber(value: number | null | undefined): string {
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
 }
 
-export function timeAgo(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const diff = Date.now() - new Date(iso).getTime();
+export function timeAgo(iso: string | number | null | undefined): string {
+  if (iso === null || iso === undefined || iso === "") return "";
+  const timestamp =
+    typeof iso === "number"
+      ? Math.abs(iso) < 1_000_000_000_000
+        ? iso * 1000
+        : iso
+      : new Date(iso).getTime();
+  if (!Number.isFinite(timestamp)) return "";
+  const diff = Date.now() - timestamp;
   const s = Math.max(1, Math.floor(diff / 1000));
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
