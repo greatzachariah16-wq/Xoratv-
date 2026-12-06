@@ -68,11 +68,12 @@ export function GoldenGooseCallbackInspector({mode,focusClickId}:{mode:Inspector
   const rows=useMemo(()=>listQuery.data?.rows||[],[listQuery.data?.rows]);
   useEffect(()=>{
     const current=new Set(rows.map(row=>row.id));
-    if(previousIds.current){
-      const added=new Set([...current].filter(id=>!previousIds.current?.has(id)));
+    const previous=previousIds.current;
+    previousIds.current=current;
+    if(previous){
+      const added=new Set([...current].filter(id=>!previous.has(id)));
       if(added.size){setFreshIds(added);const timer=window.setTimeout(()=>setFreshIds(new Set()),3200);return()=>window.clearTimeout(timer);}
     }
-    previousIds.current=current;
   },[rows]);
   useEffect(()=>{if(focusClickId){setSearch(focusClickId);const match=rows.find(row=>row.clickId===focusClickId);if(match)setSelectedId(match.id);}},[focusClickId,rows]);
   const summary=useMemo(()=>{
