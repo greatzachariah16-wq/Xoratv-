@@ -34,7 +34,7 @@ const ago = (value:string) => {
   if(seconds<86400)return Math.floor(seconds/3600)+"h ago";
   return Math.floor(seconds/86400)+"d ago";
 };
-export function GoldenGooseCallbackInspector({mode}:{mode:InspectorMode}) {
+export function GoldenGooseCallbackInspector({mode,focusClickId}:{mode:InspectorMode;focusClickId?:string}) {
   const [status,setStatus]=useState("all");
   const [range,setRange]=useState<(typeof ranges)[number]>("24h");
   const [search,setSearch]=useState("");
@@ -61,6 +61,7 @@ export function GoldenGooseCallbackInspector({mode}:{mode:InspectorMode}) {
   useEffect(()=>{if(listQuery.dataUpdatedAt)setLastUpdated(listQuery.dataUpdatedAt);},[listQuery.dataUpdatedAt]);
   useEffect(()=>{if(!toast)return;const timer=window.setTimeout(()=>setToast(""),2600);return()=>window.clearTimeout(timer);},[toast]);
   const rows=listQuery.data?.rows||[];
+  useEffect(()=>{if(focusClickId){setSearch(focusClickId);const match=rows.find(row=>row.clickId===focusClickId);if(match)setSelectedId(match.id);}},[focusClickId,rows]);
   const summary=useMemo(()=>{
     if(mode==="creator"&&listQuery.data?.summary)return listQuery.data.summary;
     return {received:rows.length,converted:rows.filter(x=>x.status==="converted").length,pending:rows.filter(x=>x.status==="pending").length,needs_review:rows.filter(x=>x.status==="needs_review").length,unmatched:rows.filter(x=>x.status==="unmatched").length};
