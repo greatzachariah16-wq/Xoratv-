@@ -267,7 +267,6 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
   const db = env.XORATV_XSERIES_DB;
   if (!db) return json({ ok: false, error: "Golden Goose tracking database is unavailable." }, 503);
   if (path === "/api/gg/postback" || path === "/gg/postback" || path === "/api/webhooks/goldengoose") {
-    if (request.method !== "GET" && request.method !== "POST") return new Response("OK", { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } });
     return receiveGoldenGoosePostback(request, url, db, env);
   }
 
