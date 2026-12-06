@@ -161,6 +161,8 @@ console.log("PASS unresolved macros are retained as unresolved_macro");
 
 const inboxCount = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS total FROM gg_postback_inbox"], { encoding: "utf8" });
 assert(inboxCount.includes("total"), "Raw callback receipts should be stored in the inbox");
-const legacyEvents = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS total FROM gg_partner_postbacks"], { encoding: "utf8" });
+const legacyEvents = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS total FROM gg_partner_postbacks WHERE click_id IN ('" + validId + "','" + mtnId + "','" + specialId + "','" + noProfitId + "')"], { encoding: "utf8" });
 assert(/"total"\s*:\s*0/.test(legacyEvents), "New callbacks must not be written to legacy gg_partner_postbacks");
+const legacyLedger = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS total FROM gg_postback_events WHERE click_id IN ('" + validId + "','" + mtnId + "','" + specialId + "','" + noProfitId + "')"], { encoding: "utf8" });
+assert(/"total"\s*:\s*0/.test(legacyLedger), "New callbacks must not be written to legacy gg_postback_events");
 console.log("PASS inbox is the new callback source of truth; legacy callback ledger remains untouched");
