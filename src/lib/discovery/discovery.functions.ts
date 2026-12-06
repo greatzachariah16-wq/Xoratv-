@@ -35,3 +35,5 @@ export const rescorePostFn = createServerFn({ method: "POST" })
     const { rescorePost } = await import("./engine.server");
     return rescorePost(data.postId);
   });
+
+// Trigger the Cloudflare staging rebuild after restoring complete source blobs.
