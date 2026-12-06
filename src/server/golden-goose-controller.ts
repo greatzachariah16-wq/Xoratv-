@@ -193,6 +193,7 @@ async function receiveGoldenGoosePostback(request: Request, url: URL, db: D1Data
       .bind(code,message,status,data.p1 ?? null,data.click?.creator_id ?? null,data.click?.prize_id ?? null,data.eventId ?? null,data.event ?? null,data.dedupeKey ?? null,JSON.stringify(data.normalized || {}),requestId).run();
   };
   try {
+    if (env.XORATV_SMOKE_TEST === "1" && rawFields.__simulate_processing_failure === "1") throw new Error("Simulated failure after raw receipt.");
     const p1=rawFields.p1 ?? "", profitText=rawFields.profit ?? "", suppliedEvent=rawFields.event ?? "";
     const event=suppliedEvent.trim() ? suppliedEvent.trim().toLowerCase() : "redeem", eventId=rawFields.event_id || "";
     const unresolved=/^\{(?:p1|profit)\}$/i.test(p1) || /^\{(?:p1|profit)\}$/i.test(profitText);
