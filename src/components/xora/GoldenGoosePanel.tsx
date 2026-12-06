@@ -9,6 +9,9 @@ type Click = {
   offer_key: string;
   status: string;
   created_at: string;
+  payout_minor?: number | null;
+  currency?: string;
+  offer_title?: string | null;
   is_share_seed?: number;
   offer_title?: string | null;
   payout_minor?: number | null;
