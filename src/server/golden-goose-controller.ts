@@ -80,7 +80,10 @@ function goldenGooseHost(campaignCode: string): string {
     : GOLDEN_GOOSE_GLO_HOST;
 }
 
+let schemaSetupPromise: Promise<void> | null = null;
 async function ensureTables(db: D1Database) {
+  if (!schemaSetupPromise) {
+    schemaSetupPromise = (async () => {
   await db.prepare(`CREATE TABLE IF NOT EXISTS gg_offers (
     offer_key TEXT PRIMARY KEY, title TEXT NOT NULL, campaign_code TEXT NOT NULL,
     destination_url TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 0, deleted_at TEXT,
@@ -144,6 +147,9 @@ await db.prepare("UPDATE gg_postback_events SET currency = 'USD' WHERE currency 
     'https://frwoezq.bid/cl/9c90282d8eeea3f1?force_https=1', 1)`).run();
   // Retire the old fixture without deleting historical clicks or callbacks.
   await db.prepare("UPDATE gg_offers SET is_active=0, deleted_at=COALESCE(deleted_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP WHERE offer_key='golden-goose-test-offer'").run();
+    })().catch(error => { schemaSetupPromise = null; throw error; });
+  }
+  await schemaSetupPromise;
 }
 
 function newClickId(): string {
