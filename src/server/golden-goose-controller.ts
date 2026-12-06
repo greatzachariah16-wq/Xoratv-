@@ -171,12 +171,17 @@ function exactGoldenGooseFields(url: URL, body: string, contentType: string): Re
 async function receiveGoldenGoosePostback(request: Request, url: URL, db: D1Database, env: GoldenGooseEnv): Promise<Response> {
   const requestId = crypto.randomUUID(), contentType = request.headers.get("content-type") || "";
   let rawBody = ""; try { if (request.method === "POST") rawBody = await request.text(); } catch { /* retain receipt metadata */ }
-  const rawFields = exactGoldenGooseFields(url,rawBody,contentType), rawHeaders = Object.fromEntries(request.headers.entries());
+  const rawHeaders = Object.fromEntries(request.headers.entries());
   const truncated = rawBody.length > 262144;
   try {
-    await db.prepare("INSERT INTO gg_postback_inbox (request_id,method,content_type,raw_request_body,raw_query_string,request_path,raw_body_truncated,raw_fields_json,normalized_fields_json,unknown_fields_json,diagnostic_code,diagnostic_message,processing_status,raw_headers_json) VALUES (?,?,?,?,?,?,?,?,'{}','[]','received','Raw request saved.','received',?)")
-      .bind(requestId,request.method,contentType || null,truncated ? rawBody.slice(0,262144) : rawBody || null,url.search.slice(1) || null,url.pathname,truncated ? 1 : 0,JSON.stringify(rawFields),JSON.stringify(rawHeaders)).run();
+    await db.prepare("INSERT INTO gg_postback_inbox (request_id,method,content_type,raw_request_body,raw_query_string,request_path,raw_body_truncated,raw_fields_json,normalized_fields_json,unknown_fields_json,diagnostic_code,diagnostic_message,processing_status,raw_headers_json) VALUES (?,?,?,?,?,?,?,'{}','{}','[]','received','Raw request saved.','received',?)")
+      .bind(requestId,request.method,contentType || null,truncated ? rawBody.slice(0,262144) : rawBody || null,url.search.slice(1) || null,url.pathname,truncated ? 1 : 0,JSON.stringify(rawHeaders)).run();
   } catch { return new Response("Receipt storage failed",{status:500,headers:{"Content-Type":"text/plain; charset=utf-8"}}); }
+  const rawFields = exactGoldenGooseFields(url,rawBody,contentType);
+  try { await db.prepare("UPDATE gg_postback_inbox SET raw_fields_json=? WHERE request_id=?").bind(JSON.stringify(rawFields),requestId).run(); } catch {
+    try { await db.prepare("UPDATE gg_postback_inbox SET diagnostic_code='processing_error',diagnostic_message='Raw request saved but field extraction failed.',processing_status='needs_review',response_status=200,response_text='OK' WHERE request_id=?").bind(requestId).run(); } catch {}
+    return goldenGooseOk();
+  }
   const finish = async (code:string,message:string,status:string,data:{p1?:string;event?:string;eventId?:string;click?:GoldenGooseClick|null;dedupeKey?:string;normalized?:Record<string,unknown>}={}) => {
     await db.prepare("UPDATE gg_postback_inbox SET diagnostic_code=?,diagnostic_message=?,processing_status=?,click_id=?,creator_id=?,prize_id=?,partner_event_id=?,event_type=?,dedupe_key=?,normalized_fields_json=?,response_status=200,response_text='OK' WHERE request_id=?")
       .bind(code,message,status,data.p1 ?? null,data.click?.creator_id ?? null,data.click?.prize_id ?? null,data.eventId ?? null,data.event ?? null,data.dedupeKey ?? null,JSON.stringify(data.normalized || {}),requestId).run();
@@ -193,7 +198,7 @@ async function receiveGoldenGoosePostback(request: Request, url: URL, db: D1Data
     const dedupeKey=eventId ? "gg:"+eventId : "gg-no-id:"+await goldenGooseHash([p1,event,profitText].join("\u0000"));
     try{await db.prepare("UPDATE gg_postback_inbox SET dedupe_key=? WHERE request_id=?").bind(dedupeKey,requestId).run();}
     catch{await finish("duplicate","This callback was already received. No additional commission was created.","duplicate",{p1,event,eventId,click,normalized});return goldenGooseOk();}
-    if(event==="subs"){await finish("subscription_pending","Golden Goose reported a lead. It is pending confirmation; no commission was credited.","pending",{p1,event,eventId,click,dedupeKey,normalized});return goldenGooseOk();}
+    if(event==="subs" || event==="hold"){await finish("subscription_pending","Golden Goose reported a lead. It is pending confirmation; no commission was credited.","pending",{p1,event,eventId,click,dedupeKey,normalized});return goldenGooseOk();}
     if(event==="unsubs"){await finish("subscription_cancelled","Golden Goose reported a cancellation. No new commission was credited.","cancelled",{p1,event,eventId,click,dedupeKey,normalized});return goldenGooseOk();}
     if(!["redeem","rebill","approved"].includes(event)){await finish("unknown_event","Unrecognised Golden Goose event: "+event+". The raw value was retained for review.","needs_review",{p1,event,eventId,click,dedupeKey,normalized});return goldenGooseOk();}
     if(profit===null){await finish("missing_or_invalid_profit","The click matched, but profit was missing or non-numeric. No commission was credited.","needs_review",{p1,event,eventId,click,dedupeKey,normalized});return goldenGooseOk();}
