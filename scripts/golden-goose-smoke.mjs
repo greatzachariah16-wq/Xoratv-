@@ -43,4 +43,328 @@ seed(`
   INSERT OR REPLACE INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,link_revoked_at,is_share_seed)
   VALUES
     (${sqlString(validId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',NULL,0),
-    (${sqlString(revokedId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40'...[truncated]
+    (${sqlString(revokedId)},'smoke-creator','golden-goose-main','clicked','live','golden-goose-main','1f93070699527f40',CURRENT_TIMESTAMP,0),
+    (${sqlString(specialId)},'smoke-creator','golden-goose-main','clicked','live',${sqlString(unsafeOfferId)},${sqlString(campaignId)},NULL,0),
+    (${sqlString(mtnId)},'smoke-creator','awoof-win','clicked','live','awoof-win','9c90282d8eeea3f1',NULL,0),
+    (${sqlString(noProfitId)},'smoke-creator','golden-goose-test-offer','clicked','test','golden-goose-test-offer','9c90282d8eeea3f1',NULL,0),
+    (${sqlString(shareId)},'smoke-creator','awoof-win','share_link','live','awoof-win','9c90282d8eeea3f1',NULL,1),
+    (${sqlString(revokedShareId)},'smoke-creator','awoof-win','share_link','live','awoof-win','9c90282d8eeea3f1',CURRENT_TIMESTAMP,1);
+`);
+
+const valid = await request(
+  "/gg/go/" + validId + "?p1=" + validId + "&p2=" + encodeURIComponent("golden-goose-main"),
+);
+assert(valid.status === 200, "Valid click should return 200; got " + valid.status);
+const html = await valid.text();
+assert(html.includes("Tap anywhere to continue to your offer"), "Tap prompt missing");
+assert(html.includes("Open offer"), "Manual fallback link missing");
+const href = html.match(/id="manual-offer" href="([^"]+)"/);
+assert(href, "Manual offer href missing");
+const decodedHref = href[1]
+  .replace(/&amp;/g, "&")
+  .replace(/&quot;/g, '"')
+  .replace(/&lt;/g, "<")
+  .replace(/&gt;/g, ">");
+const destination = new URL(decodedHref);
+assert(destination.searchParams.get("p1") === validId, "Final URL p1 is missing or incorrect");
+assert(
+  destination.searchParams.get("p2") === "golden-goose-main",
+  "Final URL p2 is missing or incorrect",
+);
+assert(!html.includes("<script>alert(1)</script>"), "Untrusted value escaped into executable HTML");
+console.log("PASS valid /gg/go prompt and tracked destination");
+
+const mtn = await request("/gg/go/" + mtnId + "?p1=" + mtnId + "&p2=awoof-win");
+assert(mtn.status === 200, "Awoof Win campaign click should return 200; got " + mtn.status);
+const awoofHtml = await mtn.text();
+const awoofHref = awoofHtml.match(/id="manual-offer" href="([^"]+)"/);
+assert(awoofHref, "Awoof Win manual offer href missing");
+const awoofDestination = new URL(awoofHref[1].replace(/&amp;/g, "&"));
+assert(
+  awoofDestination.hostname === "frwoezq.bid",
+  "Awoof Win click must use the configured campaign domain",
+);
+assert(
+  awoofDestination.pathname === "/cl/9c90282d8eeea3f1",
+  "Awoof Win click must use the configured campaign tracking path",
+);
+assert(awoofDestination.searchParams.get("p1") === mtnId, "Awoof Win p1 creator click ID missing");
+assert(awoofDestination.searchParams.get("p2") === "awoof-win", "Awoof Win p2 offer key missing");
+console.log("PASS Awoof Win ordinary offer uses frwoezq.bid with p1 and offer-key p2");
+
+const directVisitOne = await request("/gg/direct/" + shareId + "?p1=%7Bp1%7D", {
+  redirect: "manual",
+});
+assert(
+  directVisitOne.status === 302,
+  "Direct share URL should redirect to Golden Goose; got " + directVisitOne.status,
+);
+const directOne = new URL(directVisitOne.headers.get("location"));
+assert(
+  directOne.hostname === "frwoezq.bid",
+  "Direct share should use the configured Golden Goose campaign host",
+);
+assert(
+  directOne.searchParams.get("p2") === "awoof-win",
+  "Direct share should preserve the selected offer key in p2",
+);
+assert(
+  /^[a-f0-9]{32}$/.test(directOne.searchParams.get("p1") || ""),
+  "Literal P1 macro on the share URL must resolve to a fresh actual click ID on the Golden Goose destination",
+);
+const directVisitTwo = await request("/gg/direct/" + shareId, { redirect: "manual" });
+assert(
+  directVisitTwo.status === 302,
+  "Second direct share visit should redirect; got " + directVisitTwo.status,
+);
+const directTwo = new URL(directVisitTwo.headers.get("location"));
+assert(
+  directTwo.searchParams.get("p1") &&
+    directTwo.searchParams.get("p1") !== directOne.searchParams.get("p1"),
+  "Every direct visitor must receive a unique p1 click ID",
+);
+assert(
+  directTwo.searchParams.get("p2") === "awoof-win",
+  "Second visitor should retain the same p2 offer key",
+);
+const pageVisit = await request("/gg/share-page/" + shareId + "?p1=%7Bp1%7D", {
+  redirect: "manual",
+});
+assert(
+  pageVisit.status === 302,
+  "XoraTV page share should mint a click and redirect to the handoff page",
+);
+const pageLocation = new URL(pageVisit.headers.get("location"), base);
+assert(
+  pageLocation.pathname.startsWith("/gg/go/") &&
+    pageLocation.searchParams.get("p1") &&
+    pageLocation.searchParams.get("p2") === "awoof-win",
+  "XoraTV page share should pass its newly minted p1 and offer-key p2 to the handoff page",
+);
+const revokedShare = await request("/gg/direct/" + revokedShareId, { redirect: "manual" });
+assert(revokedShare.status === 410, "Revoked reusable share link should return 410");
+console.log(
+  "PASS reusable direct and XoraTV share URLs mint unique p1 per visit and preserve p2; revoked share links are blocked",
+);
+
+const special = await request("/gg/go/" + specialId);
+assert(special.status === 200, "Special-character click should return 200");
+const specialHtml = await special.text();
+assert(
+  !specialHtml.includes("</script><script>alert(1)</script>"),
+  "Special characters were not escaped in inline script",
+);
+const specialHref = specialHtml.match(/id="manual-offer" href="([^"]+)"/);
+assert(specialHref, "Special-character manual offer href missing");
+const specialDestination = new URL(specialHref[1].replace(/&amp;/g, "&"));
+assert(
+  specialDestination.searchParams.get("p2") === unsafeOfferId,
+  "Offer identifier containing special characters was not preserved safely",
+);
+assert(
+  specialDestination.pathname.endsWith(encodeURIComponent(campaignId)),
+  "Special-character campaign path was not URL-encoded",
+);
+assert(specialHtml.includes("Open offer"), "Special-character destination lost manual fallback");
+console.log("PASS special-character HTML/JS escaping");
+
+const revoked = await request("/gg/go/" + revokedId);
+assert(revoked.status === 410, "Revoked click should return 410; got " + revoked.status);
+console.log("PASS revoked click returns 410");
+
+const retiredTestLink = await request("/gg/go/" + noProfitId);
+assert(
+  retiredTestLink.status === 200,
+  "Historical test-offer click should remain usable; got " + retiredTestLink.status,
+);
+const retiredTestHtml = await retiredTestLink.text();
+const retiredTestHref = retiredTestHtml.match(/id="manual-offer" href="([^"]+)"/);
+assert(retiredTestHref, "Historical test-offer should retain its tracked destination");
+const retiredTestDestination = new URL(retiredTestHref[1].replace(/&amp;/g, "&"));
+assert(
+  retiredTestDestination.searchParams.get("p1") === noProfitId &&
+    retiredTestDestination.searchParams.get("p2") === "golden-goose-test-offer",
+  "Historical test-offer should preserve p1/p2 attribution",
+);
+console.log(
+  "PASS historical test-offer links remain usable and preserve attribution for qualifying callbacks",
+);
+
+const unknown = await request("/gg/go/" + unknownId);
+assert(unknown.status === 404, "Unknown click should return 404; got " + unknown.status);
+console.log("PASS unknown click returns 404");
+
+const mismatchP1 = await request(
+  "/gg/go/" + validId + "?p1=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&p2=golden-goose-main",
+);
+assert(mismatchP1.status === 400, "Mismatched p1 should return 400; got " + mismatchP1.status);
+const mismatchP2 = await request("/gg/go/" + validId + "?p1=" + validId + "&p2=wrong-offer");
+assert(mismatchP2.status === 400, "Mismatched p2 should return 400; got " + mismatchP2.status);
+console.log("PASS mismatched p1/p2 return 400");
+
+async function postback(query) {
+  const response = await request("/api/webhooks/goldengoose?" + query);
+  const body = await response.text();
+  assert(
+    response.status === 200 && body === "OK",
+    "Golden Goose must receive HTTP 200 text/plain OK; got " + response.status + " " + body,
+  );
+}
+function inboxHas(query, expected, message) {
+  const result = execFileSync(
+    "npx",
+    ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", query],
+    { encoding: "utf8" },
+  );
+  assert(result.includes(expected), message + ": " + result);
+}
+await postback("p1=" + validId + "&profit=0.39");
+inboxHas(
+  "SELECT processing_status FROM gg_postback_inbox WHERE click_id='" +
+    validId +
+    "' ORDER BY received_at DESC LIMIT 1",
+  "converted",
+  "p1+profit without event, p2 or event_id must be a confirmed sale",
+);
+inboxHas(
+  "SELECT payout_minor,currency FROM gg_clicks WHERE click_id='" + validId + "'",
+  "39",
+  "USD profit must be recorded as 39 cents",
+);
+console.log("PASS standard p1+profit sale callback is acknowledged and credited in USD");
+
+await postback("p1=" + mtnId + "&event=subs&event_id=E1");
+inboxHas(
+  "SELECT processing_status FROM gg_postback_inbox WHERE partner_event_id='E1'",
+  "pending",
+  "subs event must be pending",
+);
+await postback("p1=" + mtnId + "&event=redeem&event_id=E2&profit=0.39");
+inboxHas(
+  "SELECT processing_status FROM gg_postback_inbox WHERE partner_event_id='E2'",
+  "converted",
+  "redeem event must be credited",
+);
+await postback("p1=" + mtnId + "&event=redeem&event_id=E2&profit=0.39");
+inboxHas(
+  "SELECT processing_status FROM gg_postback_inbox WHERE diagnostic_code='duplicate'",
+  "duplicate",
+  "replayed event ID must be marked duplicate",
+);
+console.log("PASS lead-to-sale transition and event_id replay deduplication");
+
+await postback("p1=" + unknownId + "&profit=0.39");
+inboxHas(
+  "SELECT processing_status FROM gg_postback_inbox WHERE click_id='" + unknownId + "'",
+  "unmatched",
+  "unknown click IDs must be recorded as unmatched",
+);
+console.log("PASS unmatched P1 is recorded without earnings");
+
+await postback("p1=" + specialId);
+inboxHas(
+  "SELECT processing_status FROM gg_postback_inbox WHERE click_id='" + specialId + "'",
+  "needs_review",
+  "missing profit must be marked needs_review",
+);
+console.log("PASS matched click without profit is retained for review");
+
+await postback("p1=%7Bp1%7D&profit=%7Bprofit%7D");
+inboxHas(
+  "SELECT diagnostic_code FROM gg_postback_inbox WHERE diagnostic_code='unresolved_macro'",
+  "unresolved_macro",
+  "literal macros must be diagnosed",
+);
+console.log("PASS unresolved macros are retained as unresolved_macro");
+
+await postback("p1=" + revokedId + "&p2=not-the-click-offer&profit=0.25");
+inboxHas(
+  "SELECT processing_status FROM gg_postback_inbox WHERE click_id='" + revokedId + "'",
+  "converted",
+  "p2 must not block a matched click sale",
+);
+await postback("p1=" + shareId + "&event=unexpected_event&profit=0.25");
+inboxHas(
+  "SELECT diagnostic_code FROM gg_postback_inbox WHERE click_id='" +
+    shareId +
+    "' AND event_type='unexpected_event'",
+  "unknown_event",
+  "unknown event values must be retained for review",
+);
+await postback("p1=" + validId + "&profit=0.77&__simulate_processing_failure=1");
+inboxHas(
+  "SELECT diagnostic_code FROM gg_postback_inbox WHERE diagnostic_code='processing_error'",
+  "processing_error",
+  "post-receipt processing failures must be stored while returning 200 OK",
+);
+console.log(
+  "PASS p2 is ignored, unknown events are reviewed, and post-receipt failures remain acknowledged",
+);
+
+const inboxCount = execFileSync(
+  "npx",
+  [
+    "wrangler",
+    "d1",
+    "execute",
+    "xoratv-xseries",
+    "--local",
+    "--command",
+    "SELECT COUNT(*) AS total FROM gg_postback_inbox",
+  ],
+  { encoding: "utf8" },
+);
+assert(inboxCount.includes("total"), "Raw callback receipts should be stored in the inbox");
+const legacyEvents = execFileSync(
+  "npx",
+  [
+    "wrangler",
+    "d1",
+    "execute",
+    "xoratv-xseries",
+    "--local",
+    "--command",
+    "SELECT COUNT(*) AS total FROM gg_partner_postbacks WHERE click_id IN ('" +
+      validId +
+      "','" +
+      mtnId +
+      "','" +
+      specialId +
+      "','" +
+      noProfitId +
+      "')",
+  ],
+  { encoding: "utf8" },
+);
+assert(
+  /"total"\s*:\s*0/.test(legacyEvents),
+  "New callbacks must not be written to legacy gg_partner_postbacks",
+);
+const legacyLedger = execFileSync(
+  "npx",
+  [
+    "wrangler",
+    "d1",
+    "execute",
+    "xoratv-xseries",
+    "--local",
+    "--command",
+    "SELECT COUNT(*) AS total FROM gg_postback_events WHERE click_id IN ('" +
+      validId +
+      "','" +
+      mtnId +
+      "','" +
+      specialId +
+      "','" +
+      noProfitId +
+      "')",
+  ],
+  { encoding: "utf8" },
+);
+assert(
+  /"total"\s*:\s*0/.test(legacyLedger),
+  "New callbacks must not be written to legacy gg_postback_events",
+);
+console.log(
+  "PASS inbox is the new callback source of truth; legacy callback ledger remains untouched",
+);

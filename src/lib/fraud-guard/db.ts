@@ -70,4 +70,13 @@ export async function rtdbSet<T>(path: string, data: T): Promise<boolean> {
 export async function rtdbUpdate(path: string, data: Record<string, unknown>): Promise<boolean> {
   try {
     const dbRef = ref(rtdb, path);
-    r...[truncated]
+    return await withTimeout(
+      update(dbRef, data).then(() => true),
+      3500,
+      false,
+    );
+  } catch (error) {
+    console.warn(`[FraudGuard DB] Update failed for ${path}:`, error);
+    return false;
+  }
+}

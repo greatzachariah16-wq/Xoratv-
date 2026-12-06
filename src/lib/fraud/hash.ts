@@ -63,4 +63,6 @@ export function murmurhash3_32(key: string, seed = 0x9747b28c): string {
  * Generates an 8-character hex hash from any string or object.
  */
 export function hashString(value: string | object): string {
-  const str = type...[truncated]
+  const str = typeof value === "string" ? value : JSON.stringify(value);
+  return murmurhash3_32(str);
+}

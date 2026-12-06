@@ -34,4 +34,1553 @@ import { Route as SourceLabRouteImport } from './routes/source-lab'
 import { Route as SpecialPrizesRouteImport } from './routes/special-prizes'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as SurveysRouteImport } from './routes/surveys'
-impo...[truncated]
+import { Route as TvRouteImport } from './routes/tv'
+import { Route as WalletRouteImport } from './routes/wallet'
+import { Route as WatchRouteImport } from './routes/watch'
+import { Route as XsportsRouteImport } from './routes/xsports'
+import { Route as XtvSeriesRouteImport } from './routes/xtv-series'
+import { Route as AdminCampaignsRouteImport } from './routes/admin.campaigns'
+import { Route as AdminCommerceRouteImport } from './routes/admin.commerce'
+import { Route as AdminDiscoveryRouteImport } from './routes/admin.discovery'
+import { Route as AdminFraudRouteImport } from './routes/admin.fraud'
+import { Route as AdminModerationRouteImport } from './routes/admin.moderation'
+import { Route as AdminSupportRouteImport } from './routes/admin.support'
+import { Route as AdminSurveyWalletRouteImport } from './routes/admin.survey-wallet'
+import { Route as AdminTrackerRouteImport } from './routes/admin.tracker'
+import { Route as AdminUsersRouteImport } from './routes/admin.users'
+import { Route as AdminXseriesRouteImport } from './routes/admin.xseries'
+import { Route as AdminXserisRouteImport } from './routes/admin.xseris'
+import { Route as ApiAuthRouteImport } from './routes/api.auth'
+import { Route as ApiChatRouteImport } from './routes/api.chat'
+import { Route as ApiClientErrorRouteImport } from './routes/api.client-error'
+import { Route as ApiLikesRouteImport } from './routes/api.likes'
+import { Route as ApiProfileRouteImport } from './routes/api.profile'
+import { Route as ApiSourceHttpTestRouteImport } from './routes/api.source-http-test'
+import { Route as ApiSourceIpfsRouteImport } from './routes/api.source-ipfs'
+import { Route as ApiSourceIpfsExportCheckRouteImport } from './routes/api.source-ipfs-export-check'
+import { Route as ApiSourceIpfsIndexRouteImport } from './routes/api.source-ipfs-index'
+import { Route as ApiSourceIpfsIngestRouteImport } from './routes/api.source-ipfs-ingest'
+import { Route as ApiSourceIpfsSearchRouteImport } from './routes/api.source-ipfs-search'
+import { Route as ApiSourceIpfsSeedHistoryRouteImport } from './routes/api.source-ipfs-seed-history'
+import { Route as ApiSubscriptionsRouteImport } from './routes/api.subscriptions'
+import { Route as ChannelUsernameRouteImport } from './routes/channel.$username'
+import { Route as ChatRoomIdRouteImport } from './routes/chat.$roomId'
+import { Route as KidsWatchRouteImport } from './routes/kids_.watch'
+import { Route as ProfileUsernameRouteImport } from './routes/profile.$username'
+import { Route as VideoPostIdRouteImport } from './routes/video.$postId'
+import { Route as AdminCampaignsManageRouteImport } from './routes/admin.campaigns.manage'
+import { Route as AdminCommerceCpaRouteImport } from './routes/admin.commerce.cpa'
+import { Route as AdminCommerceCreatorReferenceRouteImport } from './routes/admin.commerce.creator-reference'
+import { Route as AdminCommerceDiscountsRouteImport } from './routes/admin.commerce.discounts'
+import { Route as AdminCommerceGoldenGooseOffersRouteImport } from './routes/admin.commerce.golden-goose-offers'
+import { Route as AdminCommercePricingRouteImport } from './routes/admin.commerce.pricing'
+import { Route as AdminCommerceTestDataRouteImport } from './routes/admin.commerce.test-data'
+import { Route as ApiFeedFeedRouteImport } from './routes/api.feed.$feed'
+import { Route as ApiAdminFraudAccountDevicesRouteImport } from './routes/api.admin.fraud.account-devices'
+import { Route as ApiAdminFraudNotifyUserRouteImport } from './routes/api.admin.fraud.notify-user'
+import { Route as ApiAdminFraudRestrictAccountRouteImport } from './routes/api.admin.fraud.restrict-account'
+import { Route as ApiAdminFraudUnrestrictAccountRouteImport } from './routes/api.admin.fraud.unrestrict-account'
+
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BookstoreRoute = BookstoreRouteImport.update({
+  id: '/bookstore',
+  path: '/bookstore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CatalogRoute = CatalogRouteImport.update({
+  id: '/catalog',
+  path: '/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoute = ChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreateRoute = CreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreatorStudioRoute = CreatorStudioRouteImport.update({
+  id: '/creator-studio',
+  path: '/creator-studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DataRoute = DataRouteImport.update({
+  id: '/data',
+  path: '/data',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DataRewardsRoute = DataRewardsRouteImport.update({
+  id: '/data-rewards',
+  path: '/data-rewards',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EditProfileRoute = EditProfileRouteImport.update({
+  id: '/edit-profile',
+  path: '/edit-profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KidsRoute = KidsRouteImport.update({
+  id: '/kids',
+  path: '/kids',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LearnRoute = LearnRouteImport.update({
+  id: '/learn',
+  path: '/learn',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MenuRoute = MenuRouteImport.update({
+  id: '/menu',
+  path: '/menu',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OffersRoute = OffersRouteImport.update({
+  id: '/offers',
+  path: '/offers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RewardsRoute = RewardsRouteImport.update({
+  id: '/rewards',
+  path: '/rewards',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShortsRoute = ShortsRouteImport.update({
+  id: '/shorts',
+  path: '/shorts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SourceLabRoute = SourceLabRouteImport.update({
+  id: '/source-lab',
+  path: '/source-lab',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpecialPrizesRoute = SpecialPrizesRouteImport.update({
+  id: '/special-prizes',
+  path: '/special-prizes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SurveysRoute = SurveysRouteImport.update({
+  id: '/surveys',
+  path: '/surveys',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TvRoute = TvRouteImport.update({
+  id: '/tv',
+  path: '/tv',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WalletRoute = WalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WatchRoute = WatchRouteImport.update({
+  id: '/watch',
+  path: '/watch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const XsportsRoute = XsportsRouteImport.update({
+  id: '/xsports',
+  path: '/xsports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const XtvSeriesRoute = XtvSeriesRouteImport.update({
+  id: '/xtv-series',
+  path: '/xtv-series',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminCampaignsRoute = AdminCampaignsRouteImport.update({
+  id: '/campaigns',
+  path: '/campaigns',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCommerceRoute = AdminCommerceRouteImport.update({
+  id: '/commerce',
+  path: '/commerce',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminDiscoveryRoute = AdminDiscoveryRouteImport.update({
+  id: '/discovery',
+  path: '/discovery',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminFraudRoute = AdminFraudRouteImport.update({
+  id: '/fraud',
+  path: '/fraud',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminModerationRoute = AdminModerationRouteImport.update({
+  id: '/moderation',
+  path: '/moderation',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSupportRoute = AdminSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSurveyWalletRoute = AdminSurveyWalletRouteImport.update({
+  id: '/survey-wallet',
+  path: '/survey-wallet',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminTrackerRoute = AdminTrackerRouteImport.update({
+  id: '/tracker',
+  path: '/tracker',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminXseriesRoute = AdminXseriesRouteImport.update({
+  id: '/xseries',
+  path: '/xseries',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminXserisRoute = AdminXserisRouteImport.update({
+  id: '/xseris',
+  path: '/xseris',
+  getParentRoute: () => AdminRoute,
+} as any)
+const ApiAuthRoute = ApiAuthRouteImport.update({
+  id: '/api/auth',
+  path: '/api/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiChatRoute = ApiChatRouteImport.update({
+  id: '/api/chat',
+  path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiClientErrorRoute = ApiClientErrorRouteImport.update({
+  id: '/api/client-error',
+  path: '/api/client-error',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLikesRoute = ApiLikesRouteImport.update({
+  id: '/api/likes',
+  path: '/api/likes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProfileRoute = ApiProfileRouteImport.update({
+  id: '/api/profile',
+  path: '/api/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourceHttpTestRoute = ApiSourceHttpTestRouteImport.update({
+  id: '/api/source-http-test',
+  path: '/api/source-http-test',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourceIpfsRoute = ApiSourceIpfsRouteImport.update({
+  id: '/api/source-ipfs',
+  path: '/api/source-ipfs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourceIpfsExportCheckRoute =
+  ApiSourceIpfsExportCheckRouteImport.update({
+    id: '/api/source-ipfs-export-check',
+    path: '/api/source-ipfs-export-check',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSourceIpfsIndexRoute = ApiSourceIpfsIndexRouteImport.update({
+  id: '/api/source-ipfs-index',
+  path: '/api/source-ipfs-index',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourceIpfsIngestRoute = ApiSourceIpfsIngestRouteImport.update({
+  id: '/api/source-ipfs-ingest',
+  path: '/api/source-ipfs-ingest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourceIpfsSearchRoute = ApiSourceIpfsSearchRouteImport.update({
+  id: '/api/source-ipfs-search',
+  path: '/api/source-ipfs-search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSourceIpfsSeedHistoryRoute =
+  ApiSourceIpfsSeedHistoryRouteImport.update({
+    id: '/api/source-ipfs-seed-history',
+    path: '/api/source-ipfs-seed-history',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSubscriptionsRoute = ApiSubscriptionsRouteImport.update({
+  id: '/api/subscriptions',
+  path: '/api/subscriptions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChannelUsernameRoute = ChannelUsernameRouteImport.update({
+  id: '/channel/$username',
+  path: '/channel/$username',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoomIdRoute = ChatRoomIdRouteImport.update({
+  id: '/$roomId',
+  path: '/$roomId',
+  getParentRoute: () => ChatRoute,
+} as any)
+const KidsWatchRoute = KidsWatchRouteImport.update({
+  id: '/kids_/watch',
+  path: '/kids/watch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileUsernameRoute = ProfileUsernameRouteImport.update({
+  id: '/profile/$username',
+  path: '/profile/$username',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VideoPostIdRoute = VideoPostIdRouteImport.update({
+  id: '/video/$postId',
+  path: '/video/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminCampaignsManageRoute = AdminCampaignsManageRouteImport.update({
+  id: '/manage',
+  path: '/manage',
+  getParentRoute: () => AdminCampaignsRoute,
+} as any)
+const AdminCommerceCpaRoute = AdminCommerceCpaRouteImport.update({
+  id: '/cpa',
+  path: '/cpa',
+  getParentRoute: () => AdminCommerceRoute,
+} as any)
+const AdminCommerceCreatorReferenceRoute =
+  AdminCommerceCreatorReferenceRouteImport.update({
+    id: '/creator-reference',
+    path: '/creator-reference',
+    getParentRoute: () => AdminCommerceRoute,
+  } as any)
+const AdminCommerceDiscountsRoute = AdminCommerceDiscountsRouteImport.update({
+  id: '/discounts',
+  path: '/discounts',
+  getParentRoute: () => AdminCommerceRoute,
+} as any)
+const AdminCommerceGoldenGooseOffersRoute =
+  AdminCommerceGoldenGooseOffersRouteImport.update({
+    id: '/golden-goose-offers',
+    path: '/golden-goose-offers',
+    getParentRoute: () => AdminCommerceRoute,
+  } as any)
+const AdminCommercePricingRoute = AdminCommercePricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
+  getParentRoute: () => AdminCommerceRoute,
+} as any)
+const AdminCommerceTestDataRoute = AdminCommerceTestDataRouteImport.update({
+  id: '/test-data',
+  path: '/test-data',
+  getParentRoute: () => AdminCommerceRoute,
+} as any)
+const ApiFeedFeedRoute = ApiFeedFeedRouteImport.update({
+  id: '/api/feed/$feed',
+  path: '/api/feed/$feed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminFraudAccountDevicesRoute =
+  ApiAdminFraudAccountDevicesRouteImport.update({
+    id: '/api/admin/fraud/account-devices',
+    path: '/api/admin/fraud/account-devices',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAdminFraudNotifyUserRoute = ApiAdminFraudNotifyUserRouteImport.update({
+  id: '/api/admin/fraud/notify-user',
+  path: '/api/admin/fraud/notify-user',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminFraudRestrictAccountRoute =
+  ApiAdminFraudRestrictAccountRouteImport.update({
+    id: '/api/admin/fraud/restrict-account',
+    path: '/api/admin/fraud/restrict-account',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAdminFraudUnrestrictAccountRoute =
+  ApiAdminFraudUnrestrictAccountRouteImport.update({
+    id: '/api/admin/fraud/unrestrict-account',
+    path: '/api/admin/fraud/unrestrict-account',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+
+export interface FileRoutesByFullPath {
+  '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/auth': typeof AuthRoute
+  '/bookstore': typeof BookstoreRoute
+  '/catalog': typeof CatalogRoute
+  '/chat': typeof ChatRouteWithChildren
+  '/create': typeof CreateRoute
+  '/creator-studio': typeof CreatorStudioRoute
+  '/data': typeof DataRoute
+  '/data-rewards': typeof DataRewardsRoute
+  '/edit-profile': typeof EditProfileRoute
+  '/kids': typeof KidsRoute
+  '/learn': typeof LearnRoute
+  '/menu': typeof MenuRoute
+  '/notifications': typeof NotificationsRoute
+  '/offers': typeof OffersRoute
+  '/privacy': typeof PrivacyRoute
+  '/rewards': typeof RewardsRoute
+  '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
+  '/shorts': typeof ShortsRoute
+  '/source-lab': typeof SourceLabRoute
+  '/special-prizes': typeof SpecialPrizesRoute
+  '/support': typeof SupportRoute
+  '/surveys': typeof SurveysRoute
+  '/tv': typeof TvRoute
+  '/wallet': typeof WalletRoute
+  '/watch': typeof WatchRoute
+  '/xsports': typeof XsportsRoute
+  '/xtv-series': typeof XtvSeriesRoute
+  '/admin/campaigns': typeof AdminCampaignsRouteWithChildren
+  '/admin/commerce': typeof AdminCommerceRouteWithChildren
+  '/admin/discovery': typeof AdminDiscoveryRoute
+  '/admin/fraud': typeof AdminFraudRoute
+  '/admin/moderation': typeof AdminModerationRoute
+  '/admin/support': typeof AdminSupportRoute
+  '/admin/survey-wallet': typeof AdminSurveyWalletRoute
+  '/admin/tracker': typeof AdminTrackerRoute
+  '/admin/users': typeof AdminUsersRoute
+  '/admin/xseries': typeof AdminXseriesRoute
+  '/admin/xseris': typeof AdminXserisRoute
+  '/api/auth': typeof ApiAuthRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/client-error': typeof ApiClientErrorRoute
+  '/api/likes': typeof ApiLikesRoute
+  '/api/profile': typeof ApiProfileRoute
+  '/api/source-http-test': typeof ApiSourceHttpTestRoute
+  '/api/source-ipfs': typeof ApiSourceIpfsRoute
+  '/api/source-ipfs-export-check': typeof ApiSourceIpfsExportCheckRoute
+  '/api/source-ipfs-index': typeof ApiSourceIpfsIndexRoute
+  '/api/source-ipfs-ingest': typeof ApiSourceIpfsIngestRoute
+  '/api/source-ipfs-search': typeof ApiSourceIpfsSearchRoute
+  '/api/source-ipfs-seed-history': typeof ApiSourceIpfsSeedHistoryRoute
+  '/api/subscriptions': typeof ApiSubscriptionsRoute
+  '/channel/$username': typeof ChannelUsernameRoute
+  '/chat/$roomId': typeof ChatRoomIdRoute
+  '/kids/watch': typeof KidsWatchRoute
+  '/profile/$username': typeof ProfileUsernameRoute
+  '/video/$postId': typeof VideoPostIdRoute
+  '/admin/campaigns/manage': typeof AdminCampaignsManageRoute
+  '/admin/commerce/cpa': typeof AdminCommerceCpaRoute
+  '/admin/commerce/creator-reference': typeof AdminCommerceCreatorReferenceRoute
+  '/admin/commerce/discounts': typeof AdminCommerceDiscountsRoute
+  '/admin/commerce/golden-goose-offers': typeof AdminCommerceGoldenGooseOffersRoute
+  '/admin/commerce/pricing': typeof AdminCommercePricingRoute
+  '/admin/commerce/test-data': typeof AdminCommerceTestDataRoute
+  '/api/feed/$feed': typeof ApiFeedFeedRoute
+  '/api/admin/fraud/account-devices': typeof ApiAdminFraudAccountDevicesRoute
+  '/api/admin/fraud/notify-user': typeof ApiAdminFraudNotifyUserRoute
+  '/api/admin/fraud/restrict-account': typeof ApiAdminFraudRestrictAccountRoute
+  '/api/admin/fraud/unrestrict-account': typeof ApiAdminFraudUnrestrictAccountRoute
+}
+export interface FileRoutesByTo {
+  '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/auth': typeof AuthRoute
+  '/bookstore': typeof BookstoreRoute
+  '/catalog': typeof CatalogRoute
+  '/chat': typeof ChatRouteWithChildren
+  '/create': typeof CreateRoute
+  '/creator-studio': typeof CreatorStudioRoute
+  '/data': typeof DataRoute
+  '/data-rewards': typeof DataRewardsRoute
+  '/edit-profile': typeof EditProfileRoute
+  '/kids': typeof KidsRoute
+  '/learn': typeof LearnRoute
+  '/menu': typeof MenuRoute
+  '/notifications': typeof NotificationsRoute
+  '/offers': typeof OffersRoute
+  '/privacy': typeof PrivacyRoute
+  '/rewards': typeof RewardsRoute
+  '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
+  '/shorts': typeof ShortsRoute
+  '/source-lab': typeof SourceLabRoute
+  '/special-prizes': typeof SpecialPrizesRoute
+  '/support': typeof SupportRoute
+  '/surveys': typeof SurveysRoute
+  '/tv': typeof TvRoute
+  '/wallet': typeof WalletRoute
+  '/watch': typeof WatchRoute
+  '/xsports': typeof XsportsRoute
+  '/xtv-series': typeof XtvSeriesRoute
+  '/admin/campaigns': typeof AdminCampaignsRouteWithChildren
+  '/admin/commerce': typeof AdminCommerceRouteWithChildren
+  '/admin/discovery': typeof AdminDiscoveryRoute
+  '/admin/fraud': typeof AdminFraudRoute
+  '/admin/moderation': typeof AdminModerationRoute
+  '/admin/support': typeof AdminSupportRoute
+  '/admin/survey-wallet': typeof AdminSurveyWalletRoute
+  '/admin/tracker': typeof AdminTrackerRoute
+  '/admin/users': typeof AdminUsersRoute
+  '/admin/xseries': typeof AdminXseriesRoute
+  '/admin/xseris': typeof AdminXserisRoute
+  '/api/auth': typeof ApiAuthRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/client-error': typeof ApiClientErrorRoute
+  '/api/likes': typeof ApiLikesRoute
+  '/api/profile': typeof ApiProfileRoute
+  '/api/source-http-test': typeof ApiSourceHttpTestRoute
+  '/api/source-ipfs': typeof ApiSourceIpfsRoute
+  '/api/source-ipfs-export-check': typeof ApiSourceIpfsExportCheckRoute
+  '/api/source-ipfs-index': typeof ApiSourceIpfsIndexRoute
+  '/api/source-ipfs-ingest': typeof ApiSourceIpfsIngestRoute
+  '/api/source-ipfs-search': typeof ApiSourceIpfsSearchRoute
+  '/api/source-ipfs-seed-history': typeof ApiSourceIpfsSeedHistoryRoute
+  '/api/subscriptions': typeof ApiSubscriptionsRoute
+  '/channel/$username': typeof ChannelUsernameRoute
+  '/chat/$roomId': typeof ChatRoomIdRoute
+  '/kids/watch': typeof KidsWatchRoute
+  '/profile/$username': typeof ProfileUsernameRoute
+  '/video/$postId': typeof VideoPostIdRoute
+  '/admin/campaigns/manage': typeof AdminCampaignsManageRoute
+  '/admin/commerce/cpa': typeof AdminCommerceCpaRoute
+  '/admin/commerce/creator-reference': typeof AdminCommerceCreatorReferenceRoute
+  '/admin/commerce/discounts': typeof AdminCommerceDiscountsRoute
+  '/admin/commerce/golden-goose-offers': typeof AdminCommerceGoldenGooseOffersRoute
+  '/admin/commerce/pricing': typeof AdminCommercePricingRoute
+  '/admin/commerce/test-data': typeof AdminCommerceTestDataRoute
+  '/api/feed/$feed': typeof ApiFeedFeedRoute
+  '/api/admin/fraud/account-devices': typeof ApiAdminFraudAccountDevicesRoute
+  '/api/admin/fraud/notify-user': typeof ApiAdminFraudNotifyUserRoute
+  '/api/admin/fraud/restrict-account': typeof ApiAdminFraudRestrictAccountRoute
+  '/api/admin/fraud/unrestrict-account': typeof ApiAdminFraudUnrestrictAccountRoute
+}
+export interface FileRoutesById {
+  __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/auth': typeof AuthRoute
+  '/bookstore': typeof BookstoreRoute
+  '/catalog': typeof CatalogRoute
+  '/chat': typeof ChatRouteWithChildren
+  '/create': typeof CreateRoute
+  '/creator-studio': typeof CreatorStudioRoute
+  '/data': typeof DataRoute
+  '/data-rewards': typeof DataRewardsRoute
+  '/edit-profile': typeof EditProfileRoute
+  '/kids': typeof KidsRoute
+  '/learn': typeof LearnRoute
+  '/menu': typeof MenuRoute
+  '/notifications': typeof NotificationsRoute
+  '/offers': typeof OffersRoute
+  '/privacy': typeof PrivacyRoute
+  '/rewards': typeof RewardsRoute
+  '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
+  '/shorts': typeof ShortsRoute
+  '/source-lab': typeof SourceLabRoute
+  '/special-prizes': typeof SpecialPrizesRoute
+  '/support': typeof SupportRoute
+  '/surveys': typeof SurveysRoute
+  '/tv': typeof TvRoute
+  '/wallet': typeof WalletRoute
+  '/watch': typeof WatchRoute
+  '/xsports': typeof XsportsRoute
+  '/xtv-series': typeof XtvSeriesRoute
+  '/admin/campaigns': typeof AdminCampaignsRouteWithChildren
+  '/admin/commerce': typeof AdminCommerceRouteWithChildren
+  '/admin/discovery': typeof AdminDiscoveryRoute
+  '/admin/fraud': typeof AdminFraudRoute
+  '/admin/moderation': typeof AdminModerationRoute
+  '/admin/support': typeof AdminSupportRoute
+  '/admin/survey-wallet': typeof AdminSurveyWalletRoute
+  '/admin/tracker': typeof AdminTrackerRoute
+  '/admin/users': typeof AdminUsersRoute
+  '/admin/xseries': typeof AdminXseriesRoute
+  '/admin/xseris': typeof AdminXserisRoute
+  '/api/auth': typeof ApiAuthRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/client-error': typeof ApiClientErrorRoute
+  '/api/likes': typeof ApiLikesRoute
+  '/api/profile': typeof ApiProfileRoute
+  '/api/source-http-test': typeof ApiSourceHttpTestRoute
+  '/api/source-ipfs': typeof ApiSourceIpfsRoute
+  '/api/source-ipfs-export-check': typeof ApiSourceIpfsExportCheckRoute
+  '/api/source-ipfs-index': typeof ApiSourceIpfsIndexRoute
+  '/api/source-ipfs-ingest': typeof ApiSourceIpfsIngestRoute
+  '/api/source-ipfs-search': typeof ApiSourceIpfsSearchRoute
+  '/api/source-ipfs-seed-history': typeof ApiSourceIpfsSeedHistoryRoute
+  '/api/subscriptions': typeof ApiSubscriptionsRoute
+  '/channel/$username': typeof ChannelUsernameRoute
+  '/chat/$roomId': typeof ChatRoomIdRoute
+  '/kids_/watch': typeof KidsWatchRoute
+  '/profile/$username': typeof ProfileUsernameRoute
+  '/video/$postId': typeof VideoPostIdRoute
+  '/admin/campaigns/manage': typeof AdminCampaignsManageRoute
+  '/admin/commerce/cpa': typeof AdminCommerceCpaRoute
+  '/admin/commerce/creator-reference': typeof AdminCommerceCreatorReferenceRoute
+  '/admin/commerce/discounts': typeof AdminCommerceDiscountsRoute
+  '/admin/commerce/golden-goose-offers': typeof AdminCommerceGoldenGooseOffersRoute
+  '/admin/commerce/pricing': typeof AdminCommercePricingRoute
+  '/admin/commerce/test-data': typeof AdminCommerceTestDataRoute
+  '/api/feed/$feed': typeof ApiFeedFeedRoute
+  '/api/admin/fraud/account-devices': typeof ApiAdminFraudAccountDevicesRoute
+  '/api/admin/fraud/notify-user': typeof ApiAdminFraudNotifyUserRoute
+  '/api/admin/fraud/restrict-account': typeof ApiAdminFraudRestrictAccountRoute
+  '/api/admin/fraud/unrestrict-account': typeof ApiAdminFraudUnrestrictAccountRoute
+}
+export interface FileRouteTypes {
+  fileRoutesByFullPath: FileRoutesByFullPath
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/auth'
+    | '/bookstore'
+    | '/catalog'
+    | '/chat'
+    | '/create'
+    | '/creator-studio'
+    | '/data'
+    | '/data-rewards'
+    | '/edit-profile'
+    | '/kids'
+    | '/learn'
+    | '/menu'
+    | '/notifications'
+    | '/offers'
+    | '/privacy'
+    | '/rewards'
+    | '/search'
+    | '/settings'
+    | '/shorts'
+    | '/source-lab'
+    | '/special-prizes'
+    | '/support'
+    | '/surveys'
+    | '/tv'
+    | '/wallet'
+    | '/watch'
+    | '/xsports'
+    | '/xtv-series'
+    | '/admin/campaigns'
+    | '/admin/commerce'
+    | '/admin/discovery'
+    | '/admin/fraud'
+    | '/admin/moderation'
+    | '/admin/support'
+    | '/admin/survey-wallet'
+    | '/admin/tracker'
+    | '/admin/users'
+    | '/admin/xseries'
+    | '/admin/xseris'
+    | '/api/auth'
+    | '/api/chat'
+    | '/api/client-error'
+    | '/api/likes'
+    | '/api/profile'
+    | '/api/source-http-test'
+    | '/api/source-ipfs'
+    | '/api/source-ipfs-export-check'
+    | '/api/source-ipfs-index'
+    | '/api/source-ipfs-ingest'
+    | '/api/source-ipfs-search'
+    | '/api/source-ipfs-seed-history'
+    | '/api/subscriptions'
+    | '/channel/$username'
+    | '/chat/$roomId'
+    | '/kids/watch'
+    | '/profile/$username'
+    | '/video/$postId'
+    | '/admin/campaigns/manage'
+    | '/admin/commerce/cpa'
+    | '/admin/commerce/creator-reference'
+    | '/admin/commerce/discounts'
+    | '/admin/commerce/golden-goose-offers'
+    | '/admin/commerce/pricing'
+    | '/admin/commerce/test-data'
+    | '/api/feed/$feed'
+    | '/api/admin/fraud/account-devices'
+    | '/api/admin/fraud/notify-user'
+    | '/api/admin/fraud/restrict-account'
+    | '/api/admin/fraud/unrestrict-account'
+  fileRoutesByTo: FileRoutesByTo
+  to:
+    | '/'
+    | '/admin'
+    | '/auth'
+    | '/bookstore'
+    | '/catalog'
+    | '/chat'
+    | '/create'
+    | '/creator-studio'
+    | '/data'
+    | '/data-rewards'
+    | '/edit-profile'
+    | '/kids'
+    | '/learn'
+    | '/menu'
+    | '/notifications'
+    | '/offers'
+    | '/privacy'
+    | '/rewards'
+    | '/search'
+    | '/settings'
+    | '/shorts'
+    | '/source-lab'
+    | '/special-prizes'
+    | '/support'
+    | '/surveys'
+    | '/tv'
+    | '/wallet'
+    | '/watch'
+    | '/xsports'
+    | '/xtv-series'
+    | '/admin/campaigns'
+    | '/admin/commerce'
+    | '/admin/discovery'
+    | '/admin/fraud'
+    | '/admin/moderation'
+    | '/admin/support'
+    | '/admin/survey-wallet'
+    | '/admin/tracker'
+    | '/admin/users'
+    | '/admin/xseries'
+    | '/admin/xseris'
+    | '/api/auth'
+    | '/api/chat'
+    | '/api/client-error'
+    | '/api/likes'
+    | '/api/profile'
+    | '/api/source-http-test'
+    | '/api/source-ipfs'
+    | '/api/source-ipfs-export-check'
+    | '/api/source-ipfs-index'
+    | '/api/source-ipfs-ingest'
+    | '/api/source-ipfs-search'
+    | '/api/source-ipfs-seed-history'
+    | '/api/subscriptions'
+    | '/channel/$username'
+    | '/chat/$roomId'
+    | '/kids/watch'
+    | '/profile/$username'
+    | '/video/$postId'
+    | '/admin/campaigns/manage'
+    | '/admin/commerce/cpa'
+    | '/admin/commerce/creator-reference'
+    | '/admin/commerce/discounts'
+    | '/admin/commerce/golden-goose-offers'
+    | '/admin/commerce/pricing'
+    | '/admin/commerce/test-data'
+    | '/api/feed/$feed'
+    | '/api/admin/fraud/account-devices'
+    | '/api/admin/fraud/notify-user'
+    | '/api/admin/fraud/restrict-account'
+    | '/api/admin/fraud/unrestrict-account'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/auth'
+    | '/bookstore'
+    | '/catalog'
+    | '/chat'
+    | '/create'
+    | '/creator-studio'
+    | '/data'
+    | '/data-rewards'
+    | '/edit-profile'
+    | '/kids'
+    | '/learn'
+    | '/menu'
+    | '/notifications'
+    | '/offers'
+    | '/privacy'
+    | '/rewards'
+    | '/search'
+    | '/settings'
+    | '/shorts'
+    | '/source-lab'
+    | '/special-prizes'
+    | '/support'
+    | '/surveys'
+    | '/tv'
+    | '/wallet'
+    | '/watch'
+    | '/xsports'
+    | '/xtv-series'
+    | '/admin/campaigns'
+    | '/admin/commerce'
+    | '/admin/discovery'
+    | '/admin/fraud'
+    | '/admin/moderation'
+    | '/admin/support'
+    | '/admin/survey-wallet'
+    | '/admin/tracker'
+    | '/admin/users'
+    | '/admin/xseries'
+    | '/admin/xseris'
+    | '/api/auth'
+    | '/api/chat'
+    | '/api/client-error'
+    | '/api/likes'
+    | '/api/profile'
+    | '/api/source-http-test'
+    | '/api/source-ipfs'
+    | '/api/source-ipfs-export-check'
+    | '/api/source-ipfs-index'
+    | '/api/source-ipfs-ingest'
+    | '/api/source-ipfs-search'
+    | '/api/source-ipfs-seed-history'
+    | '/api/subscriptions'
+    | '/channel/$username'
+    | '/chat/$roomId'
+    | '/kids_/watch'
+    | '/profile/$username'
+    | '/video/$postId'
+    | '/admin/campaigns/manage'
+    | '/admin/commerce/cpa'
+    | '/admin/commerce/creator-reference'
+    | '/admin/commerce/discounts'
+    | '/admin/commerce/golden-goose-offers'
+    | '/admin/commerce/pricing'
+    | '/admin/commerce/test-data'
+    | '/api/feed/$feed'
+    | '/api/admin/fraud/account-devices'
+    | '/api/admin/fraud/notify-user'
+    | '/api/admin/fraud/restrict-account'
+    | '/api/admin/fraud/unrestrict-account'
+  fileRoutesById: FileRoutesById
+}
+export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
+  AuthRoute: typeof AuthRoute
+  BookstoreRoute: typeof BookstoreRoute
+  CatalogRoute: typeof CatalogRoute
+  ChatRoute: typeof ChatRouteWithChildren
+  CreateRoute: typeof CreateRoute
+  CreatorStudioRoute: typeof CreatorStudioRoute
+  DataRoute: typeof DataRoute
+  DataRewardsRoute: typeof DataRewardsRoute
+  EditProfileRoute: typeof EditProfileRoute
+  KidsRoute: typeof KidsRoute
+  LearnRoute: typeof LearnRoute
+  MenuRoute: typeof MenuRoute
+  NotificationsRoute: typeof NotificationsRoute
+  OffersRoute: typeof OffersRoute
+  PrivacyRoute: typeof PrivacyRoute
+  RewardsRoute: typeof RewardsRoute
+  SearchRoute: typeof SearchRoute
+  SettingsRoute: typeof SettingsRoute
+  ShortsRoute: typeof ShortsRoute
+  SourceLabRoute: typeof SourceLabRoute
+  SpecialPrizesRoute: typeof SpecialPrizesRoute
+  SupportRoute: typeof SupportRoute
+  SurveysRoute: typeof SurveysRoute
+  TvRoute: typeof TvRoute
+  WalletRoute: typeof WalletRoute
+  WatchRoute: typeof WatchRoute
+  XsportsRoute: typeof XsportsRoute
+  XtvSeriesRoute: typeof XtvSeriesRoute
+  ApiAuthRoute: typeof ApiAuthRoute
+  ApiChatRoute: typeof ApiChatRoute
+  ApiClientErrorRoute: typeof ApiClientErrorRoute
+  ApiLikesRoute: typeof ApiLikesRoute
+  ApiProfileRoute: typeof ApiProfileRoute
+  ApiSourceHttpTestRoute: typeof ApiSourceHttpTestRoute
+  ApiSourceIpfsRoute: typeof ApiSourceIpfsRoute
+  ApiSourceIpfsExportCheckRoute: typeof ApiSourceIpfsExportCheckRoute
+  ApiSourceIpfsIndexRoute: typeof ApiSourceIpfsIndexRoute
+  ApiSourceIpfsIngestRoute: typeof ApiSourceIpfsIngestRoute
+  ApiSourceIpfsSearchRoute: typeof ApiSourceIpfsSearchRoute
+  ApiSourceIpfsSeedHistoryRoute: typeof ApiSourceIpfsSeedHistoryRoute
+  ApiSubscriptionsRoute: typeof ApiSubscriptionsRoute
+  ChannelUsernameRoute: typeof ChannelUsernameRoute
+  KidsWatchRoute: typeof KidsWatchRoute
+  ProfileUsernameRoute: typeof ProfileUsernameRoute
+  VideoPostIdRoute: typeof VideoPostIdRoute
+  ApiFeedFeedRoute: typeof ApiFeedFeedRoute
+  ApiAdminFraudAccountDevicesRoute: typeof ApiAdminFraudAccountDevicesRoute
+  ApiAdminFraudNotifyUserRoute: typeof ApiAdminFraudNotifyUserRoute
+  ApiAdminFraudRestrictAccountRoute: typeof ApiAdminFraudRestrictAccountRoute
+  ApiAdminFraudUnrestrictAccountRoute: typeof ApiAdminFraudUnrestrictAccountRoute
+}
+
+declare module '@tanstack/react-router' {
+  interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bookstore': {
+      id: '/bookstore'
+      path: '/bookstore'
+      fullPath: '/bookstore'
+      preLoaderRoute: typeof BookstoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/catalog': {
+      id: '/catalog'
+      path: '/catalog'
+      fullPath: '/catalog'
+      preLoaderRoute: typeof CatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat': {
+      id: '/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof ChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/create': {
+      id: '/create'
+      path: '/create'
+      fullPath: '/create'
+      preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/creator-studio': {
+      id: '/creator-studio'
+      path: '/creator-studio'
+      fullPath: '/creator-studio'
+      preLoaderRoute: typeof CreatorStudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/data': {
+      id: '/data'
+      path: '/data'
+      fullPath: '/data'
+      preLoaderRoute: typeof DataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/data-rewards': {
+      id: '/data-rewards'
+      path: '/data-rewards'
+      fullPath: '/data-rewards'
+      preLoaderRoute: typeof DataRewardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/edit-profile': {
+      id: '/edit-profile'
+      path: '/edit-profile'
+      fullPath: '/edit-profile'
+      preLoaderRoute: typeof EditProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/kids': {
+      id: '/kids'
+      path: '/kids'
+      fullPath: '/kids'
+      preLoaderRoute: typeof KidsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/learn': {
+      id: '/learn'
+      path: '/learn'
+      fullPath: '/learn'
+      preLoaderRoute: typeof LearnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/menu': {
+      id: '/menu'
+      path: '/menu'
+      fullPath: '/menu'
+      preLoaderRoute: typeof MenuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/offers': {
+      id: '/offers'
+      path: '/offers'
+      fullPath: '/offers'
+      preLoaderRoute: typeof OffersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rewards': {
+      id: '/rewards'
+      path: '/rewards'
+      fullPath: '/rewards'
+      preLoaderRoute: typeof RewardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shorts': {
+      id: '/shorts'
+      path: '/shorts'
+      fullPath: '/shorts'
+      preLoaderRoute: typeof ShortsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/source-lab': {
+      id: '/source-lab'
+      path: '/source-lab'
+      fullPath: '/source-lab'
+      preLoaderRoute: typeof SourceLabRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/special-prizes': {
+      id: '/special-prizes'
+      path: '/special-prizes'
+      fullPath: '/special-prizes'
+      preLoaderRoute: typeof SpecialPrizesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/surveys': {
+      id: '/surveys'
+      path: '/surveys'
+      fullPath: '/surveys'
+      preLoaderRoute: typeof SurveysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tv': {
+      id: '/tv'
+      path: '/tv'
+      fullPath: '/tv'
+      preLoaderRoute: typeof TvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wallet': {
+      id: '/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof WalletRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/watch': {
+      id: '/watch'
+      path: '/watch'
+      fullPath: '/watch'
+      preLoaderRoute: typeof WatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/xsports': {
+      id: '/xsports'
+      path: '/xsports'
+      fullPath: '/xsports'
+      preLoaderRoute: typeof XsportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/xtv-series': {
+      id: '/xtv-series'
+      path: '/xtv-series'
+      fullPath: '/xtv-series'
+      preLoaderRoute: typeof XtvSeriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/campaigns': {
+      id: '/admin/campaigns'
+      path: '/campaigns'
+      fullPath: '/admin/campaigns'
+      preLoaderRoute: typeof AdminCampaignsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/commerce': {
+      id: '/admin/commerce'
+      path: '/commerce'
+      fullPath: '/admin/commerce'
+      preLoaderRoute: typeof AdminCommerceRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/discovery': {
+      id: '/admin/discovery'
+      path: '/discovery'
+      fullPath: '/admin/discovery'
+      preLoaderRoute: typeof AdminDiscoveryRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/fraud': {
+      id: '/admin/fraud'
+      path: '/fraud'
+      fullPath: '/admin/fraud'
+      preLoaderRoute: typeof AdminFraudRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/moderation': {
+      id: '/admin/moderation'
+      path: '/moderation'
+      fullPath: '/admin/moderation'
+      preLoaderRoute: typeof AdminModerationRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/support': {
+      id: '/admin/support'
+      path: '/support'
+      fullPath: '/admin/support'
+      preLoaderRoute: typeof AdminSupportRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/survey-wallet': {
+      id: '/admin/survey-wallet'
+      path: '/survey-wallet'
+      fullPath: '/admin/survey-wallet'
+      preLoaderRoute: typeof AdminSurveyWalletRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/tracker': {
+      id: '/admin/tracker'
+      path: '/tracker'
+      fullPath: '/admin/tracker'
+      preLoaderRoute: typeof AdminTrackerRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/users': {
+      id: '/admin/users'
+      path: '/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/xseries': {
+      id: '/admin/xseries'
+      path: '/xseries'
+      fullPath: '/admin/xseries'
+      preLoaderRoute: typeof AdminXseriesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/xseris': {
+      id: '/admin/xseris'
+      path: '/xseris'
+      fullPath: '/admin/xseris'
+      preLoaderRoute: typeof AdminXserisRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/api/auth': {
+      id: '/api/auth'
+      path: '/api/auth'
+      fullPath: '/api/auth'
+      preLoaderRoute: typeof ApiAuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/chat': {
+      id: '/api/chat'
+      path: '/api/chat'
+      fullPath: '/api/chat'
+      preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/client-error': {
+      id: '/api/client-error'
+      path: '/api/client-error'
+      fullPath: '/api/client-error'
+      preLoaderRoute: typeof ApiClientErrorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/likes': {
+      id: '/api/likes'
+      path: '/api/likes'
+      fullPath: '/api/likes'
+      preLoaderRoute: typeof ApiLikesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/profile': {
+      id: '/api/profile'
+      path: '/api/profile'
+      fullPath: '/api/profile'
+      preLoaderRoute: typeof ApiProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/source-http-test': {
+      id: '/api/source-http-test'
+      path: '/api/source-http-test'
+      fullPath: '/api/source-http-test'
+      preLoaderRoute: typeof ApiSourceHttpTestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/source-ipfs': {
+      id: '/api/source-ipfs'
+      path: '/api/source-ipfs'
+      fullPath: '/api/source-ipfs'
+      preLoaderRoute: typeof ApiSourceIpfsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/source-ipfs-export-check': {
+      id: '/api/source-ipfs-export-check'
+      path: '/api/source-ipfs-export-check'
+      fullPath: '/api/source-ipfs-export-check'
+      preLoaderRoute: typeof ApiSourceIpfsExportCheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/source-ipfs-index': {
+      id: '/api/source-ipfs-index'
+      path: '/api/source-ipfs-index'
+      fullPath: '/api/source-ipfs-index'
+      preLoaderRoute: typeof ApiSourceIpfsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/source-ipfs-ingest': {
+      id: '/api/source-ipfs-ingest'
+      path: '/api/source-ipfs-ingest'
+      fullPath: '/api/source-ipfs-ingest'
+      preLoaderRoute: typeof ApiSourceIpfsIngestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/source-ipfs-search': {
+      id: '/api/source-ipfs-search'
+      path: '/api/source-ipfs-search'
+      fullPath: '/api/source-ipfs-search'
+      preLoaderRoute: typeof ApiSourceIpfsSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/source-ipfs-seed-history': {
+      id: '/api/source-ipfs-seed-history'
+      path: '/api/source-ipfs-seed-history'
+      fullPath: '/api/source-ipfs-seed-history'
+      preLoaderRoute: typeof ApiSourceIpfsSeedHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/subscriptions': {
+      id: '/api/subscriptions'
+      path: '/api/subscriptions'
+      fullPath: '/api/subscriptions'
+      preLoaderRoute: typeof ApiSubscriptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/channel/$username': {
+      id: '/channel/$username'
+      path: '/channel/$username'
+      fullPath: '/channel/$username'
+      preLoaderRoute: typeof ChannelUsernameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat/$roomId': {
+      id: '/chat/$roomId'
+      path: '/$roomId'
+      fullPath: '/chat/$roomId'
+      preLoaderRoute: typeof ChatRoomIdRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/kids_/watch': {
+      id: '/kids_/watch'
+      path: '/kids/watch'
+      fullPath: '/kids/watch'
+      preLoaderRoute: typeof KidsWatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile/$username': {
+      id: '/profile/$username'
+      path: '/profile/$username'
+      fullPath: '/profile/$username'
+      preLoaderRoute: typeof ProfileUsernameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/video/$postId': {
+      id: '/video/$postId'
+      path: '/video/$postId'
+      fullPath: '/video/$postId'
+      preLoaderRoute: typeof VideoPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/campaigns/manage': {
+      id: '/admin/campaigns/manage'
+      path: '/manage'
+      fullPath: '/admin/campaigns/manage'
+      preLoaderRoute: typeof AdminCampaignsManageRouteImport
+      parentRoute: typeof AdminCampaignsRoute
+    }
+    '/admin/commerce/cpa': {
+      id: '/admin/commerce/cpa'
+      path: '/cpa'
+      fullPath: '/admin/commerce/cpa'
+      preLoaderRoute: typeof AdminCommerceCpaRouteImport
+      parentRoute: typeof AdminCommerceRoute
+    }
+    '/admin/commerce/creator-reference': {
+      id: '/admin/commerce/creator-reference'
+      path: '/creator-reference'
+      fullPath: '/admin/commerce/creator-reference'
+      preLoaderRoute: typeof AdminCommerceCreatorReferenceRouteImport
+      parentRoute: typeof AdminCommerceRoute
+    }
+    '/admin/commerce/discounts': {
+      id: '/admin/commerce/discounts'
+      path: '/discounts'
+      fullPath: '/admin/commerce/discounts'
+      preLoaderRoute: typeof AdminCommerceDiscountsRouteImport
+      parentRoute: typeof AdminCommerceRoute
+    }
+    '/admin/commerce/golden-goose-offers': {
+      id: '/admin/commerce/golden-goose-offers'
+      path: '/golden-goose-offers'
+      fullPath: '/admin/commerce/golden-goose-offers'
+      preLoaderRoute: typeof AdminCommerceGoldenGooseOffersRouteImport
+      parentRoute: typeof AdminCommerceRoute
+    }
+    '/admin/commerce/pricing': {
+      id: '/admin/commerce/pricing'
+      path: '/pricing'
+      fullPath: '/admin/commerce/pricing'
+      preLoaderRoute: typeof AdminCommercePricingRouteImport
+      parentRoute: typeof AdminCommerceRoute
+    }
+    '/admin/commerce/test-data': {
+      id: '/admin/commerce/test-data'
+      path: '/test-data'
+      fullPath: '/admin/commerce/test-data'
+      preLoaderRoute: typeof AdminCommerceTestDataRouteImport
+      parentRoute: typeof AdminCommerceRoute
+    }
+    '/api/feed/$feed': {
+      id: '/api/feed/$feed'
+      path: '/api/feed/$feed'
+      fullPath: '/api/feed/$feed'
+      preLoaderRoute: typeof ApiFeedFeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/fraud/account-devices': {
+      id: '/api/admin/fraud/account-devices'
+      path: '/api/admin/fraud/account-devices'
+      fullPath: '/api/admin/fraud/account-devices'
+      preLoaderRoute: typeof ApiAdminFraudAccountDevicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/fraud/notify-user': {
+      id: '/api/admin/fraud/notify-user'
+      path: '/api/admin/fraud/notify-user'
+      fullPath: '/api/admin/fraud/notify-user'
+      preLoaderRoute: typeof ApiAdminFraudNotifyUserRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/fraud/restrict-account': {
+      id: '/api/admin/fraud/restrict-account'
+      path: '/api/admin/fraud/restrict-account'
+      fullPath: '/api/admin/fraud/restrict-account'
+      preLoaderRoute: typeof ApiAdminFraudRestrictAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/fraud/unrestrict-account': {
+      id: '/api/admin/fraud/unrestrict-account'
+      path: '/api/admin/fraud/unrestrict-account'
+      fullPath: '/api/admin/fraud/unrestrict-account'
+      preLoaderRoute: typeof ApiAdminFraudUnrestrictAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+  }
+}
+
+interface AdminCampaignsRouteChildren {
+  AdminCampaignsManageRoute: typeof AdminCampaignsManageRoute
+}
+
+const AdminCampaignsRouteChildren: AdminCampaignsRouteChildren = {
+  AdminCampaignsManageRoute: AdminCampaignsManageRoute,
+}
+
+const AdminCampaignsRouteWithChildren = AdminCampaignsRoute._addFileChildren(
+  AdminCampaignsRouteChildren,
+)
+
+interface AdminCommerceRouteChildren {
+  AdminCommerceCpaRoute: typeof AdminCommerceCpaRoute
+  AdminCommerceCreatorReferenceRoute: typeof AdminCommerceCreatorReferenceRoute
+  AdminCommerceDiscountsRoute: typeof AdminCommerceDiscountsRoute
+  AdminCommerceGoldenGooseOffersRoute: typeof AdminCommerceGoldenGooseOffersRoute
+  AdminCommercePricingRoute: typeof AdminCommercePricingRoute
+  AdminCommerceTestDataRoute: typeof AdminCommerceTestDataRoute
+}
+
+const AdminCommerceRouteChildren: AdminCommerceRouteChildren = {
+  AdminCommerceCpaRoute: AdminCommerceCpaRoute,
+  AdminCommerceCreatorReferenceRoute: AdminCommerceCreatorReferenceRoute,
+  AdminCommerceDiscountsRoute: AdminCommerceDiscountsRoute,
+  AdminCommerceGoldenGooseOffersRoute: AdminCommerceGoldenGooseOffersRoute,
+  AdminCommercePricingRoute: AdminCommercePricingRoute,
+  AdminCommerceTestDataRoute: AdminCommerceTestDataRoute,
+}
+
+const AdminCommerceRouteWithChildren = AdminCommerceRoute._addFileChildren(
+  AdminCommerceRouteChildren,
+)
+
+interface AdminRouteChildren {
+  AdminCampaignsRoute: typeof AdminCampaignsRouteWithChildren
+  AdminCommerceRoute: typeof AdminCommerceRouteWithChildren
+  AdminDiscoveryRoute: typeof AdminDiscoveryRoute
+  AdminFraudRoute: typeof AdminFraudRoute
+  AdminModerationRoute: typeof AdminModerationRoute
+  AdminSupportRoute: typeof AdminSupportRoute
+  AdminSurveyWalletRoute: typeof AdminSurveyWalletRoute
+  AdminTrackerRoute: typeof AdminTrackerRoute
+  AdminUsersRoute: typeof AdminUsersRoute
+  AdminXseriesRoute: typeof AdminXseriesRoute
+  AdminXserisRoute: typeof AdminXserisRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminCampaignsRoute: AdminCampaignsRouteWithChildren,
+  AdminCommerceRoute: AdminCommerceRouteWithChildren,
+  AdminDiscoveryRoute: AdminDiscoveryRoute,
+  AdminFraudRoute: AdminFraudRoute,
+  AdminModerationRoute: AdminModerationRoute,
+  AdminSupportRoute: AdminSupportRoute,
+  AdminSurveyWalletRoute: AdminSurveyWalletRoute,
+  AdminTrackerRoute: AdminTrackerRoute,
+  AdminUsersRoute: AdminUsersRoute,
+  AdminXseriesRoute: AdminXseriesRoute,
+  AdminXserisRoute: AdminXserisRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
+interface ChatRouteChildren {
+  ChatRoomIdRoute: typeof ChatRoomIdRoute
+}
+
+const ChatRouteChildren: ChatRouteChildren = {
+  ChatRoomIdRoute: ChatRoomIdRoute,
+}
+
+const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
+
+const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
+  AuthRoute: AuthRoute,
+  BookstoreRoute: BookstoreRoute,
+  CatalogRoute: CatalogRoute,
+  ChatRoute: ChatRouteWithChildren,
+  CreateRoute: CreateRoute,
+  CreatorStudioRoute: CreatorStudioRoute,
+  DataRoute: DataRoute,
+  DataRewardsRoute: DataRewardsRoute,
+  EditProfileRoute: EditProfileRoute,
+  KidsRoute: KidsRoute,
+  LearnRoute: LearnRoute,
+  MenuRoute: MenuRoute,
+  NotificationsRoute: NotificationsRoute,
+  OffersRoute: OffersRoute,
+  PrivacyRoute: PrivacyRoute,
+  RewardsRoute: RewardsRoute,
+  SearchRoute: SearchRoute,
+  SettingsRoute: SettingsRoute,
+  ShortsRoute: ShortsRoute,
+  SourceLabRoute: SourceLabRoute,
+  SpecialPrizesRoute: SpecialPrizesRoute,
+  SupportRoute: SupportRoute,
+  SurveysRoute: SurveysRoute,
+  TvRoute: TvRoute,
+  WalletRoute: WalletRoute,
+  WatchRoute: WatchRoute,
+  XsportsRoute: XsportsRoute,
+  XtvSeriesRoute: XtvSeriesRoute,
+  ApiAuthRoute: ApiAuthRoute,
+  ApiChatRoute: ApiChatRoute,
+  ApiClientErrorRoute: ApiClientErrorRoute,
+  ApiLikesRoute: ApiLikesRoute,
+  ApiProfileRoute: ApiProfileRoute,
+  ApiSourceHttpTestRoute: ApiSourceHttpTestRoute,
+  ApiSourceIpfsRoute: ApiSourceIpfsRoute,
+  ApiSourceIpfsExportCheckRoute: ApiSourceIpfsExportCheckRoute,
+  ApiSourceIpfsIndexRoute: ApiSourceIpfsIndexRoute,
+  ApiSourceIpfsIngestRoute: ApiSourceIpfsIngestRoute,
+  ApiSourceIpfsSearchRoute: ApiSourceIpfsSearchRoute,
+  ApiSourceIpfsSeedHistoryRoute: ApiSourceIpfsSeedHistoryRoute,
+  ApiSubscriptionsRoute: ApiSubscriptionsRoute,
+  ChannelUsernameRoute: ChannelUsernameRoute,
+  KidsWatchRoute: KidsWatchRoute,
+  ProfileUsernameRoute: ProfileUsernameRoute,
+  VideoPostIdRoute: VideoPostIdRoute,
+  ApiFeedFeedRoute: ApiFeedFeedRoute,
+  ApiAdminFraudAccountDevicesRoute: ApiAdminFraudAccountDevicesRoute,
+  ApiAdminFraudNotifyUserRoute: ApiAdminFraudNotifyUserRoute,
+  ApiAdminFraudRestrictAccountRoute: ApiAdminFraudRestrictAccountRoute,
+  ApiAdminFraudUnrestrictAccountRoute: ApiAdminFraudUnrestrictAccountRoute,
+}
+export const routeTree = rootRouteImport
+  ._addFileChildren(rootRouteChildren)
+  ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
