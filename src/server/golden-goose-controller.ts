@@ -258,9 +258,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
     if (path === "/api/gg/creator-callbacks" && request.method === "GET") {
       const creatorId=await getAuthenticatedUserId(request);
       if(!creatorId)return json({ok:false,error:"Sign in to view your callback activity."},401);
-      const status=clean(url.searchParams.get("status"),40),q=clean(url.searchParams.get("q"),160),range=clean(url.searchParams.get("range"),8),cursor=clean(url.searchParams.get("cursor"),80);
+      const status=clean(url.searchParams.get("status"),40),q=clean(url.searchParams.get("q"),160),range=clean(url.searchParams.get("range"),8),cursor=clean(url.searchParams.get("cursor"),80),eventFilter=clean(url.searchParams.get("event"),24);
       const clauses=["c.creator_id=?"];const binds:unknown[]=[creatorId];
       if(status&&status!=="all"){clauses.push("i.processing_status=?");binds.push(status);}
+      if(eventFilter&&eventFilter!=="all"){clauses.push("i.event_type=?");binds.push(eventFilter);}
       if(q){clauses.push("(i.click_id LIKE ? OR i.partner_event_id LIKE ?)");binds.push("%"+q+"%","%"+q+"%");}
       if(["1h","24h","7d"].includes(range)){clauses.push("i.received_at >= datetime('now', ?)");binds.push(range==="1h"?"-1 hour":range==="24h"?"-1 day":"-7 days");}
       if(cursor){clauses.push("i.received_at < ?");binds.push(cursor);}
@@ -281,9 +282,10 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
 
     if (path === "/api/gg/admin/callbacks" && request.method === "GET") {
       if(!verifyAdminSession(request).valid)return json({ok:false,error:"Admin access is required."},401);
-      const q=clean(url.searchParams.get("q"),160),status=clean(url.searchParams.get("status"),40),range=clean(url.searchParams.get("range"),8);
+      const q=clean(url.searchParams.get("q"),160),status=clean(url.searchParams.get("status"),40),range=clean(url.searchParams.get("range"),8),eventFilter=clean(url.searchParams.get("event"),24);
       const clauses:string[]=[];const binds:unknown[]=[];
       if(status&&status!=="all"){clauses.push("i.processing_status=?");binds.push(status);}
+      if(eventFilter&&eventFilter!=="all"){clauses.push("i.event_type=?");binds.push(eventFilter);}
       if(q){clauses.push("(i.click_id LIKE ? OR i.partner_event_id LIKE ?)");binds.push("%"+q+"%","%"+q+"%");}
       if(["1h","24h","7d"].includes(range)){clauses.push("i.received_at >= datetime('now', ?)");binds.push(range==="1h"?"-1 hour":range==="24h"?"-1 day":"-7 days");}
       const where=clauses.length?" WHERE "+clauses.join(" AND "):"";
