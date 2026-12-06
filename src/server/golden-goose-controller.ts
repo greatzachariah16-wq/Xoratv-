@@ -495,8 +495,8 @@ export async function handleGoldenGooseRoute(request: Request, url: URL, rawEnv:
         SUM(CASE WHEN status = 'converted' AND currency = 'USD' THEN ROUND(COALESCE(payout_minor, 0) * 0.25) ELSE 0 END) AS creator_commission_minor
         FROM gg_clicks WHERE creator_id = ? AND is_share_seed = 0`).bind(creatorId)
         .first<{ clicks: number; conversions: number | null; verified_payout_minor: number | null; creator_commission_minor: number | null }>();
-      const recent = await db.prepare("SELECT click_id, offer_key, status, mode, created_at, converted_at, link_revoked_at, campaign_id, is_share_seed FROM gg_clicks WHERE creator_id = ? AND creator_hidden_at IS NULL ORDER BY created_at DESC LIMIT 30")
-        .bind(creatorId).all<{ click_id: string; offer_key: string; status: string; mode: string; created_at: string; converted_at: string | null }>();
+      const recent = await db.prepare("SELECT c.click_id,c.offer_key,c.status,c.mode,c.created_at,c.converted_at,c.link_revoked_at,c.campaign_id,c.is_share_seed,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.creator_id = ? AND c.creator_hidden_at IS NULL ORDER BY c.created_at DESC LIMIT 30")
+        .bind(creatorId).all<{ click_id: string; offer_key: string; offer_title: string | null; status: string; mode: string; created_at: string; converted_at: string | null }>();
       const postbackDiagnostics = await db.prepare("SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json, i.raw_body_truncated FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50")
         .bind(creatorId).all<any>();
       const callbackInboxSummary = await db.prepare("SELECT COUNT(*) AS received, SUM(CASE WHEN i.processing_status IN ('unmatched','needs_review') THEN 1 ELSE 0 END) AS needs_review FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id=i.click_id WHERE c.creator_id=?")
