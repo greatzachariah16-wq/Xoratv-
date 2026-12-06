@@ -12,7 +12,7 @@ type CallbackRow = {
 type CallbackDetail = CallbackRow & {
   requestId: string; method: string; contentType: string | null; requestPath: string;
   rawQueryString: string | null; query: Record<string,string>; headers: Record<string,string>;
-  rawBody: string; normalized: Record<string,unknown>; rawFields: Record<string,string>;
+  rawBody: string; rawBodyTruncated: boolean; normalized: Record<string,unknown>; rawFields: Record<string,string>;
   unknownFields: string[]; diagnosticCode: string; diagnosticMessage: string;
   response: {status:number;text:string}; click: null | {clickId:string;creatorId:string;creatorName:string;offer:string;createdAt:string;status:string;payoutMinor:number;currency:string};
   timeline: Array<{requestId:string;time:string;event:string;status:string;code:string;responseStatus:number;responseText:string}>;
