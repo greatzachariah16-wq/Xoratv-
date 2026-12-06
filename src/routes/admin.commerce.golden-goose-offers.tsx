@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Copy, Link2, Plus, RefreshCw, RotateCcw, Trash2, Power } from "lucide-react";
 import { AdminProtectedLayout } from "@/components/admin/AdminProtectedLayout";
 import { commerceFetch } from "@/lib/commerce";
+import { GoldenGooseCallbackInspector } from "@/components/xora/GoldenGooseCallbackInspector";
 
 export const Route = createFileRoute("/admin/commerce/golden-goose-offers")({ component: GoldenGooseOffersAdmin });
 
@@ -129,12 +130,14 @@ function GoldenGooseOffersAdmin() {
 
         <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
           <div className="flex items-center gap-2"><Link2 className="size-4 text-primary" /><h2 className="text-sm font-semibold">XoraTV server postback endpoint</h2></div>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">Paste this URL into the Golden Goose campaign’s postback / callback setting. It accepts GET or POST callbacks and records p1, p2, event_id, event, eup and profit. Golden Goose profit is interpreted and stored in USD without NGN conversion.</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Paste this URL into the Golden Goose campaign’s postback / callback setting. It accepts GET or POST callbacks and records the documented p1 and profit macros, plus optional event, event_id and profit_currency_alfa values. Profit is stored in USD without NGN conversion.</p>
           <code className="mt-3 block break-all rounded-xl border border-border bg-background p-3 text-[11px] leading-5">{POSTBACK_URL}</code>
           <button type="button" onClick={() => { void navigator.clipboard?.writeText(POSTBACK_URL); setMessage("Postback endpoint copied."); }} className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold"><Copy className="size-3.5" />Copy postback URL</button>
-          <p className="mt-3 text-[10px] leading-5 text-muted-foreground">XoraTV retains every callback and matches p1 and p2 to the recorded creator click and offer. Only recognized approved events with a valid numeric payout become conversions; unmatched, pending, duplicate or malformed callbacks do not create earnings.</p>
+          <p className="mt-3 text-[10px] leading-5 text-muted-foreground">XoraTV saves the raw request before processing, matches p1 to the creator click, and uses the offer already stored on that click. Missing event defaults to a confirmed sale; subs is pending, redeem and rebill are sales, and unsubs is cancellation.</p>
         </section>
 
+
+        <GoldenGooseCallbackInspector mode="admin" />
 
         {message ? <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-xs leading-5">{message}</p> : null}
       </div>
