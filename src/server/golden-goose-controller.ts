@@ -20,10 +20,32 @@ const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
 };
+function normalizeGoldenGooseTimes(value: unknown, key = ""): unknown {
+  if (Array.isArray(value)) return value.map((item) => normalizeGoldenGooseTimes(item));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([childKey, childValue]) => [
+        childKey,
+        normalizeGoldenGooseTimes(childValue, childKey),
+      ]),
+    );
+  }
+  if (typeof value === "string" && /(?:_at|At|^time$|Time)$/.test(key)) {
+    return toIsoUtc(value) || value;
+  }
+  return value;
+}
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+  new Response(JSON.stringify(normalizeGoldenGooseTimes(body)), { status, headers: JSON_HEADERS });
 const clean = (value: unknown, max = 120) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
+
+function toIsoUtc(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.includes("T") ? value : value.replace(" ", "T") + "Z";
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? value : date.toISOString();
+}
 
 // Golden Goose sends profit as the value substituted into its {profit} macro.
 // Keep the provider's raw text for diagnostics, but normalize common USD display
@@ -270,6 +292,26 @@ function newClickId(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function buildGoldenGooseDestination(campaignId: string, clickId: string, offerKey: string): URL {
+  const destination = new URL(
+    "https://" + goldenGooseHost(campaignId) + "/cl/" + encodeURIComponent(campaignId),
+  );
+  destination.searchParams.set("force_https", "1");
+  destination.searchParams.set("p1", clickId);
+  destination.searchParams.set("p2", offerKey);
+  return destination;
+}
+
+function clickEntryMetadata(request: Request, entryType: "direct" | "share_page") {
+  const cloudflareRequest = request as Request & { cf?: { country?: string } };
+  return {
+    entryType,
+    userAgent: clean(request.headers.get("user-agent"), 300) || null,
+    referrer: clean(request.headers.get("referer"), 300) || null,
+    country: clean(cloudflareRequest.cf?.country, 8) || null,
+  };
+}
+
 type GoldenGooseClick = {
   click_id: string;
   creator_id: string;
@@ -345,10 +387,29 @@ async function receiveGoldenGoosePostback(
       )
       .run();
   } catch {
-    return new Response("Receipt storage failed", {
-      status: 500,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
+    // Older D1 schemas may not yet have the additive diagnostic columns. Retry
+    // once with the original receipt columns so the partner callback is retained.
+    try {
+      await db
+        .prepare(
+          "INSERT INTO gg_postback_inbox (request_id,method,content_type,raw_request_body,raw_query_string,request_path,raw_body_truncated,raw_fields_json,normalized_fields_json,unknown_fields_json,diagnostic_code,diagnostic_message,processing_status) VALUES (?,?,?,?,?,?,?,'{}','{}','[]','received','Raw request saved using compatibility columns.','received')",
+        )
+        .bind(
+          requestId,
+          request.method,
+          contentType || null,
+          truncated ? rawBody.slice(0, 262144) : rawBody || null,
+          url.search.slice(1) || null,
+          url.pathname,
+          truncated ? 1 : 0,
+        )
+        .run();
+    } catch {
+      return new Response("Receipt storage failed", {
+        status: 500,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
   }
   const rawFields = exactGoldenGooseFields(url, rawBody, contentType);
   const knownMacros = new Set(["p1", "profit", "event", "event_id", "profit_currency_alfa"]);
@@ -623,7 +684,7 @@ async function callbackDetail(
 ) {
   const row = await db
     .prepare(
-      "SELECT i.*,c.offer_key AS click_offer_key,c.created_at AS click_created_at,c.status AS click_status,c.payout_minor AS click_payout_minor,c.currency AS click_currency,c.creator_id AS click_creator_id,c.prize_id AS click_prize_id,o.title AS offer_title,ch.display_name AS creator_name,ch.username AS creator_username FROM gg_postback_inbox i LEFT JOIN gg_clicks c ON c.click_id=i.click_id LEFT JOIN gg_offers o ON o.offer_key=c.offer_key LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id WHERE i.request_id=? LIMIT 1",
+      "SELECT i.*,c.offer_key AS click_offer_key,c.created_at AS click_created_at,c.status AS click_status,c.payout_minor AS click_payout_minor,c.currency AS click_currency,c.creator_id AS click_creator_id,c.prize_id AS click_prize_id,c.entry_type AS click_entry_type,c.user_agent AS click_user_agent,c.country AS click_country,c.referrer AS click_referrer,c.campaign_id AS click_campaign_id,o.title AS offer_title,ch.display_name AS creator_name,ch.username AS creator_username FROM gg_postback_inbox i LEFT JOIN gg_clicks c ON c.click_id=i.click_id LEFT JOIN gg_offers o ON o.offer_key=c.offer_key LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id WHERE i.request_id=? LIMIT 1",
     )
     .bind(requestId)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- D1 row shape is supplied by the SQL query.
@@ -658,6 +719,12 @@ async function callbackDetail(
         status: row.click_status,
         payoutMinor: row.click_payout_minor,
         currency: row.click_currency,
+        creatorCommissionMinor: Math.round(Number(row.click_payout_minor || 0) * 0.25),
+        entryType: row.click_entry_type,
+        userAgent: admin ? row.click_user_agent : null,
+        country: admin ? row.click_country : null,
+        referrer: row.click_referrer,
+        outboundUrl: row.click_campaign_id && row.click_prize_id ? buildGoldenGooseDestination(row.click_campaign_id, row.click_id, row.click_prize_id).toString() : null,
       }
     : null;
   const history = row.click_id
@@ -739,6 +806,212 @@ export async function handleGoldenGooseRoute(
 
   try {
     await ensureTables(db);
+
+    if (
+      (path === "/api/gg/creator-activity" || path === "/api/gg/admin/activity") &&
+      request.method === "GET"
+    ) {
+      const admin = path === "/api/gg/admin/activity";
+      const creatorId = admin ? undefined : await getAuthenticatedUserId(request);
+      if (admin && !verifyAdminSession(request).valid)
+        return json({ ok: false, error: "Admin access is required." }, 401);
+      if (!admin && !creatorId)
+        return json({ ok: false, error: "Sign in to view your activity." }, 401);
+
+      const q = clean(url.searchParams.get("q"), 160);
+      const kind = clean(url.searchParams.get("kind"), 16);
+      const status = clean(url.searchParams.get("status"), 40);
+      const range = clean(url.searchParams.get("range"), 8);
+      const eventFilter = clean(url.searchParams.get("event"), 24);
+      const cursor = clean(url.searchParams.get("cursor"), 160);
+      const cursorParts = cursor ? cursor.split("|") : [];
+      const cursorTime = cursorParts.length === 2 ? cursorParts[0] : "";
+      const cursorRow = cursorParts.length === 2 ? Number(cursorParts[1]) : 0;
+      const validRange = ["1h", "24h", "7d"].includes(range) ? range : "24h";
+      const dateModifier = validRange === "1h" ? "-1 hour" : validRange === "7d" ? "-7 days" : "-1 day";
+      const clickClauses = ["c.is_share_seed=0"];
+      const callbackClauses = ["1=1"];
+      if (creatorId) {
+        clickClauses.push("c.creator_id=?");
+        callbackClauses.push("c.creator_id=?");
+      }
+      if (q) {
+        clickClauses.push("c.click_id LIKE ?");
+        callbackClauses.push("(i.click_id LIKE ? OR i.partner_event_id LIKE ?)");
+      }
+      if (eventFilter && eventFilter !== "all") callbackClauses.push("i.event_type=?");
+      if (status && status !== "all") {
+        clickClauses.push("c.status=?");
+        callbackClauses.push("i.processing_status=?");
+      }
+      if (range) {
+        clickClauses.push("c.created_at >= datetime('now', ?)");
+        callbackClauses.push("i.received_at >= datetime('now', ?)");
+      }
+      if (cursorTime && cursorRow > 0) {
+        clickClauses.push("(c.created_at < ? OR (c.created_at = ? AND c.rowid < ?))");
+        callbackClauses.push("(i.received_at < ? OR (i.received_at = ? AND i.rowid < ?))");
+      }
+      const addFilterBinds = (target: unknown[], callback: boolean) => {
+        if (creatorId) target.push(creatorId);
+        if (q) {
+          target.push("%" + q + "%");
+          if (callback) target.push("%" + q + "%");
+        }
+        if (callback && eventFilter && eventFilter !== "all") target.push(eventFilter);
+        if (status && status !== "all") target.push(status);
+        if (range) target.push(dateModifier);
+        if (cursorTime && cursorRow > 0) target.push(cursorTime, cursorTime, cursorRow);
+      };
+      const clickBinds: unknown[] = [];
+      const callbackBinds: unknown[] = [];
+      addFilterBinds(clickBinds, false);
+      addFilterBinds(callbackBinds, true);
+      const clickKind = kind === "callback" ? " AND 1=0" : "";
+      const callbackKind = kind === "click" ? " AND 1=0" : "";
+      const unionSql = `
+        SELECT * FROM (
+          SELECT 'click:' || c.click_id AS id,'click' AS kind,c.created_at AS time,c.rowid AS sort_id,
+            c.status AS status,NULL AS event,c.click_id AS click_id,NULL AS partner_event_id,
+            NULL AS profit,o.title AS offer,c.entry_type AS entry_type,
+            COALESCE(ch.display_name,ch.username,c.creator_id) AS creator_name,c.creator_id AS creator_id,
+            NULL AS request_id,c.payout_minor AS payout_minor,c.currency AS currency
+          FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key
+          LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id
+          WHERE ${clickClauses.join(" AND ")}${clickKind}
+          UNION ALL
+          SELECT 'callback:' || i.request_id AS id,'callback' AS kind,i.received_at AS time,i.rowid AS sort_id,
+            i.processing_status AS status,i.event_type AS event,i.click_id AS click_id,
+            i.partner_event_id AS partner_event_id,
+            COALESCE(json_extract(i.normalized_fields_json,'$.profitUsd'),json_extract(i.raw_fields_json,'$.profit')) AS profit,
+            COALESCE(o.title,c.offer_key,i.prize_id) AS offer,c.entry_type AS entry_type,
+            COALESCE(ch.display_name,ch.username,c.creator_id) AS creator_name,c.creator_id AS creator_id,
+            i.request_id AS request_id,c.payout_minor AS payout_minor,c.currency AS currency
+          FROM gg_postback_inbox i LEFT JOIN gg_clicks c ON c.click_id=i.click_id
+          LEFT JOIN gg_offers o ON o.offer_key=c.offer_key
+          LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id
+          WHERE ${callbackClauses.join(" AND ")}${callbackKind}
+        ) ORDER BY time DESC,sort_id DESC LIMIT 100
+      `;
+      const activityRows = await db.prepare(unionSql).bind(...clickBinds,...callbackBinds).all<Record<string, unknown>>();
+      const countClickBinds: unknown[] = [];
+      const countCallbackBinds: unknown[] = [];
+      const countBase = (target: unknown[], callback: boolean) => {
+        if (creatorId) target.push(creatorId);
+        if (q) {
+          target.push("%" + q + "%");
+          if (callback) target.push("%" + q + "%");
+        }
+        if (callback && eventFilter && eventFilter !== "all") target.push(eventFilter);
+        if (status && status !== "all") target.push(status);
+        if (range) target.push(dateModifier);
+      };
+      countBase(countClickBinds, false);
+      countBase(countCallbackBinds, true);
+      const countClickClauses = clickClauses.filter((clause) => !clause.startsWith("(c.created_at <"));
+      const countCallbackClauses = callbackClauses.filter((clause) => !clause.startsWith("(i.received_at <"));
+      const clickCount = await db.prepare(
+        "SELECT COUNT(*) AS total FROM gg_clicks c WHERE " + countClickClauses.join(" AND "),
+      ).bind(...countClickBinds).first<{ total: number }>();
+      const callbackCount = await db.prepare(
+        "SELECT COUNT(*) AS total,SUM(CASE WHEN i.processing_status='converted' THEN 1 ELSE 0 END) AS converted,SUM(CASE WHEN i.processing_status='pending' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN i.processing_status='needs_review' THEN 1 ELSE 0 END) AS needs_review FROM gg_postback_inbox i LEFT JOIN gg_clicks c ON c.click_id=i.click_id WHERE " + countCallbackClauses.join(" AND "),
+      ).bind(...countCallbackBinds).first<{ total: number; converted: number | null; pending: number | null; needs_review: number | null }>();
+      const unmatchedBinds: unknown[] = admin ? [dateModifier] : [creatorId, dateModifier];
+      const unmatched = await db.prepare(
+        "SELECT COUNT(*) AS total FROM gg_postback_inbox i LEFT JOIN gg_clicks c ON c.click_id=i.click_id WHERE " + (admin ? "1=1" : "c.creator_id=?") + " AND i.processing_status='unmatched' AND i.received_at >= datetime('now', ?)",
+      ).bind(...unmatchedBinds).first<{ total: number }>();
+      const rows = activityRows.results.map((row) => ({
+        id: String(row.id),
+        kind: String(row.kind),
+        time: toIsoUtc(String(row.time)) || String(row.time),
+        rowId: Number(row.sort_id),
+        status: String(row.status || ""),
+        event: row.event ? String(row.event) : null,
+        clickId: row.click_id ? String(row.click_id) : null,
+        partnerEventId: row.partner_event_id ? String(row.partner_event_id) : null,
+        profit: row.profit ?? null,
+        offer: row.offer ? String(row.offer) : null,
+        entryType: row.entry_type ? String(row.entry_type) : null,
+        creatorName: admin && row.creator_name ? String(row.creator_name) : null,
+        creatorId: admin && row.creator_id ? String(row.creator_id) : null,
+        requestId: row.request_id ? String(row.request_id) : null,
+        creatorCommissionMinor: row.payout_minor == null ? 0 : Math.round(Number(row.payout_minor) * 0.25),
+        currency: row.currency ? String(row.currency) : "USD",
+      }));
+      const last = activityRows.results[activityRows.results.length - 1];
+      const creatorTotals = admin ? await db.prepare(
+        "SELECT c.creator_id,COALESCE(ch.display_name,ch.username,c.creator_id) AS creator_name,COUNT(*) AS received,SUM(CASE WHEN c.status='converted' THEN 1 ELSE 0 END) AS converted FROM gg_clicks c LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id WHERE c.is_share_seed=0 GROUP BY c.creator_id ORDER BY received DESC",
+      ).all<Record<string, unknown>>() : null;
+      const health = admin
+        ? await db.prepare(
+            "SELECT MAX(received_at) AS last_callback_at,SUM(CASE WHEN diagnostic_code='processing_error' AND received_at >= datetime('now','-24 hours') THEN 1 ELSE 0 END) AS processing_errors_24h FROM gg_postback_inbox",
+          ).first<{ last_callback_at: string | null; processing_errors_24h: number | null }>()
+        : null;
+      return json({
+        ok: true,
+        rows,
+        counts: {
+          clicks: clickCount?.total || 0,
+          callbacks: callbackCount?.total || 0,
+          converted: callbackCount?.converted || 0,
+          pending: callbackCount?.pending || 0,
+          needs_review: callbackCount?.needs_review || 0,
+          ...(admin ? { unmatched: unmatched?.total || 0 } : {}),
+        },
+        creatorTotals: creatorTotals?.results || undefined,
+        receiverHealth: health ? {
+          lastCallbackAt: toIsoUtc(health.last_callback_at ?? undefined),
+          processingErrors24h: health.processing_errors_24h || 0,
+        } : undefined,
+        nextCursor: last ? String(last.time) + "|" + String(last.sort_id) : null,
+      });
+    }
+
+    if (path.startsWith("/api/gg/clicks/") && request.method === "GET") {
+      const clickId = clean(decodeURIComponent(path.slice("/api/gg/clicks/".length)), 64).toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(clickId))
+        return json({ ok: false, error: "A valid click ID is required." }, 400);
+      const admin = verifyAdminSession(request).valid;
+      const creatorId = admin ? undefined : await getAuthenticatedUserId(request);
+      if (!admin && !creatorId)
+        return json({ ok: false, error: "Sign in to view click details." }, 401);
+      const click = await db.prepare(
+        "SELECT c.*,o.title AS offer_title,COALESCE(ch.display_name,ch.username,c.creator_id) AS creator_name FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key LEFT JOIN creator_channels ch ON ch.user_id=c.creator_id WHERE c.click_id=? AND c.is_share_seed=0 LIMIT 1",
+      ).bind(clickId).first<Record<string, unknown>>();
+      if (!click || (!admin && click.creator_id !== creatorId))
+        return json({ ok: false, error: "Click not found." }, 404);
+      const callbackRows = await db.prepare(
+        "SELECT request_id FROM gg_postback_inbox WHERE click_id=? ORDER BY received_at DESC,rowid DESC",
+      ).bind(clickId).all<{request_id:string}>();
+      const callbacks = [];
+      for (const row of callbackRows.results) {
+        const detail = await callbackDetail(db,row.request_id,admin,creatorId ?? undefined);
+        if (detail) callbacks.push(detail);
+      }
+      const { user_agent, referrer, country, ...safeClick } = click;
+      return json({
+        ok: true,
+        click: {
+          ...safeClick,
+          created_at: toIsoUtc(String(click.created_at)),
+          converted_at: toIsoUtc((click.converted_at as string | null) ?? undefined),
+          entry_type: click.entry_type || null,
+          creator_name: admin ? click.creator_name : undefined,
+          user_agent: admin ? user_agent : undefined,
+          country: admin ? country : undefined,
+          referrer: referrer || null,
+          outboundUrl: click.campaign_id && click.prize_id
+            ? buildGoldenGooseDestination(String(click.campaign_id), clickId, String(click.prize_id)).toString()
+            : null,
+          creatorCommissionMinor: Math.round(Number(click.payout_minor || 0) * 0.25),
+        },
+        callbacks,
+        timeline: [
+          { kind: "click", time: toIsoUtc(String(click.created_at)), status: click.status },
+          ...callbacks.map((item) => ({ kind: "callback", time: item.time, status: item.status, event: item.event })),
+        ].sort((a,b) => String(a.time).localeCompare(String(b.time))),
+      });
+    }
 
     if (path === "/api/gg/creator-callbacks" && request.method === "GET") {
       const creatorId = await getAuthenticatedUserId(request);
@@ -1097,21 +1370,25 @@ export async function handleGoldenGooseRoute(
       // A shared URL is a reusable entry point, not a click ID. Mint and persist
       // a fresh click ID on every visit so each visitor receives independent p1.
       const clickId = newClickId();
+      const entry = clickEntryMetadata(request, direct ? "direct" : "share_page");
       await db
         .prepare(
-          "INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed, currency) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0, 'USD')",
+          "INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed, currency, entry_type, user_agent, referrer, country, share_seed_id) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0, 'USD', ?, ?, ?, ?, ?)",
         )
-        .bind(clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id)
+        .bind(
+          clickId,
+          share.creator_id,
+          share.offer_key,
+          share.prize_id,
+          share.campaign_id,
+          entry.entryType,
+          entry.userAgent,
+          entry.referrer,
+          entry.country,
+          shareId,
+        )
         .run();
-      const offerUrl = new URL(
-        "https://" +
-          goldenGooseHost(share.campaign_id) +
-          "/cl/" +
-          encodeURIComponent(share.campaign_id),
-      );
-      offerUrl.searchParams.set("force_https", "1");
-      offerUrl.searchParams.set("p1", clickId);
-      offerUrl.searchParams.set("p2", share.prize_id);
+      const offerUrl = buildGoldenGooseDestination(share.campaign_id, clickId, share.prize_id);
       if (direct) {
         return new Response(null, {
           status: 302,
@@ -1176,15 +1453,11 @@ export async function handleGoldenGooseRoute(
       }
       // Build the tracked partner destination server-side. URLSearchParams encodes
       // attribution values, and the JSON string is escaped before entering inline JS.
-      const offerUrl = new URL(
-        "https://" +
-          goldenGooseHost(click.campaign_id) +
-          "/cl/" +
-          encodeURIComponent(click.campaign_id),
+      const offerUrl = buildGoldenGooseDestination(
+        click.campaign_id,
+        click.click_id,
+        click.prize_id,
       );
-      offerUrl.searchParams.set("force_https", "1");
-      offerUrl.searchParams.set("p1", click.click_id);
-      offerUrl.searchParams.set("p2", click.prize_id);
       const finalUrl = offerUrl.toString();
       const escapeHtmlAttribute = (value: string) =>
         value
@@ -1303,20 +1576,18 @@ export async function handleGoldenGooseRoute(
           verified_payout_minor: number | null;
           creator_commission_minor: number | null;
         }>();
-      const recent = await db
+      const clicks = await db
         .prepare(
-          "SELECT c.click_id,c.offer_key,c.status,c.mode,c.created_at,c.converted_at,c.link_revoked_at,c.campaign_id,c.is_share_seed,c.payout_minor,c.currency,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.creator_id = ? AND c.creator_hidden_at IS NULL ORDER BY c.created_at DESC LIMIT 30",
+          "SELECT c.click_id,c.offer_key,c.status,c.mode,c.created_at,c.converted_at,c.link_revoked_at,c.campaign_id,c.payout_minor,c.currency,c.entry_type,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.creator_id=? AND c.is_share_seed=0 AND c.creator_hidden_at IS NULL ORDER BY c.created_at DESC,rowid DESC LIMIT 30",
         )
         .bind(creatorId)
-        .all<{
-          click_id: string;
-          offer_key: string;
-          offer_title: string | null;
-          status: string;
-          mode: string;
-          created_at: string;
-          converted_at: string | null;
-        }>();
+        .all<Record<string, unknown>>();
+      const links = await db
+        .prepare(
+          "SELECT s.click_id AS token,s.offer_key,s.created_at,s.link_revoked_at,o.title AS offer_title,(SELECT COUNT(*) FROM gg_clicks c WHERE c.is_share_seed=0 AND c.share_seed_id=s.click_id) AS click_count,(SELECT COUNT(*) FROM gg_clicks c WHERE c.is_share_seed=0 AND c.share_seed_id=s.click_id AND c.status='converted') AS conversion_count FROM gg_clicks s LEFT JOIN gg_offers o ON o.offer_key=s.offer_key WHERE s.creator_id=? AND s.is_share_seed=1 AND s.creator_hidden_at IS NULL ORDER BY s.created_at DESC,rowid DESC LIMIT 30",
+        )
+        .bind(creatorId)
+        .all<Record<string, unknown>>();
       const postbackDiagnostics = await db
         .prepare(
           "SELECT i.request_id, i.received_at, i.diagnostic_code, i.diagnostic_message, i.processing_status, i.click_id, i.event_type, i.prize_id, i.partner_event_id, i.unknown_fields_json, i.raw_fields_json, i.normalized_fields_json, i.raw_body_truncated FROM gg_postback_inbox i INNER JOIN gg_clicks c ON c.click_id = i.click_id WHERE c.creator_id = ? ORDER BY i.received_at DESC LIMIT 50",
@@ -1373,8 +1644,11 @@ export async function handleGoldenGooseRoute(
           verifiedPayoutMinor: summary?.verified_payout_minor || 0,
           creatorCommissionPercent: 25,
           payableCommissionMinor: summary?.creator_commission_minor || 0,
+          creatorCommissionMinor: summary?.creator_commission_minor || 0,
         },
-        recent: recent.results,
+        recent: clicks.results,
+        clicks: clicks.results,
+        links: links.results.map((link) => ({ ...link, click_count: Number(link.click_count || 0), conversion_count: Number(link.conversion_count || 0) })),
         postbackDiagnostics: postbackHistory,
         callbackInboxSummary: {
           received: callbackInboxSummary?.received || 0,

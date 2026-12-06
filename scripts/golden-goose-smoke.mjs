@@ -14,8 +14,10 @@ const unsafeOfferId = "special </script><script>alert(1)</script>";
 const campaignId = "campaign<&>";
 const sqlString = (value) => "'" + String(value).replace(/'/g, "''") + "'";
 
-async function request(path, options) {
-  return fetch(base + path, options);
+async function request(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("connection", "close");
+  return fetch(base + path, { ...options, headers });
 }
 function seed(sql) {
   execFileSync(
@@ -141,6 +143,55 @@ assert(
     pageLocation.searchParams.get("p2") === "awoof-win",
   "XoraTV page share should pass its newly minted p1 and offer-key p2 to the handoff page",
 );
+const mintedClickIds = [
+  directOne.searchParams.get("p1"),
+  directTwo.searchParams.get("p1"),
+  pageLocation.pathname.split("/").pop(),
+].filter(Boolean);
+assert(mintedClickIds.length === 3, "Direct and share-page visits must mint three real click IDs");
+assert(new Set(mintedClickIds).size === 3, "Direct and share-page visits must mint unique click IDs");
+const mintedRows = execFileSync(
+  "npx",
+  ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command",
+   "SELECT click_id,entry_type,share_seed_id,is_share_seed FROM gg_clicks WHERE click_id IN (" +
+   mintedClickIds.map(sqlString).join(",") + ") ORDER BY created_at DESC,rowid DESC"],
+  { encoding: "utf8" },
+);
+assert(mintedRows.includes("direct") && mintedRows.includes("share_page"), "Each minted click must record its direct/share-page entry type");
+assert(mintedRows.includes(shareId), "Each minted click must retain its reusable share seed reference");
+const handoffPage = await request(pageLocation.pathname + pageLocation.search, { redirect: "manual" });
+assert([200, 302].includes(handoffPage.status), "The /gg/go tap page should load or hand off without minting a second click ID");
+const entryCounts = execFileSync(
+  "npx",
+  ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command",
+   "SELECT entry_type,COUNT(*) AS total FROM gg_clicks WHERE share_seed_id=" + sqlString(shareId) + " AND is_share_seed=0 GROUP BY entry_type"],
+  { encoding: "utf8" },
+);
+assert(/"entry_type"\s*:\s*"direct"[\s\S]*?"total"\s*:\s*2/.test(entryCounts), "Two direct visits should be recorded as Direct link");
+assert(/"entry_type"\s*:\s*"share_page"[\s\S]*?"total"\s*:\s*1/.test(entryCounts), "One share-page visit should be recorded as Share page");
+const mintedCount = execFileSync(
+  "npx",
+  ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command",
+   "SELECT COUNT(*) AS total FROM gg_clicks WHERE share_seed_id=" + sqlString(shareId) + " AND is_share_seed=0"],
+  { encoding: "utf8" },
+);
+assert(/"total"\s*:\s*3/.test(mintedCount), "Two direct visits plus one share-page visit must create exactly three click rows");
+const seedLeak = execFileSync(
+  "npx",
+  ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command",
+   "SELECT COUNT(*) AS total FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ") AND is_share_seed=1"],
+  { encoding: "utf8" },
+);
+assert(/"total"\s*:\s*0/.test(seedLeak), "Reusable share token rows must never be counted as visitor clicks");
+console.log("PASS three visits create three unique real click rows with direct/share-page metadata and no seed-row leakage");
+
+const creatorActivityUnauth = await request("/api/gg/creator-activity");
+assert(creatorActivityUnauth.status === 401, "Creator activity must require an authenticated creator");
+const adminActivityUnauth = await request("/api/gg/admin/activity");
+assert(adminActivityUnauth.status === 401, "Admin activity must require an authenticated admin");
+const clickDetailUnauth = await request("/api/gg/clicks/" + mintedClickIds[0]);
+assert(clickDetailUnauth.status === 401, "Click detail must require creator or admin authentication");
+
 const revokedShare = await request("/gg/direct/" + revokedShareId, { redirect: "manual" });
 assert(revokedShare.status === 410, "Revoked reusable share link should return 410");
 console.log(

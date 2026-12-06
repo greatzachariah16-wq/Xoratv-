@@ -213,7 +213,7 @@ function RootComponent() {
       <AuthProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
-        <Toaster position="top-center" />
+        <Toaster />
         {!PREVIEW_NO_ADS && <LargeBannerPopupAd />}
         {!PREVIEW_NO_ADS && <HilltopInPagePushAd />}
       </AuthProvider>
