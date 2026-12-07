@@ -82,7 +82,7 @@ function NotificationsPage() {
             const isSupport =
               item.kind === "support_reply" || item.actor_id === "xora_support_admin";
             const isSystem = item.kind === "system" || item.actor_id === "xora_system";
-            const clickId = item.message?.match(/\\b[a-f0-9]{32}\\b/i)?.[0] || "";
+            const clickId = item.message?.match(/\b[a-f0-9]{32}\b/i)?.[0] || "";
             return (
               <div key={item.id} className="xora-alert-float-wrap xora-chat-float-wrap xora-chat-float-wrap--wide">
               <div
