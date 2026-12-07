@@ -1037,7 +1037,7 @@ export async function handleGoldenGooseRoute(
       let signedInUserId: string | null = null;
       try { signedInUserId = await getAuthenticatedUserId(request); } catch { /* anonymous visitor */ }
       const click = await db.prepare(
-        "SELECT click_id,offer_key,created_at,status,visitor_user_id FROM gg_clicks WHERE click_id=? AND is_share_seed=0 LIMIT 1",
+        "SELECT click_id,creator_id,offer_key,created_at,status,visitor_user_id FROM gg_clicks WHERE click_id=? AND is_share_seed=0 LIMIT 1",
       ).bind(clickId).first<Record<string, unknown>>();
       if (!click) return json({ ok: false, error: "We could not find that click ID. Check it and try again." }, 404);
       const visitorUserId = clean(String(click.visitor_user_id || signedInUserId || ""), 128) || null;
@@ -1087,7 +1087,7 @@ export async function handleGoldenGooseRoute(
       });
       await db.prepare(
         "INSERT INTO gg_reports(report_id,rtdb_key,click_id,reporter,creator_id,created_at) VALUES (?,?,?,?,?,?)",
-      ).bind(ticketId, env.XORATV_SUPPORT_STORE === "d1" ? null : ticketId, clickId, reporterHash, visitorUserId, now).run();
+      ).bind(ticketId, env.XORATV_SUPPORT_STORE === "d1" ? null : ticketId, clickId, reporterHash, clean(String(click.creator_id || ""), 128) || null, now).run();
 
       if (visitorUserId) {
         const notifications = [
