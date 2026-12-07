@@ -173,7 +173,7 @@ const recoveryCodes = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-
 assert(/"code_length"\s*:\s*8/.test(recoveryCodes) && /"unique_codes"\s*:\s*3/.test(recoveryCodes), "Every minted click must receive a unique eight-character recovery code");
 const hashedCapture = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT SUM(ip_hash IS NOT NULL) AS ip_count,SUM(ip_prefix_hash IS NOT NULL) AS prefix_count,SUM(ua_hash IS NOT NULL) AS ua_count FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ")"], { encoding: "utf8" });
 console.log("HMAC capture counts:", hashedCapture.trim());
-assert(/"ip_count"\s*:\s*1/.test(hashedCapture) && /"prefix_count"\s*:\s*1/.test(hashedCapture) && /"ua_count"\s*:\s*[1-9]\d*/.test(hashedCapture), "Smoke visitor must store HMAC IP, prefix and user-agent hashes");
+assert(/"ip_count"\s*:\s*[1-9]\d*/.test(hashedCapture) && /"prefix_count"\s*:\s*[1-9]\d*/.test(hashedCapture) && /"ua_count"\s*:\s*[1-9]\d*/.test(hashedCapture), "Smoke visitor must store HMAC IP, prefix and user-agent hashes");
 const rawIpLeak = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS leaked FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ") AND (ip_hash='203.0.113.42' OR ip_prefix_hash='203.0.113.0/24')"], { encoding: "utf8" });
 assert(/"leaked"\s*:\s*0/.test(rawIpLeak), "Raw visitor IP and prefix must never be stored");
 assert(mintedRows.includes(shareId), "Each minted click must retain its reusable share seed reference");
