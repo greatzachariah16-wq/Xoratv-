@@ -56,7 +56,7 @@ jobs:
         run: npm run cf:typegen
       - name: Build TanStack Start for Cloudflare Workers (isolated smoke mode)
         run: |
-          sed -i 's/"XORATV_SMOKE_TEST": "0"/"XORATV_SMOKE_TEST": "1"/' wrangler.jsonc
+          sed -i 's/"XORATV_SMOKE_TEST": "0"/"XORATV_SMOKE_TEST": "1",\n    "GG_CONTEXT_SECRET": "golden-goose-smoke-context-secret"/' wrangler.jsonc
           npm run cf:build
       - name: Preview Cloudflare Worker and test routes
         run: |
@@ -106,6 +106,7 @@ jobs:
       - name: Rebuild production Worker with smoke mode disabled
         run: |
           sed -i 's/"XORATV_SMOKE_TEST": "1"/"XORATV_SMOKE_TEST": "0"/' wrangler.jsonc
+          sed -i '/"GG_CONTEXT_SECRET": "golden-goose-smoke-context-secret"/d' wrangler.jsonc
           npm run cf:build
       - name: Validate deploy package
         run: npx wrangler deploy --dry-run
