@@ -6,6 +6,7 @@ import { notificationsQuery, markNotificationsAsRead } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { AppShell } from "@/components/xora/AppShell";
 import { UserAvatar } from "@/components/xora/UserAvatar";
+import { CopyButton } from "@/components/xora/ui/CopyButton";
 import { EmptyState } from "@/components/xora/EmptyState";
 import { RowSkeleton } from "@/components/xora/Skeletons";
 import { timeAgo } from "@/lib/format";
@@ -81,6 +82,7 @@ function NotificationsPage() {
             const isSupport =
               item.kind === "support_reply" || item.actor_id === "xora_support_admin";
             const isSystem = item.kind === "system" || item.actor_id === "xora_system";
+            const clickId = item.message?.match(/\b[a-f0-9]{32}\b/i)?.[0] || "";
             return (
               <div key={item.id} className="xora-alert-float-wrap xora-chat-float-wrap xora-chat-float-wrap--wide">
               <div
@@ -88,9 +90,9 @@ function NotificationsPage() {
                   isSupport ? "xora-alert-row--support" : ""
                 }`}
               >
-                {isSupport ? (
+                {isSupport || isSystem ? (
                   <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground font-bold shadow-[0_3px_10px_rgba(42,31,26,0.08)]">
-                    <ShieldCheck className="size-5" />
+                    {isSupport ? <ShieldCheck className="size-5" /> : <Bell className="size-5" />}
                   </div>
                 ) : (
                   <UserAvatar
@@ -104,7 +106,9 @@ function NotificationsPage() {
                     <span className="font-semibold text-foreground">
                       {isSupport
                         ? "Xora Support Team"
-                        : item.actor?.display_name || item.actor?.username || "Someone"}
+                        : isSystem
+                          ? "XoraTV"
+                          : item.actor?.display_name || item.actor?.username || "Someone"}
                     </span>{" "}
                     <span className="text-muted-foreground">
                       {COPY[item.kind] ?? "sent you an alert"}
@@ -119,7 +123,9 @@ function NotificationsPage() {
                     {timeAgo(item.created_at)}
                   </span>
                 </div>
-                {isSupport ? (
+                {clickId ? (
+                  <CopyButton value={clickId} label="Copy click ID" className="min-h-9 shrink-0 rounded-full px-3 text-[10px]" />
+                ) : isSupport ? (
                   <Link
                     to="/support"
                     className="press shrink-0 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm flex items-center gap-1"
