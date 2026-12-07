@@ -1,3 +1,5 @@
+import { getAdminAuthHeaders } from "@/hooks/useAdminAuth";
+
 export type SupportCategory =
   | "technical" | "account" | "billing" | "report" | "privacy" | "feedback" | "other";
 
@@ -32,10 +34,11 @@ async function supportRequest<T>(method: "GET" | "POST" | "PATCH", body?: unknow
     method,
     credentials: "same-origin",
     cache: "no-store",
-    ...(body === undefined ? {} : {
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+    headers: getAdminAuthHeaders({
+      Accept: "application/json",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     }),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const result = await response.json().catch(() => null) as { ok?: boolean; error?: string } & T | null;
   if (!response.ok || !result?.ok) throw new Error(result?.error || "Support service is unavailable.");
