@@ -501,6 +501,12 @@ export async function markNotificationsReadRtdb(uid: string): Promise<void> {
   await update(ref(rtdb), updates);
 }
 
+export async function removeNotificationForUser(uid: string, notificationId: string): Promise<void> {
+  const safeUid = pathSafe(uid);
+  const safeNotificationId = pathSafe(notificationId);
+  await remove(ref(rtdb, `notifications/${safeUid}/${safeNotificationId}`));
+}
+
 // --- MEDIA INDEX ---
 export async function recordMediaIndex(entry: MediaIndexEntry): Promise<void> {
   const bucket = pathSafe(entry.bucket || "videos");

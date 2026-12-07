@@ -56,7 +56,7 @@ function NotificationsPage() {
 
   const handleDeleteNotification = async (id: string) => {
     try {
-      await deleteNotification(id);
+      await deleteNotification(id, user?.id || "");
       await queryClient.invalidateQueries({ queryKey: ["notifications", user?.id] });
     } catch (error) {
       console.warn("[Notifications] Delete failed:", error);

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getAuthenticatedUserId } from "@/server/session-auth";
 import { verifyAdminSession } from "@/server/admin-auth";
 import { supabaseRest } from "@/server/supabase-rest";
+import { queryRtdb } from "@/server/xseries-service-account";
 
 type Ticket = {
   id: string; user_id: string | null; email: string | null; display_name: string | null; username: string | null;
@@ -106,8 +107,8 @@ export const Route = createFileRoute("/api/support")({
               post_id: null, read: false, created_at: now,
               message: `Xora Support replied to "${ticket.subject}": ${message.slice(0,90)}`,
             };
-            await supabaseRest("xora_notifications", {
-              method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            await queryRtdb("notifications/" + encodeURIComponent(ticket.user_id) + "/" + notification.id, {
+              method: "PUT", headers: { "Content-Type": "application/json" },
               body: JSON.stringify(notification),
             });
           }
