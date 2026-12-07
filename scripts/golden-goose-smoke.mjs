@@ -168,8 +168,8 @@ const mintedRows = execFileSync(
   { encoding: "utf8" },
 );
 assert(mintedRows.includes("direct") && mintedRows.includes("share_page"), "Each minted click must record its direct/share-page entry type");
-const recoveryCodes = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT recovery_code,LENGTH(recovery_code) AS code_length FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ")"], { encoding: "utf8" });
-assert(/"code_length"\s*:\s*8/.test(recoveryCodes), "Every minted click must receive an eight-character recovery code");
+const recoveryCodes = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(DISTINCT recovery_code) AS unique_codes,MIN(LENGTH(recovery_code)) AS code_length FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ")"], { encoding: "utf8" });
+assert(/"code_length"\s*:\s*8/.test(recoveryCodes) && /"unique_codes"\s*:\s*3/.test(recoveryCodes), "Every minted click must receive a unique eight-character recovery code");
 assert(mintedRows.includes(shareId), "Each minted click must retain its reusable share seed reference");
 const handoffPage = await request(pageLocation.pathname + pageLocation.search, { redirect: "manual" });
 assert([200, 302].includes(handoffPage.status), "The /gg/go tap page should load or hand off without minting a second click ID");
