@@ -1017,11 +1017,14 @@ export async function handleGoldenGooseRoute(
         const reportNotifications = reportRows.results
           .filter((row) => !state[String(row.id)]?.deleted)
           .map((row) => ({
-            ...row, read: Boolean(row.read || state[String(row.id)]?.read),
+            id: String(row.id),
+            user_id: visitorUserId,
             actor_id: String(row.actor_id || "xora_system"),
             kind: String(row.kind || "system"),
             post_id: row.post_id == null ? null : String(row.post_id),
-            user_id: visitorUserId,
+            read: Boolean(row.read || state[String(row.id)]?.read),
+            created_at: toIsoUtc(String(row.created_at || "")) || new Date().toISOString(),
+            message: String(row.message || ""),
           }));
         const notifications = [...clickNotifications, ...reportNotifications].sort(
           (a, b) => new Date(String(b.created_at)).getTime() - new Date(String(a.created_at)).getTime(),
