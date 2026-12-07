@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ShieldCheck, LifeBuoy } from "lucide-react";
-import { notificationsQuery, markNotificationsAsRead } from "@/lib/api";
+import { Bell, ShieldCheck, LifeBuoy, Trash2 } from "lucide-react";
+import { notificationsQuery, markNotificationsAsRead, deleteNotification } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { AppShell } from "@/components/xora/AppShell";
 import { UserAvatar } from "@/components/xora/UserAvatar";
@@ -38,11 +38,30 @@ function NotificationsPage() {
   const queryClient = useQueryClient();
   const { data, isPending } = useQuery(notificationsQuery(user?.id));
 
+  const swipeStartX = useRef<number | null>(null);
+
   useEffect(() => {
-    if (!user || !data?.some((n) => !n.read)) return;
-    markNotificationsAsRead(user.id);
-    queryClient.invalidateQueries({ queryKey: ["notifications"] });
-  }, [user, data, queryClient]);
+    if (!user?.id || !data?.length) return;
+    const unreadIds = data.filter((notification) => !notification.read).map((notification) => notification.id);
+    if (!unreadIds.length) return;
+    let active = true;
+    void markNotificationsAsRead(user.id, data.map((notification) => notification.id))
+      .then(() => {
+        if (active) return queryClient.invalidateQueries({ queryKey: ["notifications", user.id] });
+        return undefined;
+      })
+      .catch((error) => console.warn("[Notifications] Could not mark all as read:", error));
+    return () => { active = false; };
+  }, [user?.id, data, queryClient]);
+
+  const handleDeleteNotification = async (id: string) => {
+    try {
+      await deleteNotification(id);
+      await queryClient.invalidateQueries({ queryKey: ["notifications", user?.id] });
+    } catch (error) {
+      console.warn("[Notifications] Delete failed:", error);
+    }
+  };
 
   return (
     <AppShell>
@@ -84,7 +103,15 @@ function NotificationsPage() {
             const isSystem = item.kind === "system" || item.actor_id === "xora_system";
             const clickId = item.message?.match(/\b[a-f0-9]{32}\b/i)?.[0] || "";
             return (
-              <div key={item.id} className="xora-alert-float-wrap xora-chat-float-wrap xora-chat-float-wrap--wide">
+              <div key={item.id} className="xora-alert-float-wrap xora-chat-float-wrap xora-chat-float-wrap--wide touch-pan-y"
+                onPointerDown={(event) => { if (event.pointerType === "touch") swipeStartX.current = event.clientX; }}
+                onPointerUp={(event) => {
+                  if (swipeStartX.current === null) return;
+                  const distance = swipeStartX.current - event.clientX;
+                  swipeStartX.current = null;
+                  if (distance > 72) void handleDeleteNotification(item.id);
+                }}
+                onPointerCancel={() => { swipeStartX.current = null; }}>
               <div
                 className={`xora-alert-row xora-chat-float-surface flex items-start gap-3 rounded-2xl p-3.5 transition-colors ${
                   isSupport ? "xora-alert-row--support" : ""
@@ -141,6 +168,15 @@ function NotificationsPage() {
                     View
                   </Link>
                 ) : null}
+                <button
+                  type="button"
+                  aria-label="Delete notification"
+                  title="Delete notification or swipe left"
+                  onClick={() => void handleDeleteNotification(item.id)}
+                  className="ml-1 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <Trash2 className="size-4" />
+                </button>
               </div>
               </div>
             );

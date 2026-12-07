@@ -1,8 +1,7 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { getCreatorGoldenGooseBalance } from "./golden-goose-earnings";
-import { createSupportStore, type SupportStore } from "./stores/support-store";
 import { verifyAdminSession } from "./admin-auth";
-import { getLocalStore, queryRtdb } from "./xseries-service-account";
+import { supabaseRest } from "./supabase-rest";
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
@@ -18,7 +17,6 @@ interface GoldenGooseEnv {
   XORATV_XSERIES_DB?: D1Database;
   XORATV_SMOKE_TEST?: string;
   GG_CONTEXT_SECRET?: string;
-  XORATV_SUPPORT_STORE?: string;
 }
 
 const JSON_HEADERS = {
@@ -42,40 +40,6 @@ function normalizeGoldenGooseTimes(value: unknown, key = ""): unknown {
 }
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(normalizeGoldenGooseTimes(body)), { status, headers: JSON_HEADERS });
-function legacyGoldenGooseSupportStore(): SupportStore {
-  return {
-    async createTicket(ticket) {
-      const record = {
-        id: ticket.ticketId, rtdbKey: ticket.ticketId, user_id: ticket.userId || "",
-        email: ticket.email || null, display_name: ticket.displayName || null,
-        username: ticket.username || null, category: ticket.category, subject: ticket.subject,
-        message: ticket.message, status: ticket.status, priority: ticket.priority || "normal",
-        created_at: Date.parse(ticket.createdAt) || Date.now(),
-        updated_at: Date.parse(ticket.updatedAt) || Date.now(), context: ticket.context || {},
-      };
-      await queryRtdb("supportTickets/" + ticket.ticketId, {
-        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record),
-      });
-      if (ticket.userId) await queryRtdb("userSupportTickets/" + ticket.userId + "/" + ticket.ticketId, {
-        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(record),
-      });
-    },
-    async getTicket(ticketId) {
-      const raw = await queryRtdb("supportTickets/" + ticketId);
-      if (!raw || typeof raw !== "object") return null;
-      const value = raw as Record<string, unknown>;
-      return {
-        ticketId, userId: clean(value.user_id, 128) || null, category: clean(value.category, 80),
-        subject: clean(value.subject, 200), message: clean(value.message, 2000),
-        status: clean(value.status, 40) || "open",
-        createdAt: new Date(Number(value.created_at || Date.now())).toISOString(),
-        updatedAt: new Date(Number(value.updated_at || Date.now())).toISOString(),
-        email: clean(value.email, 160) || null, displayName: clean(value.display_name, 160) || null,
-        username: clean(value.username, 80) || null, priority: clean(value.priority, 20) || "normal",
-      };
-    },
-  };
-}
 const clean = (value: unknown, max = 120) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
 
@@ -1093,25 +1057,19 @@ export async function handleGoldenGooseRoute(
         screenshotDataUrl: screenshotDataUrl || null,
         screenshotName,
       };
-      const supportStore = createSupportStore(env, legacyGoldenGooseSupportStore());
-      await supportStore.createTicket({
-        ticketId,
-        userId: visitorUserId,
-        email: null,
-        displayName: null,
-        username: null,
-        category: "report",
-        subject: "Golden Goose subscription report",
-        message: ticketMessage,
-        status: "open",
-        priority: "high",
-        createdAt: now,
-        updatedAt: now,
-        context,
+      await supabaseRest("xora_support_tickets", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          id: ticketId, user_id: visitorUserId, email: null, display_name: null, username: null,
+          category: "report", subject: "Golden Goose subscription report",
+          message: ticketMessage, status: "open", priority: "high",
+          created_at: now, updated_at: now, replies: [], context,
+        }),
       });
       await db.prepare(
         "INSERT INTO gg_reports(report_id,rtdb_key,click_id,reporter,creator_id,created_at) VALUES (?,?,?,?,?,?)",
-      ).bind(ticketId, env.XORATV_SUPPORT_STORE === "d1" ? null : ticketId, clickId, reporterHash, clean(String(click.creator_id || ""), 128) || null, now).run();
+      ).bind(ticketId, null, clickId, reporterHash, clean(String(click.creator_id || ""), 128) || null, now).run();
 
       if (visitorUserId) {
         const notifications = [
@@ -1136,15 +1094,14 @@ export async function handleGoldenGooseRoute(
             message: "If a physical XoraTV agent is with you, they will work with you to resolve the issue.",
           },
         ];
-        for (const notification of notifications) {
-          try {
-            await queryRtdb(
-              "notifications/" + encodeURIComponent(visitorUserId) + "/" + notification.id,
-              { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(notification) },
-            );
-          } catch (notificationError) {
-            console.warn("[GoldenGoose] report notification could not be delivered", String(notificationError));
-          }
+        try {
+          await supabaseRest("xora_notifications", {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify(notifications),
+          });
+        } catch (notificationError) {
+          console.warn("[GoldenGoose] report notification could not be delivered", String(notificationError));
         }
       }
       return json({ ok: true, ticketId });
@@ -1871,10 +1828,11 @@ export async function handleGoldenGooseRoute(
           message: "Your Golden Goose click ID is " + clickId + ". Keep it if you need to report a subscription issue.",
         };
         try {
-          await queryRtdb(
-            "notifications/" + encodeURIComponent(clickMetadata.visitorUserId) + "/" + notification.id,
-            { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(notification) },
-          );
+          await supabaseRest("xora_notifications", {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify(notification),
+          });
         } catch (notificationError) {
           console.warn("[GoldenGoose] click ID notification could not be delivered", String(notificationError));
         }
