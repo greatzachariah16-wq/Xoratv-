@@ -334,9 +334,13 @@ function newRecoveryCode(): string {
 }
 async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
   const cf = (request as Request & { cf?: { asn?: number; city?: string; region?: string } }).cf;
-  const ip = clean(request.headers.get("cf-connecting-ip"), 64);
-  const userAgent = clean(request.headers.get("user-agent"), 300);
   const localPreview = ["localhost", "127.0.0.1", "::1"].includes(new URL(request.url).hostname);
+  const ip = clean(
+    request.headers.get("cf-connecting-ip") ||
+      (localPreview ? request.headers.get("x-forwarded-for")?.split(",")[0] : ""),
+    64,
+  );
+  const userAgent = clean(request.headers.get("user-agent"), 300);
   const secret = env.GG_CONTEXT_SECRET || (env.XORATV_SMOKE_TEST === "1" || localPreview ? "golden-goose-smoke-context-secret" : "");
   let ipHash: string | null = null, prefixHash: string | null = null, uaHash: string | null = null;
   if (secret && ip) {
