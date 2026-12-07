@@ -6,7 +6,7 @@ export interface GoldenGooseD1Statement {
 }
 export interface GoldenGooseD1 {
   prepare(sql: string): GoldenGooseD1Statement;
-  batch<T = unknown>(statements: GoldenGooseD1Statement[]): Promise<T[]>;
+  batch?<T = unknown>(statements: GoldenGooseD1Statement[]): Promise<T[]>;
 }
 
 export interface GoldenGooseBalance {
@@ -52,6 +52,7 @@ export async function releaseEligibleGoldenGooseEarnings(
   afterHours = 168,
 ): Promise<number> {
   try {
+    if (!db.batch) return 0;
     const rows = await db.prepare(`
       SELECT c.click_id,c.creator_id,
         MAX(0,ROUND(COALESCE(c.payout_minor,0)*0.25)-COALESCE(c.released_minor,0)) AS amount_minor
