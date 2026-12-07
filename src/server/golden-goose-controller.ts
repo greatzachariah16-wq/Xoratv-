@@ -336,8 +336,7 @@ async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
   const cf = (request as Request & { cf?: { asn?: number; city?: string; region?: string } }).cf;
   const localPreview = ["localhost", "127.0.0.1", "::1"].includes(new URL(request.url).hostname);
   const ip = clean(
-    request.headers.get("cf-connecting-ip") ||
-      (localPreview ? request.headers.get("x-forwarded-for")?.split(",")[0] : ""),
+    request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0],
     64,
   );
   const userAgent = clean(request.headers.get("user-agent"), 300);
