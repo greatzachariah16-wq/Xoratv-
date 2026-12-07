@@ -98,7 +98,7 @@ assert(awoofDestination.searchParams.get("p1") === mtnId, "Awoof Win p1 creator 
 assert(awoofDestination.searchParams.get("p2") === "awoof-win", "Awoof Win p2 offer key missing");
 console.log("PASS Awoof Win ordinary offer uses frwoezq.bid with p1 and offer-key p2");
 
-const directVisitOne = await request("/gg/direct/" + shareId + "?p1=%7Bp1%7D", {
+const directVisitOne = await request("/gg/direct/" + shareId + "?p1=%7Bp1%7D&__smoke_ip=203.0.113.42", {
   redirect: "manual",
   headers: { "cf-connecting-ip": "203.0.113.42", "x-forwarded-for": "203.0.113.42", "user-agent": "XoraTV-Smoke-Recovery/1.0", "accept-language": "en-US" },
 });
