@@ -103,7 +103,6 @@ export function GoldenGoosePanel() {
   async function createLink() {
     setBusy("create");
     setNotice("");
-    setShareUrl("");
     setDirectUrl("");
     try {
       const key = offerKey || activeOffers[0]?.offerKey || "";
