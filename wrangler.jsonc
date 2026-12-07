@@ -10,7 +10,7 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
     "XORATV_SMOKE_TEST": "0",
-    "XORATV_EARNINGS_STORE": "rtdb",
+    "XORATV_EARNINGS_STORE": "d1",
     "XORATV_SUPPORT_STORE": "rtdb",
     "GG_AUTO_RELEASE_AFTER_HOURS": "168"
   },
