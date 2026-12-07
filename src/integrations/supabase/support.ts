@@ -12,7 +12,7 @@ export type SupportTicketReply = {
 export type SupportTicket = {
   id: string;
   rtdbKey?: string;
-  user_id: string;
+  user_id: string | null;
   email: string | null;
   display_name: string | null;
   username: string | null;
