@@ -338,7 +338,7 @@ export function GoldenGooseCallbackInspector({
       .map(([key, value]) => " -H " + JSON.stringify(key + ": " + value))
       .join("");
     return (
-      "curl -X " +
+      "curl --globoff -X " +
       (d.method || "GET") +
       " " +
       JSON.stringify(url) +
