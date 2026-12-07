@@ -16,7 +16,7 @@ import {
   updateSupportTicketStatus,
   addSupportTicketReply,
   type SupportTicket,
-} from "@/integrations/firebase/support";
+} from "@/integrations/supabase/support";
 import { timeAgo } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 
