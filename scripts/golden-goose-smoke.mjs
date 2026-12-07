@@ -154,6 +154,12 @@ const mintedClickIds = [
 ].filter(Boolean);
 assert(mintedClickIds.length === 3, "Direct and share-page visits must mint three real click IDs");
 assert(new Set(mintedClickIds).size === 3, "Direct and share-page visits must mint unique click IDs");
+const captureSchema = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "PRAGMA table_info(gg_clicks)"], { encoding: "utf8" });
+for (const column of ["review_flag", "ip_hash", "ip_prefix_hash", "ua_hash", "asn", "city", "region", "accept_language", "visitor_user_id", "recovery_code"]) {
+  assert(captureSchema.includes(column), "Migration 0004 must add " + column);
+}
+console.log("PASS migration 0004 adds review and privacy-preserving recovery columns");
+
 const mintedRows = execFileSync(
   "npx",
   ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command",
@@ -162,6 +168,8 @@ const mintedRows = execFileSync(
   { encoding: "utf8" },
 );
 assert(mintedRows.includes("direct") && mintedRows.includes("share_page"), "Each minted click must record its direct/share-page entry type");
+const recoveryCodes = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT recovery_code,LENGTH(recovery_code) AS code_length FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ")"], { encoding: "utf8" });
+assert(/"code_length"\s*:\s*8/.test(recoveryCodes), "Every minted click must receive an eight-character recovery code");
 assert(mintedRows.includes(shareId), "Each minted click must retain its reusable share seed reference");
 const handoffPage = await request(pageLocation.pathname + pageLocation.search, { redirect: "manual" });
 assert([200, 302].includes(handoffPage.status), "The /gg/go tap page should load or hand off without minting a second click ID");
@@ -315,7 +323,7 @@ await postback("p1=" + specialId);
 inboxHas("SELECT processing_status FROM gg_postback_inbox WHERE click_id='" + specialId + "'", "needs_review", "missing profit must be marked needs_review");
 await postback("p1=" + zeroProfitId + "&event=redeem&event_id=ZERO1&profit=0");
 inboxHas("SELECT diagnostic_code FROM gg_postback_inbox WHERE partner_event_id='ZERO1'", "zero_profit", "zero-profit sale must be flagged for review");
-inboxHas("SELECT status FROM gg_clicks WHERE click_id='" + zeroProfitId + "'", "clicked", "zero-profit callback must not convert the click");
+inboxHas("SELECT status FROM gg_clicks WHERE click_id='" + zeroProfitId + "'", "needs_review", "zero-profit callback must not convert the click");
 console.log("PASS missing and zero profit callbacks are retained for review without conversion");
 
 await postback("p1=%7Bp1%7D&profit=%7Bprofit%7D");
