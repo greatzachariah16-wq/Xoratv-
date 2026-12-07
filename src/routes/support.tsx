@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/xora/AppShell";
 import { Logo } from "@/components/xora/Logo";
 import { useAuth } from "@/hooks/useAuth";
-import { createSupportTicket, subscribeToUserSupportTickets, type SupportCategory, type SupportTicket } from "@/integrations/firebase/support";
+import { createSupportTicket, subscribeToUserSupportTickets, type SupportCategory, type SupportTicket } from "@/integrations/supabase/support";
 import { timeAgo } from "@/lib/format";
 
 export const Route = createFileRoute("/support")({
