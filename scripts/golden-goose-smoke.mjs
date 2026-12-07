@@ -186,7 +186,8 @@ const handoffPage = await request(pageLocation.pathname + pageLocation.search, {
 assert([200, 302].includes(handoffPage.status), "The /gg/go tap page should load or hand off without minting a second click ID");
 if (handoffPage.status === 200) {
   const handoffHtml = await handoffPage.text();
-  assert(handoffHtml.includes("Your click ID") && handoffHtml.includes(visitorClickId) && handoffHtml.includes("copy-reference") && handoffHtml.includes("subscription-help"), "The /gg/go page must show a copyable plain click ID and subscription-help entry point");
+  const handoffClickId = pageLocation.pathname.split("/").pop() || "";
+  assert(handoffHtml.includes("Your click ID") && handoffHtml.includes(handoffClickId) && handoffHtml.includes("copy-reference") && handoffHtml.includes("subscription-help"), "The /gg/go page must show its own copyable plain click ID and subscription-help entry point");
 }
 const entryCounts = execFileSync(
   "npx",
