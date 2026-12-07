@@ -370,14 +370,20 @@ export function GoldenGoosePanel() {
                       </div>
                       {expanded ? (
                         <div className="border-t border-[#eee2d8] bg-[#fcf8f3] p-3.5">
-                          <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#a65337]">Reusable offer link</p>
-                          <code className="mt-2 block break-all rounded-xl border border-[#eee2d8] bg-white p-3 font-mono text-[10px] leading-5 text-[#6e594d]">{shareHref}</code>
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <CopyButton value={shareHref} label="Copy link" className="min-h-9 rounded-xl px-3 text-[10px]" />
-                            <a href={directHref} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#e4d3c5] bg-white px-3 text-[10px] font-semibold text-[#7e513d] transition hover:bg-[#f7eee7]">
-                              <ArrowUpRight className="size-3.5" /> Open offer
-                            </a>
-                          </div>
+                          {link.link_revoked_at ? (
+                            <p className="text-xs leading-5 text-[#9a887c]">This link has been revoked and can no longer be opened or shared.</p>
+                          ) : (
+                            <>
+                              <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#a65337]">Reusable offer link</p>
+                              <code className="mt-2 block break-all rounded-xl border border-[#eee2d8] bg-white p-3 font-mono text-[10px] leading-5 text-[#6e594d]">{shareHref}</code>
+                              <div className="mt-3 flex flex-wrap items-center gap-2">
+                                <CopyButton value={shareHref} label="Copy link" className="min-h-9 rounded-xl px-3 text-[10px]" />
+                                <a href={directHref} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#e4d3c5] bg-white px-3 text-[10px] font-semibold text-[#7e513d] transition hover:bg-[#f7eee7]">
+                                  <ArrowUpRight className="size-3.5" /> Open offer
+                                </a>
+                              </div>
+                            </>
+                          )}
                         </div>
                       ) : null}
                     </article>
