@@ -646,7 +646,13 @@ export function GoldenGooseCallbackInspector({
         ) : (
           <div aria-live="polite" className="divide-y divide-border">
             {filteredRows.map((row) => (
-              <div key={row.id} className={"flex h-[76px] max-h-[76px] items-center gap-2 overflow-hidden border-b border-border px-2 py-1 transition " + (selectedId === row.id ? "bg-primary/5" : freshIds.has(row.id) ? "bg-primary/[.04]" : "")}>
+              <div
+                key={row.id}
+                className={
+                  "flex items-center gap-2 border-b border-border px-3 py-3 transition-colors sm:gap-3 sm:px-4 " +
+                  (selectedId === row.id ? "bg-primary/[.045]" : freshIds.has(row.id) ? "bg-primary/[.035]" : "hover:bg-muted/20")
+                }
+              >
                 <ActionButton
                   type="button"
                   title={new Date(row.time).toLocaleString()}
@@ -655,27 +661,49 @@ export function GoldenGooseCallbackInspector({
                     setSelectedId(row.id);
                     setActiveTab("request");
                   }}
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="flex min-w-0 flex-1 items-start gap-3 rounded-xl px-1 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:items-center"
                 >
-                  <span className={"size-2 shrink-0 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
-                  <span className="shrink-0 text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={16} /> : <ArrowDown size={16} />}</span>
+                  <span className="flex shrink-0 items-center gap-2 pt-1 sm:pt-0">
+                    <span className={"size-2 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
+                    <span className="text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={16} /> : <ArrowDown size={16} />}</span>
+                  </span>
                   <span className="min-w-0 flex-1 overflow-hidden">
-                    <span className="flex flex-wrap items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-xs font-semibold text-foreground">{row.kind === "click" ? "Click" : "Callback" + (row.event ? " · " + row.event : "")}</span>
-                      <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold">{statusLabel(row.status)}</span>
+                      <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground">{statusLabel(row.status)}</span>
                       {mode === "admin" ? <span className="text-[10px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
-                      {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">New</span> : null}
+                      {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">New</span> : null}
                     </span>
-                    <span className="mt-1 block truncate whitespace-nowrap font-mono text-xs text-muted-foreground">{row.clickId || row.partnerEventId || "No click ID"}</span>
-                    <span className="mt-1 block truncate text-xs text-muted-foreground">{row.offer || "Unknown offer"} · {row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : "Partner callback"}{mode === "admin" && row.creatorName ? " · " + row.creatorName : ""}</span>
+                    <span className="mt-1.5 flex min-w-0 items-center gap-3">
+                      <code className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-muted-foreground">{row.clickId || row.partnerEventId || "No click ID"}</code>
+                      {row.kind === "callback" ? <span className="hidden shrink-0 text-right text-xs font-semibold tabular-nums text-foreground sm:block">{money(row.profit)}</span> : null}
+                    </span>
+                    <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground sm:text-xs">
+                      <span className="max-w-[220px] truncate">{row.offer || "Unknown offer"}</span>
+                      <span className="shrink-0">{row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : "Partner callback"}</span>
+                      {mode === "admin" && row.creatorName ? <span className="max-w-[180px] truncate">{row.creatorName}</span> : null}
+                      <span className="shrink-0 sm:hidden">{mounted ? ago(row.time, clock) : "—"}</span>
+                    </span>
                   </span>
-                  <span className="shrink-0 text-right">
-                    {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
-                    <span className="mt-1 block text-xs text-muted-foreground">{mounted ? ago(row.time, clock) : "—"}</span>
+                  <span className="hidden shrink-0 items-center gap-3 sm:flex">
+                    <span className="min-w-[72px] text-right">
+                      {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
+                      <span className="mt-1 block text-xs tabular-nums text-muted-foreground">{mounted ? ago(row.time, clock) : "—"}</span>
+                    </span>
+                    <ChevronRight size={15} className="shrink-0 text-muted-foreground" />
                   </span>
-                  <ChevronRight size={15} className="shrink-0 text-muted-foreground" />
                 </ActionButton>
-                {row.clickId ? <ActionButton type="button" aria-label="Copy click ID" title="Copy click ID" onClick={() => void copy(row.clickId || "", "Click ID")} className="size-11 shrink-0 self-center rounded-xl border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{copiedLabel === "Click ID" ? <Check size={14} /> : <Copy size={14} />}</ActionButton> : null}
+                {row.clickId ? (
+                  <ActionButton
+                    type="button"
+                    aria-label="Copy click ID"
+                    title="Copy click ID"
+                    onClick={() => void copy(row.clickId || "", "Click ID")}
+                    className="size-10 shrink-0 rounded-xl border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {copiedLabel === "Click ID" ? <Check size={14} /> : <Copy size={14} />}
+                  </ActionButton>
+                ) : null}
               </div>
             ))}
           </div>
