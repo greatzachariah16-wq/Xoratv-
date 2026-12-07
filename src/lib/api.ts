@@ -6,6 +6,7 @@ import type {
   ProfileRecord,
   PostRecord,
   CommentRecord,
+  NotificationRecord,
   DiscoveryRunRecord,
 } from "@/integrations/firebase/types";
 import {
@@ -26,6 +27,12 @@ import {
   toggleFollowRtdb,
   recordPostViewRtdb,
   incrementPostShareRtdb,
+  getNotificationsForUser,
+  markNotificationsReadRtdb,
+  removeNotificationForUser,
+  getNotificationsForUser,
+  addNotificationForUser,
+  markNotificationsReadRtdb,
   getDiscoveryRunsFromRtdb,
   recordDiscoveryRun,
 } from "@/integrations/firebase/rtdb";
@@ -119,7 +126,24 @@ let localComments: (CommentRecord & {
 
 const localLikes = new Set<string>(["horror-001:demo-user", "horror-002:demo-user"]);
 const localFollows = new Set<string>(["demo-user:studio-vault"]);
-
+let localNotifications: NotificationRow[] = [
+  {
+    id: "notif-1",
+    user_id: "demo-user",
+    actor_id: "studio-vault",
+    kind: "like",
+    post_id: "horror-001",
+    read: false,
+    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
+    actor: {
+      id: "studio-vault",
+      username: "vault_cinema",
+      display_name: "Horror Vault Classic",
+      avatar_url:
+        "https://images.unsplash.com/photo-1509281373149-e957c6296406?w=150&auto=format&fit=crop&q=80",
+    },
+  },
+];
 
 const profileMemoryCache = new Map<string, ProfileRecord>();
 
@@ -658,17 +682,6 @@ export async function recordPostShare(postId: string) {
   }
 }
 
-type NotificationRecord = {
-  id: string;
-  user_id: string;
-  actor_id: string;
-  kind: "like" | "comment" | "follow" | "support_reply" | "system";
-  post_id: string | null;
-  read: boolean;
-  created_at: string;
-  message?: string;
-};
-
 export type NotificationRow = NotificationRecord & {
   actor: Pick<Profile, "id" | "username" | "display_name" | "avatar_url"> | null;
 };
@@ -679,60 +692,76 @@ export function notificationsQuery(userId: string | null | undefined) {
     enabled: Boolean(userId),
     queryFn: async (): Promise<NotificationRow[]> => {
       if (!userId) return [];
-      let notificationState: Record<string, { read?: boolean; deleted?: boolean }> = {};
-      let regularNotifications: NotificationRow[] = [];
-      let goldenGooseNotifications: NotificationRow[] = [];
 
-      const response = await fetch("/api/notifications", {
-        credentials: "same-origin", cache: "no-store",
-      });
-      const result = await response.json().catch(() => null) as {
-        ok?: boolean; notifications?: NotificationRecord[];
-        state?: Record<string, { read?: boolean; deleted?: boolean }>; error?: string;
-      } | null;
-      if (!response.ok || !result?.ok) throw new Error(result?.error || "Could not load notifications.");
-      notificationState = result.state || {};
-      regularNotifications = (result.notifications || [])
-        .filter((n) => !notificationState[n.id]?.deleted)
-        .map((n) => {
-          const actor = n.actor_id === "xora_support_admin"
-            ? { id: "xora_support_admin", username: "xora_support", display_name: "Xora Support Team", avatar_url: null }
-            : localProfiles.find((p) => p.id === n.actor_id);
-          return {
-            ...n,
-            read: Boolean(n.read || notificationState[n.id]?.read),
-            actor: actor ? {
-              id: actor.id, username: actor.username,
-              display_name: actor.display_name, avatar_url: actor.avatar_url,
-            } : null,
-          };
-        });
-
-      // Golden Goose click notifications continue to come from their existing endpoint.
-      // Read/delete state is stored separately in Supabase by /api/notifications.
+      // Golden Goose click IDs are read from the same D1 click ledger that
+      // mints them. This avoids losing the visitor alert when an RTDB write
+      // is unavailable or its server credentials are misconfigured.
+      const viewingNotificationsPage =
+        typeof window !== "undefined" && window.location.pathname === "/notifications";
+      let persistedNotifications: NotificationRow[] = [];
       try {
-        const ggResponse = await fetch("/api/gg/notifications", {
-          credentials: "same-origin", cache: "no-store",
+        const response = await fetch("/api/gg/notifications", {
+          credentials: "same-origin",
+          cache: "no-store",
         });
-        if (ggResponse.ok) {
-          const ggResult = await ggResponse.json() as { ok?: boolean; notifications?: NotificationRecord[] };
-          if (ggResult.ok && Array.isArray(ggResult.notifications)) {
-            goldenGooseNotifications = ggResult.notifications
-              .filter((n) => n.user_id === userId && !notificationState[n.id]?.deleted)
-              .map((n) => ({
-                ...n,
-                read: Boolean(n.read || notificationState[n.id]?.read),
+        if (response.ok) {
+          const result = (await response.json()) as {
+            ok?: boolean;
+            notifications?: NotificationRecord[];
+          };
+          if (result.ok && Array.isArray(result.notifications)) {
+            persistedNotifications = result.notifications
+              .filter((notification) => notification.user_id === userId)
+              .map((notification) => ({
+                ...notification,
+                read: viewingNotificationsPage ? true : notification.read,
                 actor: null,
               }));
           }
+        } else if (response.status !== 401) {
+          console.warn("[GoldenGoose] Could not load click ID notifications:", response.status);
         }
-      } catch (error) {
-        console.warn("[GoldenGoose] Notification read failed:", error);
+      } catch (err) {
+        console.warn("[GoldenGoose] Click ID notification query note:", err);
       }
 
+      let regularNotifications: NotificationRow[] = [];
+      if (isFirebaseConfigured()) {
+        try {
+          const notifs = await getNotificationsForUser(userId);
+          regularNotifications = notifs.map((n) => {
+            const actor =
+              n.actor_id === "xora_support_admin"
+                ? {
+                    id: "xora_support_admin",
+                    username: "xora_support",
+                    display_name: "Xora Support Team",
+                    avatar_url: null,
+                  }
+                : localProfiles.find((p) => p.id === n.actor_id);
+            return {
+              ...n,
+              actor: actor
+                ? {
+                    id: actor.id,
+                    username: actor.username,
+                    display_name: actor.display_name,
+                    avatar_url: actor.avatar_url,
+                  }
+                : null,
+            };
+          });
+        } catch (err) {
+          console.warn("[RealtimeDB] Notifications query note:", err);
+        }
+      }
+
+      const localFallback = regularNotifications.length || persistedNotifications.length
+        ? []
+        : localNotifications.filter((n) => n.user_id === userId || n.user_id === "demo-user");
       const unique = new Map<string, NotificationRow>();
-      for (const notification of [...regularNotifications, ...goldenGooseNotifications]) {
-        if (!notificationState[notification.id]?.deleted) unique.set(notification.id, notification);
+      for (const notification of [...regularNotifications, ...persistedNotifications, ...localFallback]) {
+        unique.set(notification.id, notification);
       }
       return [...unique.values()].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
@@ -1092,23 +1121,32 @@ export function updateLocalPostStatus(id: string, status: "published" | "removed
 }
 
 export async function markNotificationsAsRead(userId: string, notificationIds: string[] = []) {
-  const response = await fetch("/api/notifications", {
-    method: "PATCH",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids: notificationIds }),
-  });
-  const result = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
-  if (!response.ok || !result?.ok) throw new Error(result?.error || "Could not mark notifications as read.");
+  localNotifications = localNotifications.map((n) =>
+    n.user_id === userId ? { ...n, read: true } : n,
+  );
+  const ggIds = notificationIds.filter((id) => id.startsWith("notif_gg_"));
+  if (ggIds.length) {
+    const response = await fetch("/api/gg/notifications", {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: ggIds }),
+    });
+    const result = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
+    if (!response.ok || !result?.ok) throw new Error(result?.error || "Could not mark Golden Goose notifications as read.");
+  }
+  if (isFirebaseConfigured()) await markNotificationsReadRtdb(userId);
 }
 
-export async function deleteNotification(notificationId: string) {
-  const response = await fetch("/api/notifications", {
-    method: "DELETE",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: notificationId }),
-  });
-  const result = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
-  if (!response.ok || !result?.ok) throw new Error(result?.error || "Could not delete this notification.");
+export async function deleteNotification(notificationId: string, userId: string) {
+  if (notificationId.startsWith("notif_gg_")) {
+    const response = await fetch("/api/gg/notifications", {
+      method: "DELETE", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: notificationId }),
+    });
+    const result = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
+    if (!response.ok || !result?.ok) throw new Error(result?.error || "Could not delete this Golden Goose notification.");
+    return;
+  }
+  await removeNotificationForUser(userId, notificationId);
 }
