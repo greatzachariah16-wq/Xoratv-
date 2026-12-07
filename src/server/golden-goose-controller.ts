@@ -334,15 +334,13 @@ function newRecoveryCode(): string {
 }
 async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
   const cf = (request as Request & { cf?: { asn?: number; city?: string; region?: string } }).cf;
-  const requestHost = new URL(request.url).hostname.toLowerCase();
-  const headerHost = (request.headers.get("host") || "").split(":")[0].toLowerCase();
-  const localPreview = [requestHost, headerHost].some((host) => ["localhost", "127.0.0.1", "::1"].includes(host));
   const ip = clean(
     request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0],
     64,
   );
   const userAgent = clean(request.headers.get("user-agent"), 300);
-  const secret = env.GG_CONTEXT_SECRET || (env.XORATV_SMOKE_TEST === "1" || localPreview ? "golden-goose-smoke-context-secret" : "");
+  // Wrangler config sets XORATV_SMOKE_TEST to "0" for production; an unset or "1" value is local smoke mode.
+  const secret = env.GG_CONTEXT_SECRET || (env.XORATV_SMOKE_TEST !== "0" ? "golden-goose-smoke-context-secret" : "");
   let ipHash: string | null = null, prefixHash: string | null = null, uaHash: string | null = null;
   if (secret && ip) {
     ipHash = (await hmacSha256Hex(secret, ip)).slice(0, 16);
