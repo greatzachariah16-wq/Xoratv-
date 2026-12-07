@@ -56,6 +56,17 @@ type Dashboard = {
   callbackInboxSummary?: { received: number; needsReview: number };
 };
 const issueStatuses = new Set(["needs_review", "unmatched", "pending_payout"]);
+const creatorStatusLabel = (status: string) => ({
+  clicked: "Opened",
+  pending: "Lead received · waiting for confirmation",
+  converted: "Sale confirmed · awaiting release",
+  held: "On hold",
+  cancelled: "Cancelled",
+  needs_review: "Under review",
+  forfeited: "Not eligible",
+  duplicate: "Duplicate (ignored)",
+  unmatched: "Unmatched",
+}[status] || status.replaceAll("_", " "));
 const usd = (minor: number) =>
   "$" +
   (Math.max(0, Number(minor || 0)) / 100).toLocaleString("en-US", {
@@ -144,12 +155,12 @@ export function GoldenGoosePanel() {
         <span className="absolute inset-y-0 left-0 w-1 bg-amber-500" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <b className="text-xs uppercase tracking-wider text-amber-800">
-            {item.diagnosticCode.replaceAll("_", " ")}
+            {creatorStatusLabel(item.processingStatus)}
           </b>
           <span
             className={"rounded-full border px-2 py-1 text-xs " + tone(item.processingStatus)}
           >
-            {item.processingStatus}
+            {creatorStatusLabel(item.processingStatus)}
           </span>
         </div>
         <p className="mt-3 text-[13px] leading-6">{item.diagnosticMessage}</p>
