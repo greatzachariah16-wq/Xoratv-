@@ -13,5 +13,6 @@ ALTER TABLE gg_clicks ADD COLUMN recovery_code TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_gg_clicks_visitor_user_created
   ON gg_clicks(visitor_user_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_gg_clicks_recovery_code
-  ON gg_clicks(recovery_code);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_gg_clicks_recovery_code
+  ON gg_clicks(recovery_code)
+  WHERE recovery_code IS NOT NULL;
