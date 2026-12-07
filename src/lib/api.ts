@@ -6,7 +6,6 @@ import type {
   ProfileRecord,
   PostRecord,
   CommentRecord,
-  NotificationRecord,
   DiscoveryRunRecord,
 } from "@/integrations/firebase/types";
 import {
@@ -120,24 +119,7 @@ let localComments: (CommentRecord & {
 
 const localLikes = new Set<string>(["horror-001:demo-user", "horror-002:demo-user"]);
 const localFollows = new Set<string>(["demo-user:studio-vault"]);
-let localNotifications: NotificationRow[] = [
-  {
-    id: "notif-1",
-    user_id: "demo-user",
-    actor_id: "studio-vault",
-    kind: "like",
-    post_id: "horror-001",
-    read: false,
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-    actor: {
-      id: "studio-vault",
-      username: "vault_cinema",
-      display_name: "Horror Vault Classic",
-      avatar_url:
-        "https://images.unsplash.com/photo-1509281373149-e957c6296406?w=150&auto=format&fit=crop&q=80",
-    },
-  },
-];
+
 
 const profileMemoryCache = new Map<string, ProfileRecord>();
 
@@ -676,6 +658,17 @@ export async function recordPostShare(postId: string) {
   }
 }
 
+type NotificationRecord = {
+  id: string;
+  user_id: string;
+  actor_id: string;
+  kind: "like" | "comment" | "follow" | "support_reply" | "system";
+  post_id: string | null;
+  read: boolean;
+  created_at: string;
+  message?: string;
+};
+
 export type NotificationRow = NotificationRecord & {
   actor: Pick<Profile, "id" | "username" | "display_name" | "avatar_url"> | null;
 };
@@ -1099,9 +1092,6 @@ export function updateLocalPostStatus(id: string, status: "published" | "removed
 }
 
 export async function markNotificationsAsRead(userId: string, notificationIds: string[] = []) {
-  localNotifications = localNotifications.map((n) =>
-    n.user_id === userId ? { ...n, read: true } : n,
-  );
   const response = await fetch("/api/notifications", {
     method: "PATCH",
     credentials: "same-origin",
