@@ -676,7 +676,6 @@ export function GoldenGooseCallbackInspector({
                     </span>
                     <span className="mt-1.5 flex min-w-0 items-center gap-3">
                       <code className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-muted-foreground">{row.clickId || row.partnerEventId || "No click ID"}</code>
-                      {row.kind === "callback" ? <span className="hidden shrink-0 text-right text-xs font-semibold tabular-nums text-foreground sm:block">{money(row.profit)}</span> : null}
                     </span>
                     <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground sm:text-xs">
                       <span className="max-w-[220px] truncate">{row.offer || "Unknown offer"}</span>
