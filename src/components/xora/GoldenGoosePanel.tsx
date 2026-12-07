@@ -77,11 +77,11 @@ const usd = (minor: number) =>
   });
 export function GoldenGoosePanel() {
   const [offerKey, setOfferKey] = useState("");
-  const [shareUrl, setShareUrl] = useState("");
   const [directUrl, setDirectUrl] = useState("");
   const [busy, setBusy] = useState("");
   const [revokeTarget, setRevokeTarget] = useState("");
   const [notice, setNotice] = useState("");
+  const [openLinkToken, setOpenLinkToken] = useState("");
   const focusClickId = "";
   const { data: offersData, refetch: refetchOffers } = useQuery({
     queryKey: ["golden-goose", "offers"],
@@ -108,13 +108,13 @@ export function GoldenGoosePanel() {
     try {
       const key = offerKey || activeOffers[0]?.offerKey || "";
       if (!key) throw new Error("No active Golden Goose offers are available.");
-      const result = await commerceFetch<{ ok: true; redirectUrl: string; directOfferUrl: string }>(
+      const result = await commerceFetch<{ ok: true; shareId: string; redirectUrl: string; directOfferUrl: string }>(
         "/api/gg/click",
         { method: "POST", body: JSON.stringify({ offerKey: key }) },
       );
-      setShareUrl(result.redirectUrl);
       setDirectUrl(result.directOfferUrl);
-      setNotice("Links ready. Every visitor opening a shared link receives a unique P1 click ID.");
+      setOpenLinkToken(result.shareId);
+      setNotice("Your reusable offer link is ready. Open its card below to copy it again.");
       await refetch();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Could not create the affiliate link.");
@@ -233,47 +233,46 @@ export function GoldenGoosePanel() {
           Refresh live data
         </ActionButton>
       </header>
-      <section className="relative isolate overflow-hidden rounded-[30px] bg-[#30221d] p-5 text-[#fffaf4] shadow-[0_24px_70px_-32px_rgba(48,34,29,.6)] sm:p-7 lg:p-8">
-        <div className="pointer-events-none absolute -right-16 -top-28 hidden size-80 rounded-full bg-[#bd6546]/35 blur-3xl sm:block" />
-        <div className="relative grid gap-7 lg:grid-cols-[1.1fr_.9fr] lg:items-end">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.2em] text-[#eab18f]">
+      <section className="relative overflow-hidden rounded-[28px] border border-[#e8d9cd] bg-[#fffaf4] p-5 shadow-[0_20px_55px_-42px_rgba(55,37,27,.42)] sm:p-7 lg:p-8">
+        <div className="pointer-events-none absolute -right-24 -top-28 size-80 rounded-full border border-[#b87556]/15" />
+        <div className="relative grid gap-7 lg:grid-cols-[minmax(0,1fr)_minmax(340px,.9fr)] lg:items-center">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-[#a65337]">
               <ShieldCheck className="size-4" />
-              Partner earnings · USD
+              Golden Goose · Partner earnings
             </div>
-            <p className="mt-5 text-xs text-white/65">Available creator commission</p>
-            <p className="mt-1 font-display text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
+            <p className="mt-6 text-xs font-medium text-[#887467]">Available creator commission</p>
+            <p className="mt-1 font-display text-5xl font-semibold tracking-[-.055em] text-[#35271f] tabular-nums sm:text-6xl">
               {usd(data?.stats.payableCommissionMinor ?? 0)}
             </p>
-            <p className="mt-3 max-w-md text-xs leading-5 text-white/60">
-              Golden Goose profit is recorded in US dollars. Commission is calculated from
-              partner-reported profit.
+            <p className="mt-3 max-w-md text-xs leading-6 text-[#8b786c]">
+              Commission is calculated from verified partner profit and shown in US dollars.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            <div className="rounded-2xl border border-white/10 bg-white/[.07] p-3.5">
-              <p className="text-xs uppercase text-white/55">Visitor clicks</p>
-              <p className="mt-2 text-2xl font-semibold">{data?.stats.clicks || 0}</p>
+          <div className="min-w-0 border-t border-[#e9ddd2] pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
+            <div className="grid grid-cols-3 divide-x divide-[#e9ddd2]">
+              <div className="min-w-0 px-2 first:pl-0">
+                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#9b887b]">Clicks</p>
+                <p className="mt-2 text-2xl font-semibold tracking-tight text-[#45352b] tabular-nums">{data?.stats.clicks || 0}</p>
+              </div>
+              <div className="min-w-0 px-3">
+                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#9b887b]">Conversions</p>
+                <p className="mt-2 text-2xl font-semibold tracking-tight text-[#45352b] tabular-nums">{data?.stats.verifiedConversions || 0}</p>
+              </div>
+              <div className="min-w-0 px-3 pr-0">
+                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#9b887b]">Rate</p>
+                <p className="mt-2 text-2xl font-semibold tracking-tight text-[#45352b] tabular-nums">{data?.stats.creatorCommissionPercent ?? 25}%</p>
+              </div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[.07] p-3.5">
-              <p className="text-xs uppercase text-white/55">Conversions</p>
-              <p className="mt-2 text-2xl font-semibold">{data?.stats.verifiedConversions || 0}</p>
-            </div>
-            <div className="col-span-2 rounded-2xl border border-white/10 bg-white/[.07] p-3.5 sm:col-span-1">
-              <p className="text-xs uppercase text-white/55">Commission rate</p>
-              <p className="mt-2 text-2xl font-semibold">
-                {data?.stats.creatorCommissionPercent ?? 25}%
-              </p>
-            </div>
-          </div>
-          <div className="relative mt-4 grid grid-cols-2 gap-2 sm:mt-5">
-            <div className="rounded-xl border border-white/10 bg-white/[.07] p-3">
-              <p className="text-xs text-white/60">Pending</p>
-              <p className="mt-1 text-base font-semibold tabular-nums">{usd(data?.stats.pendingCommissionMinor || 0)}</p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-white/[.07] p-3">
-              <p className="text-xs text-white/60">On hold</p>
-              <p className="mt-1 text-base font-semibold tabular-nums">{usd(data?.stats.onHoldCommissionMinor || 0)}</p>
+            <div className="mt-6 grid grid-cols-2 gap-5 border-t border-[#e9ddd2] pt-4">
+              <div>
+                <p className="text-[10px] font-medium text-[#9b887b]">Pending commission</p>
+                <p className="mt-1 text-lg font-semibold text-[#59483d] tabular-nums">{usd(data?.stats.pendingCommissionMinor || 0)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-medium text-[#9b887b]">On hold</p>
+                <p className="mt-1 text-lg font-semibold text-[#59483d] tabular-nums">{usd(data?.stats.onHoldCommissionMinor || 0)}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -311,7 +310,7 @@ export function GoldenGoosePanel() {
               type="button"
               onClick={() => void createLink()}
               disabled={!activeOffers.length || !!busy}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg disabled:opacity-50"
+              className="inline-flex min-h-10 w-auto self-start items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm transition hover:brightness-95 disabled:opacity-50"
             >
               {busy === "create" ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -321,24 +320,6 @@ export function GoldenGoosePanel() {
               {busy === "create" ? "Building link…" : "Create affiliate link"}
               <ArrowUpRight className="size-4" />
             </ActionButton>
-            {shareUrl || directUrl ? (
-              <div className="grid gap-3 lg:grid-cols-2">
-                {shareUrl ? (
-                  <div className="min-w-0 rounded-2xl border border-primary/20 bg-primary/[.045] p-3">
-                    <b className="text-xs">XoraTV share page</b>
-                    <code className="mt-2 block break-all text-xs leading-5">{shareUrl}</code>
-                    <CopyButton value={shareUrl} label="Copy share link" className="mt-3 w-full justify-center" />
-                  </div>
-                ) : null}
-                {directUrl ? (
-                  <div className="min-w-0 rounded-2xl border border-border bg-background p-3">
-                    <b className="text-xs">Direct offer link</b>
-                    <code className="mt-2 block break-all text-xs leading-5">{directUrl}</code>
-                    <CopyButton value={directUrl} label="Copy direct link" className="mt-3 w-full justify-center" />
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
             {notice ? (
               <p
                 role="status"
@@ -350,34 +331,62 @@ export function GoldenGoosePanel() {
           </div>
         </section>
         <aside className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-1">
-          <section className="min-w-0 rounded-[28px] border border-border bg-surface p-5 shadow-card sm:p-6">
-            <div className="flex items-center justify-between gap-2">
+          <section className="min-w-0 rounded-[26px] border border-[#e8d9cd] bg-[#fffdf9] p-5 shadow-[0_16px_42px_-36px_rgba(55,37,27,.35)] sm:p-6">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Link ledger</p>
-                <h3 className="mt-1 font-display text-xl font-semibold">Your links</h3>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#a65337]">Link ledger</p>
+                <h3 className="mt-1 font-display text-xl font-semibold text-[#3d3029]">Your offers</h3>
               </div>
-              <span className="text-xs text-muted-foreground">{links.length} links</span>
+              <span className="rounded-full border border-[#eadbd0] bg-[#f8f0e9] px-3 py-1.5 text-[10px] font-semibold text-[#8b6a58]">{links.length} links</span>
             </div>
             {links.length ? (
-              <div className="mt-4 max-h-[390px] space-y-2 overflow-y-auto pr-1">
-                {links.map((link) => (
-                  <div key={link.token} className="rounded-2xl border border-border bg-background p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold">{link.offer_title || link.offer_key}</p>
-                        <code className="mt-1 block break-all font-mono text-xs text-muted-foreground">{link.token}</code>
-                        <p className="mt-2 text-xs text-muted-foreground">{new Date(link.created_at).toLocaleString()}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">{link.click_count} clicks · {link.conversion_count} conversions</p>
+              <div className="mt-4 max-h-[430px] space-y-2 overflow-y-auto pr-1">
+                {links.map((link) => {
+                  const expanded = openLinkToken === link.token;
+                  const origin = typeof window !== "undefined" ? window.location.origin : "";
+                  const shareHref = origin + "/gg/share-page/" + link.token + "?p1={p1}";
+                  const directHref = origin + "/gg/direct/" + link.token + "?p1={p1}";
+                  return (
+                    <article key={link.token} className="overflow-hidden rounded-[18px] border border-[#eee2d8] bg-white transition-colors hover:border-[#d9b9a8]">
+                      <div className="flex items-center gap-3 p-3">
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() => setOpenLinkToken(expanded ? "" : link.token)}
+                          className="min-w-0 flex-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#bd8061] focus-visible:ring-offset-2"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-xs font-semibold text-[#49372d]">{link.offer_title || link.offer_key}</span>
+                            <span className={"shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold " + (link.link_revoked_at ? "bg-[#f5e9e4] text-[#9b5740]" : "bg-[#eef4ed] text-[#5c795d]")}>{link.link_revoked_at ? "Revoked" : "Active"}</span>
+                          </div>
+                          <p className="mt-1.5 text-[10px] text-[#9a887c]">{new Date(link.created_at).toLocaleString()}</p>
+                          <p className="mt-1 text-[10px] font-medium text-[#806e62]">{link.click_count} clicks <span className="px-1 text-[#c2afa2]">·</span> {link.conversion_count} conversions</p>
+                        </button>
+                        <button type="button" onClick={() => setOpenLinkToken(expanded ? "" : link.token)} aria-label={expanded ? "Collapse offer details" : "Open offer details"} className="grid size-9 shrink-0 place-items-center rounded-xl border border-[#eee2d8] bg-[#fcf8f3] text-[#8d5b44] transition hover:bg-[#f6ece4]">
+                          <ChevronDown className={"size-4 transition-transform " + (expanded ? "rotate-180" : "")} />
+                        </button>
+                        <ActionButton type="button" onClick={() => void revoke(link.token)} disabled={!!link.link_revoked_at || !!busy} className="min-h-9 shrink-0 rounded-xl border border-[#ead9ce] px-3 text-[10px] font-semibold text-[#9b5740] disabled:opacity-50">
+                          {link.link_revoked_at ? "Revoked" : busy === link.token ? "Revoking…" : "Revoke"}
+                        </ActionButton>
                       </div>
-                      <ActionButton type="button" onClick={() => void revoke(link.token)} disabled={!!link.link_revoked_at || !!busy} className="min-h-11 shrink-0 rounded-xl border border-destructive/30 px-3 text-xs font-semibold text-destructive disabled:opacity-50">
-                        {link.link_revoked_at ? "Revoked" : busy === link.token ? "Revoking…" : "Revoke"}
-                      </ActionButton>
-                    </div>
-                  </div>
-                ))}
+                      {expanded ? (
+                        <div className="border-t border-[#eee2d8] bg-[#fcf8f3] p-3.5">
+                          <p className="text-[9px] font-bold uppercase tracking-[.16em] text-[#a65337]">Reusable offer link</p>
+                          <code className="mt-2 block break-all rounded-xl border border-[#eee2d8] bg-white p-3 font-mono text-[10px] leading-5 text-[#6e594d]">{shareHref}</code>
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <CopyButton value={shareHref} label="Copy link" className="min-h-9 rounded-xl px-3 text-[10px]" />
+                            <a href={directHref} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#e4d3c5] bg-white px-3 text-[10px] font-semibold text-[#7e513d] transition hover:bg-[#f7eee7]">
+                              <ArrowUpRight className="size-3.5" /> Open offer
+                            </a>
+                          </div>
+                        </div>
+                      ) : null}
+                    </article>
+                  );
+                })}
               </div>
             ) : (
-              <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">Create a link to see its visitor clicks here.</p>
+              <p className="mt-4 rounded-xl border border-dashed border-[#e8d9cd] bg-[#fcf8f3] p-4 text-xs leading-5 text-[#9a887c]">Your reusable offer links will appear here after you create one.</p>
             )}
           </section>
         </aside>
