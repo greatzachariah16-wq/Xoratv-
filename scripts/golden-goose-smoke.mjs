@@ -38,6 +38,8 @@ if (warmup.status !== 404)
     "Unknown click should return 404 after table initialization; got " + warmup.status,
   );
 
+execFileSync("npx", ["wrangler", "d1", "migrations", "apply", "xoratv-xseries", "--local"], { stdio: "pipe" });
+
 const retiredPrizesApi = await request("/api/gg/prizes");
 assert(retiredPrizesApi.status === 404, "Retired Special Prizes API should no longer be mounted");
 console.log("PASS retired Special Prizes API is no longer mounted");
