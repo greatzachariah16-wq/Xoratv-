@@ -64,48 +64,6 @@ function parseGoldenGooseUsdProfit(raw: string): number | null {
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 
-async function upsertGoldenGooseCommission(params: {
-  clickId: string;
-  creatorId: string;
-  offerKey: string;
-  amountMinor: number | null;
-  smokeTest?: boolean;
-}) {
-  const recordId = "golden_goose_" + params.clickId;
-  const path = "commerce/commissions/" + recordId;
-  const localStore = getLocalStore();
-  const existing = (params.smokeTest ? localStore.get(path) : await queryRtdb(path)) as {
-    amount?: number;
-    createdAt?: string;
-  } | null;
-  const amount =
-    params.amountMinor === null
-      ? Math.max(0, Number(existing?.amount || 0))
-      : Math.max(0, params.amountMinor) / 100;
-  const record = {
-    id: recordId,
-    creatorId: params.creatorId,
-    orderId: params.clickId,
-    source: "golden-goose",
-    amount,
-    referralCode: params.offerKey,
-    status: "pending",
-    createdAt: existing?.createdAt || new Date().toISOString(),
-    currency: "USD",
-    partner: "golden-goose",
-  };
-  if (params.smokeTest) {
-    localStore.set(path, record);
-  } else {
-    await queryRtdb(path, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(record),
-    });
-  }
-  return record;
-}
-
 const GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID = "9c90282d8eeea3f1";
 const GOLDEN_GOOSE_AWOOF_HOST = "frwoezq.bid";
 const GOLDEN_GOOSE_GLO_HOST = "lzygaeg.pro";
@@ -641,11 +599,7 @@ async function receiveGoldenGoosePostback(
       return goldenGooseOk();
     }
     const accumulatedPayoutMinor = Math.max(0, Number(click.payout_minor || 0)) + payoutMinor;
-    const commissionRecord = await upsertGoldenGooseCommission({
-      clickId: click.click_id, creatorId: click.creator_id, offerKey: click.offer_key,
-      amountMinor: Math.round(accumulatedPayoutMinor * 0.25),
-      smokeTest: env.XORATV_SMOKE_TEST === "1",
-    });
+    const accumulatedPayoutMinor = Math.max(0, Number(click.payout_minor || 0)) + payoutMinor;
     await db.prepare(
       "UPDATE gg_clicks SET status='converted',converted_at=COALESCE(converted_at,CURRENT_TIMESTAMP),payout_minor=COALESCE(payout_minor,0)+?,currency='USD' WHERE click_id=?",
     ).bind(payoutMinor, click.click_id).run();
@@ -663,7 +617,7 @@ async function receiveGoldenGoosePostback(
           ...normalized,
           payoutMinor: accumulatedPayoutMinor,
           eventPayoutMinor: payoutMinor,
-          creatorCommissionMinor: Math.round(Number(commissionRecord.amount || 0) * 100),
+          creatorCommissionMinor: Math.round(accumulatedPayoutMinor * 0.25),
           currency: "USD",
         },
       },
