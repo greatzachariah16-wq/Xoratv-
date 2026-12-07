@@ -921,7 +921,7 @@ export async function handleGoldenGooseRoute(
       const unionSql = `
         SELECT * FROM (
           SELECT 'click:' || c.click_id AS id,'click' AS kind,c.created_at AS time,c.rowid AS sort_id,
-            c.status AS status,NULL AS event,c.click_id AS click_id,NULL AS partner_event_id,
+            c.status AS status,c.status AS diagnostic_code,NULL AS event,c.click_id AS click_id,NULL AS partner_event_id,
             NULL AS profit,o.title AS offer,c.entry_type AS entry_type,
             COALESCE(ch.display_name,ch.username,c.creator_id) AS creator_name,c.creator_id AS creator_id,
             NULL AS request_id,c.payout_minor AS payout_minor,c.currency AS currency
@@ -930,7 +930,7 @@ export async function handleGoldenGooseRoute(
           WHERE ${clickClauses.join(" AND ")}${clickKind}
           UNION ALL
           SELECT 'callback:' || i.request_id AS id,'callback' AS kind,i.received_at AS time,i.rowid AS sort_id,
-            i.processing_status AS status,i.event_type AS event,i.click_id AS click_id,
+            i.processing_status AS status,i.diagnostic_code AS diagnostic_code,i.event_type AS event,i.click_id AS click_id,
             i.partner_event_id AS partner_event_id,
             COALESCE(json_extract(i.normalized_fields_json,'$.profitUsd'),json_extract(i.raw_fields_json,'$.profit')) AS profit,
             COALESCE(o.title,c.offer_key,i.prize_id) AS offer,c.entry_type AS entry_type,
@@ -975,6 +975,7 @@ export async function handleGoldenGooseRoute(
         time: toIsoUtc(String(row.time)) || String(row.time),
         rowId: Number(row.sort_id),
         status: String(row.status || ""),
+        diagnosticCode: row.diagnostic_code ? String(row.diagnostic_code) : null,
         event: row.event ? String(row.event) : null,
         clickId: row.click_id ? String(row.click_id) : null,
         partnerEventId: row.partner_event_id ? String(row.partner_event_id) : null,
