@@ -1047,6 +1047,7 @@ export async function handleGoldenGooseRoute(
         ...(user_agent ? { "user-agent": String(user_agent) } : {}),
         ...(admin && country ? { "cf-ipcountry": String(country) } : {}),
       };
+      const clickRequestQuery = { p1: "{p1}" };
       const clickResponseTarget = entryType === "share_page" ? "/gg/go/" + clickId : (click.campaign_id && click.prize_id ? buildGoldenGooseDestination(String(click.campaign_id), clickId, String(click.prize_id)).toString() : "");
       return json({
         ok: true,
@@ -1063,7 +1064,7 @@ export async function handleGoldenGooseRoute(
             ? buildGoldenGooseDestination(String(click.campaign_id), clickId, String(click.prize_id)).toString()
             : null,
           requestEvidence: {
-            method: "GET", path: clickRequestPath, query: {}, headers: clickRequestHeaders,
+            method: "GET", path: clickRequestPath, query: clickRequestQuery, headers: clickRequestHeaders,
             response: { status: 302, text: "302 to " + clickResponseTarget }, time: toIsoUtc(String(click.created_at)),
           },
           creatorCommissionMinor: Math.round(Number(click.payout_minor || 0) * 0.25),
