@@ -1817,7 +1817,7 @@ export async function handleGoldenGooseRoute(
           clickMetadata.city, clickMetadata.region, clickMetadata.acceptLanguage, clickMetadata.visitorUserId,
         ).run();
       } catch (captureError) {
-        console.warn("[GoldenGoose] recovery capture insert fell back to the legacy click statement", String(captureError));
+        console.warn("[GoldenGoose] click metadata insert fell back to the legacy click statement", String(captureError));
         // Keep link minting and redirect behaviour compatible before migration 0004.
         await db.prepare(
           "INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed, currency, entry_type, user_agent, referrer, country, share_seed_id) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0, 'USD', ?, ?, ?, ?, ?)",
