@@ -77,11 +77,12 @@ type CallbackDetail = CallbackRow & {
 };
 const statuses = [
   ["all", "All"],
-  ["converted", "Converted"],
-  ["pending", "Pending"],
-  ["needs_review", "Needs review"],
+  ["clicked", "Opened"],
+  ["converted", "Sale confirmed · awaiting release"],
+  ["pending", "Lead received · waiting for confirmation"],
+  ["needs_review", "Under review"],
   ["unmatched", "Unmatched"],
-  ["duplicate", "Duplicate"],
+  ["duplicate", "Duplicate (ignored)"],
 ] as const;
 const ranges = ["1h", "24h", "7d"] as const;
 const statusLabel = (s: string) =>
@@ -250,7 +251,7 @@ export function GoldenGooseCallbackInspector({
     : null;
   const callbackDetailData = detailQuery.data && "detail" in detailQuery.data
     ? detailQuery.data.detail
-    : clickDetail?.callbacks?.[0];
+    : null;
   const clickRecord = clickDetail?.click as Record<string, unknown> | undefined;
   const clickRequest = (clickRecord?.requestEvidence || {}) as Record<string, unknown>;
   const detail: CallbackDetail | undefined = callbackDetailData || (clickRecord ? {
@@ -300,7 +301,15 @@ export function GoldenGooseCallbackInspector({
       referrer: String(clickRecord.referrer || ""),
       outboundUrl: String(clickRecord.outboundUrl || ""),
     },
-    timeline: [],
+    timeline: clickDetail?.callbacks.map((callback) => ({
+      requestId: callback.requestId,
+      time: callback.time,
+      event: callback.event || "",
+      status: callback.status,
+      code: callback.diagnosticCode,
+      responseStatus: callback.response.status,
+      responseText: callback.response.text,
+    })) || [],
   } : undefined);
   async function copy(value: string, label: string) {
     const copied = await copyText(value);
