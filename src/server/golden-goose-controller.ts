@@ -324,7 +324,7 @@ function ipPrefix(value: string): string | null {
     const parts = value.split(".");
     return parts.length === 4 ? parts.slice(0, 3).join(".") + ".0/24" : null;
   }
-  if (value.includes(":")) return value.split(":").slice(0, 3).join(":") + "::/48";
+  if (value.includes(":")) return value.split(":").slice(0, 3).join(":").replace(/:+$/, "") + "::/48";
   return null;
 }
 function newRecoveryCode(): string {
