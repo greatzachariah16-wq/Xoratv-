@@ -15,7 +15,7 @@ import { CineproWakeCoordinator } from "./server/xseries-provider-manager";
 type Env = Record<string, unknown>;
 
 export default {
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(_controller: unknown, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<void> {
     const db = env.XORATV_XSERIES_DB as Parameters<typeof releaseEligibleGoldenGooseEarnings>[0] | undefined;
     if (!db) return;
     const configured = Number(env.GG_AUTO_RELEASE_AFTER_HOURS ?? 168);
