@@ -64,46 +64,23 @@ function parseGoldenGooseUsdProfit(raw: string): number | null {
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 
-async function upsertGoldenGooseCommission(params: {
-  clickId: string;
-  creatorId: string;
-  offerKey: string;
-  amountMinor: number | null;
-  smokeTest?: boolean;
-}) {
-  const recordId = "golden_goose_" + params.clickId;
-  const path = "commerce/commissions/" + recordId;
-  const localStore = getLocalStore();
-  const existing = (params.smokeTest ? localStore.get(path) : await queryRtdb(path)) as {
-    amount?: number;
-    createdAt?: string;
-  } | null;
-  const amount =
-    params.amountMinor === null
-      ? Math.max(0, Number(existing?.amount || 0))
-      : Math.max(0, params.amountMinor) / 100;
-  const record = {
-    id: recordId,
-    creatorId: params.creatorId,
-    orderId: params.clickId,
-    source: "golden-goose",
-    amount,
-    referralCode: params.offerKey,
-    status: "pending",
-    createdAt: existing?.createdAt || new Date().toISOString(),
-    currency: "USD",
-    partner: "golden-goose",
+export async function getCreatorGoldenGooseBalance(db: D1Database, creatorId: string) {
+  const row = await db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN status='converted' AND currency='USD' THEN ROUND(COALESCE(payout_minor,0)*0.25) ELSE 0 END),0) AS commission_total_minor,
+      COALESCE(SUM(CASE WHEN status='converted' AND currency='USD' THEN COALESCE(released_minor,0) ELSE 0 END),0) AS available_minor,
+      COALESCE(SUM(CASE WHEN status='converted' AND currency='USD' AND forfeited_at IS NULL THEN MAX(ROUND(COALESCE(payout_minor,0)*0.25)-COALESCE(released_minor,0),0) ELSE 0 END),0) AS pending_minor,
+      COALESCE(SUM(CASE WHEN status='converted' AND currency='USD' AND hold_flag=1 AND forfeited_at IS NULL THEN MAX(ROUND(COALESCE(payout_minor,0)*0.25)-COALESCE(released_minor,0),0) ELSE 0 END),0) AS on_hold_minor
+    FROM gg_clicks WHERE creator_id=? AND is_share_seed=0
+  `).bind(creatorId).first<{
+    commission_total_minor:number; available_minor:number; pending_minor:number; on_hold_minor:number;
+  }>();
+  return {
+    commissionTotalMinor:Number(row?.commission_total_minor||0),
+    availableMinor:Number(row?.available_minor||0),
+    pendingMinor:Number(row?.pending_minor||0),
+    onHoldMinor:Number(row?.on_hold_minor||0),
   };
-  if (params.smokeTest) {
-    localStore.set(path, record);
-  } else {
-    await queryRtdb(path, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(record),
-    });
-  }
-  return record;
 }
 
 const GOLDEN_GOOSE_AWOOF_CAMPAIGN_ID = "9c90282d8eeea3f1";
@@ -641,11 +618,8 @@ async function receiveGoldenGoosePostback(
       return goldenGooseOk();
     }
     const accumulatedPayoutMinor = Math.max(0, Number(click.payout_minor || 0)) + payoutMinor;
-    const commissionRecord = await upsertGoldenGooseCommission({
-      clickId: click.click_id, creatorId: click.creator_id, offerKey: click.offer_key,
-      amountMinor: Math.round(accumulatedPayoutMinor * 0.25),
-      smokeTest: env.XORATV_SMOKE_TEST === "1",
-    });
+    // The D1 click row is the single Golden Goose earnings ledger. Do not dual-write RTDB.
+    const creatorCommissionMinor = Math.round(accumulatedPayoutMinor * 0.25);
     await db.prepare(
       "UPDATE gg_clicks SET status='converted',converted_at=COALESCE(converted_at,CURRENT_TIMESTAMP),payout_minor=COALESCE(payout_minor,0)+?,currency='USD' WHERE click_id=?",
     ).bind(payoutMinor, click.click_id).run();
@@ -663,7 +637,7 @@ async function receiveGoldenGoosePostback(
           ...normalized,
           payoutMinor: accumulatedPayoutMinor,
           eventPayoutMinor: payoutMinor,
-          creatorCommissionMinor: Math.round(Number(commissionRecord.amount || 0) * 100),
+          creatorCommissionMinor,
           currency: "USD",
         },
       },
@@ -1639,22 +1613,13 @@ export async function handleGoldenGooseRoute(
     if (path === "/api/gg/creator-stats" && request.method === "GET") {
       const creatorId = await getAuthenticatedUserId(request);
       if (!creatorId) return json({ ok: false, error: "Sign in to view promotion activity." }, 401);
-      const summary = await db
-        .prepare(
-          `SELECT
-        COUNT(*) AS clicks,
-        SUM(CASE WHEN status = 'converted' THEN 1 ELSE 0 END) AS conversions,
-        SUM(CASE WHEN status = 'converted' AND currency = 'USD' THEN COALESCE(payout_minor, 0) ELSE 0 END) AS verified_payout_minor,
-        SUM(CASE WHEN status = 'converted' AND currency = 'USD' THEN ROUND(COALESCE(payout_minor, 0) * 0.25) ELSE 0 END) AS creator_commission_minor
-        FROM gg_clicks WHERE creator_id = ? AND is_share_seed = 0`,
-        )
-        .bind(creatorId)
-        .first<{
-          clicks: number;
-          conversions: number | null;
-          verified_payout_minor: number | null;
-          creator_commission_minor: number | null;
-        }>();
+      const summary = await db.prepare(`
+        SELECT COUNT(*) AS clicks,
+          SUM(CASE WHEN status='converted' THEN 1 ELSE 0 END) AS conversions,
+          SUM(CASE WHEN status='converted' AND currency='USD' THEN COALESCE(payout_minor,0) ELSE 0 END) AS verified_payout_minor
+        FROM gg_clicks WHERE creator_id=? AND is_share_seed=0
+      `).bind(creatorId).first<{clicks:number;conversions:number|null;verified_payout_minor:number|null}>();
+      const ggBalance = await getCreatorGoldenGooseBalance(db, creatorId);
       const clicks = await db
         .prepare(
           "SELECT c.click_id,c.offer_key,c.status,c.mode,c.created_at,c.converted_at,c.link_revoked_at,c.campaign_id,c.payout_minor,c.currency,c.entry_type,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.creator_id=? AND c.is_share_seed=0 AND c.creator_hidden_at IS NULL ORDER BY c.created_at DESC,c.rowid DESC LIMIT 30",
@@ -1722,8 +1687,10 @@ export async function handleGoldenGooseRoute(
           verifiedConversions: summary?.conversions || 0,
           verifiedPayoutMinor: summary?.verified_payout_minor || 0,
           creatorCommissionPercent: 25,
-          payableCommissionMinor: summary?.creator_commission_minor || 0,
-          creatorCommissionMinor: summary?.creator_commission_minor || 0,
+          payableCommissionMinor: ggBalance.availableMinor,
+          creatorCommissionMinor: ggBalance.commissionTotalMinor,
+          pendingCommissionMinor: ggBalance.pendingMinor,
+          onHoldCommissionMinor: ggBalance.onHoldMinor,
         },
         recent: clicks.results,
         clicks: clicks.results,
