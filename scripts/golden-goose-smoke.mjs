@@ -100,6 +100,7 @@ console.log("PASS Awoof Win ordinary offer uses frwoezq.bid with p1 and offer-ke
 
 const directVisitOne = await request("/gg/direct/" + shareId + "?p1=%7Bp1%7D", {
   redirect: "manual",
+  headers: { "cf-connecting-ip": "203.0.113.42", "user-agent": "XoraTV-Smoke-Recovery/1.0", "accept-language": "en-US" },
 });
 assert(
   directVisitOne.status === 302,
@@ -170,6 +171,10 @@ const mintedRows = execFileSync(
 assert(mintedRows.includes("direct") && mintedRows.includes("share_page"), "Each minted click must record its direct/share-page entry type");
 const recoveryCodes = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(DISTINCT recovery_code) AS unique_codes,MIN(LENGTH(recovery_code)) AS code_length FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ")"], { encoding: "utf8" });
 assert(/"code_length"\s*:\s*8/.test(recoveryCodes) && /"unique_codes"\s*:\s*3/.test(recoveryCodes), "Every minted click must receive a unique eight-character recovery code");
+const hashedCapture = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS captured FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ") AND ip_hash IS NOT NULL AND ip_prefix_hash IS NOT NULL AND ua_hash IS NOT NULL"], { encoding: "utf8" });
+assert(/"captured"\s*:\s*1/.test(hashedCapture), "Smoke visitor must store HMAC IP, prefix and user-agent hashes");
+const rawIpLeak = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS leaked FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ") AND (ip_hash='203.0.113.42' OR ip_prefix_hash='203.0.113.0/24')"], { encoding: "utf8" });
+assert(/"leaked"\s*:\s*0/.test(rawIpLeak), "Raw visitor IP and prefix must never be stored");
 assert(mintedRows.includes(shareId), "Each minted click must retain its reusable share seed reference");
 const handoffPage = await request(pageLocation.pathname + pageLocation.search, { redirect: "manual" });
 assert([200, 302].includes(handoffPage.status), "The /gg/go tap page should load or hand off without minting a second click ID");
