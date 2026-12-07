@@ -100,7 +100,7 @@ console.log("PASS Awoof Win ordinary offer uses frwoezq.bid with p1 and offer-ke
 
 const directVisitOne = await request("/gg/direct/" + shareId + "?p1=%7Bp1%7D", {
   redirect: "manual",
-  headers: { "cf-connecting-ip": "203.0.113.42", "user-agent": "XoraTV-Smoke-Recovery/1.0", "accept-language": "en-US" },
+  headers: { "cf-connecting-ip": "203.0.113.42", "x-forwarded-for": "203.0.113.42", "user-agent": "XoraTV-Smoke-Recovery/1.0", "accept-language": "en-US" },
 });
 assert(
   directVisitOne.status === 302,
