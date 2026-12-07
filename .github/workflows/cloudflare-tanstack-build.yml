@@ -107,6 +107,7 @@ jobs:
         run: |
           sed -i 's/"XORATV_SMOKE_TEST": "1"/"XORATV_SMOKE_TEST": "0"/' wrangler.jsonc
           sed -i '/"GG_CONTEXT_SECRET": "golden-goose-smoke-context-secret"/d' wrangler.jsonc
+          rm -f .dev.vars
           npm run cf:build
       - name: Validate deploy package
         run: npx wrangler deploy --dry-run
