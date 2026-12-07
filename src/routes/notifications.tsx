@@ -90,9 +90,9 @@ function NotificationsPage() {
                   isSupport ? "xora-alert-row--support" : ""
                 }`}
               >
-                {isSupport ? (
+                {isSupport || isSystem ? (
                   <div className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground font-bold shadow-[0_3px_10px_rgba(42,31,26,0.08)]">
-                    <ShieldCheck className="size-5" />
+                    {isSupport ? <ShieldCheck className="size-5" /> : <Bell className="size-5" />}
                   </div>
                 ) : (
                   <UserAvatar
@@ -106,7 +106,9 @@ function NotificationsPage() {
                     <span className="font-semibold text-foreground">
                       {isSupport
                         ? "Xora Support Team"
-                        : item.actor?.display_name || item.actor?.username || "Someone"}
+                        : isSystem
+                          ? "XoraTV"
+                          : item.actor?.display_name || item.actor?.username || "Someone"}
                     </span>{" "}
                     <span className="text-muted-foreground">
                       {COPY[item.kind] ?? "sent you an alert"}
