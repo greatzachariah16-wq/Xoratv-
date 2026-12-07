@@ -315,36 +315,6 @@ async function hmacSha256Hex(secret: string, value: string): Promise<string> {
   return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function readCookie(request: Request, name: string): string {
-  const cookie = request.headers.get("cookie") || "";
-  const match = cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]+)"));
-  return match?.[1] ? decodeURIComponent(match[1]) : "";
-}
-function encodeVisitorPayload(value: unknown): string {
-  return btoa(JSON.stringify(value)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-}
-async function signedVisitorToken(secret: string, payload: unknown): Promise<string> {
-  const encoded = encodeVisitorPayload(payload);
-  return encoded + "." + await hmacSha256Hex(secret, encoded);
-}
-async function verifyVisitorToken(secret: string, token: string): Promise<{ ids: Array<{ id: string; at: string }> } | null> {
-  const [encoded, signature] = token.split(".");
-  if (!encoded || !signature || !/^[a-f0-9]{64}$/.test(signature)) return null;
-  const expected = await hmacSha256Hex(secret, encoded);
-  if (expected !== signature) return null;
-  try {
-    const raw = atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
-    const value = JSON.parse(raw) as { ids?: Array<{ id: string; at: string }> };
-    if (!Array.isArray(value.ids)) return null;
-    return { ids: value.ids.filter((x) => /^[a-f0-9]{32}$/.test(x.id) && typeof x.at === "string").slice(-5) };
-  } catch { return null; }
-}
-async function visitorCookieHeader(request: Request, secret: string, clickId: string): Promise<string> {
-  const previous = await verifyVisitorToken(secret, readCookie(request, "xora_gg"));
-  const ids = [...(previous?.ids || []).filter((item) => item.id !== clickId), { id: clickId, at: new Date().toISOString() }].slice(-5);
-  const token = await signedVisitorToken(secret, { ids });
-  return "xora_gg=" + token + "; Max-Age=34560000; Path=/; Secure; HttpOnly; SameSite=Lax";
-}
 function ipPrefix(value: string): string | null {
   if (!value) return null;
   if (value.includes(".")) {
@@ -353,11 +323,6 @@ function ipPrefix(value: string): string | null {
   }
   if (value.includes(":")) return value.split(":").slice(0, 3).join(":").replace(/:+$/, "") + "::/48";
   return null;
-}
-function newRecoveryCode(): string {
-  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
 }
 async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
   const cf = (request as Request & { cf?: { asn?: number; city?: string; region?: string } }).cf;
@@ -387,7 +352,7 @@ async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
     city: clean(cf?.city, 100) || null,
     region: clean(cf?.region, 100) || null,
     acceptLanguage: clean(request.headers.get("accept-language"), 200) || null,
-    visitorUserId, recoveryCode: newRecoveryCode(),
+    visitorUserId,
   };
 }
 type GoldenGooseClick = {
@@ -1055,115 +1020,110 @@ export async function handleGoldenGooseRoute(
       });
     }
 
-    if (path === "/api/gg/visitor-context" && request.method === "GET") {
-      const secret = clean(env.GG_CONTEXT_SECRET, 512);
-      if (!secret) return json({ ok: false, error: "Visitor recovery is not configured." }, 503);
-      const visitor = await verifyVisitorToken(secret, readCookie(request, "xora_gg"));
-      if (!visitor?.ids.length) return json({ ok: true, entries: [] });
-      const entries = [];
-      for (const item of visitor.ids.slice(-4).reverse()) {
-        const click = await db.prepare("SELECT c.click_id,c.offer_key,c.created_at,c.status,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.click_id=? AND c.is_share_seed=0 LIMIT 1")
-          .bind(item.id).first<Record<string, unknown>>();
-        if (!click) continue;
-        const report = await db.prepare("SELECT report_id FROM gg_reports WHERE click_id=? ORDER BY created_at DESC LIMIT 1")
-          .bind(item.id).first<{ report_id: string }>().catch(() => null);
-        entries.push({
-          ref: String(click.click_id).slice(-4),
-          offer: String(click.offer_title || click.offer_key || "Promotion"),
-          openedAt: toIsoUtc(String(click.created_at)) || String(click.created_at),
-          state: click.status === "converted" ? "confirmed" : click.status === "pending" ? "lead" : click.status === "cancelled" ? "cancelled" : "waiting",
-          reportable: Date.now() - new Date(String(click.created_at)).getTime() <= 15 * 60 * 1000,
-          existingTicketId: report?.report_id || null,
-          token: await signedVisitorToken(secret, { ids: [item] }),
-        });
-      }
-      return json({ ok: true, entries });
-    }
-
-    if (path.startsWith("/api/gg/reports/") && request.method === "GET") {
-      const secret = clean(env.GG_CONTEXT_SECRET, 512);
-      if (!secret) return json({ ok: false, error: "Visitor recovery is not configured." }, 503);
-      const ticketId = clean(decodeURIComponent(path.slice("/api/gg/reports/".length)), 40);
-      const token = readCookie(request, "xora_gg_ticket");
-      const [encoded, signature] = token.split(".");
-      let tokenTicketId = "";
-      if (encoded && signature === await hmacSha256Hex(secret, encoded)) {
-        try {
-          tokenTicketId = String(JSON.parse(atob(encoded.replace(/-/g, "+").replace(/_/g, "/"))).ticketId || "");
-        } catch { tokenTicketId = ""; }
-      }
-      const creatorId = await getAuthenticatedUserId(request);
-      const report = await db.prepare("SELECT creator_id FROM gg_reports WHERE report_id=? LIMIT 1")
-        .bind(ticketId).first<{ creator_id: string | null }>().catch(() => null);
-      if (!report || (tokenTicketId !== ticketId && (!creatorId || report.creator_id !== creatorId)))
-        return json({ ok: false, error: "Ticket not found." }, 404);
-      const supportStore = createSupportStore(env, legacyGoldenGooseSupportStore());
-      const ticket = await supportStore.getTicket(ticketId);
-      if (!ticket) return json({ ok: false, error: "Ticket not found." }, 404);
-      return json({ ok: true, ticket: {
-        id: ticketId, status: ticket.status, subject: ticket.subject,
-        message: ticket.message, replies: [], updatedAt: ticket.updatedAt,
-      } });
-    }
-
     if (path === "/api/gg/reports" && request.method === "POST") {
-      const secret = clean(env.GG_CONTEXT_SECRET, 512);
-      if (!secret) return json({ ok: false, error: "Visitor recovery is not configured." }, 503);
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       if (clean(body.website, 120)) return json({ ok: true, ticketId: null });
+      const clickId = clean(body.clickId, 64).toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(clickId))
+        return json({ ok: false, error: "Paste the 32-character click ID from your Xora notification." }, 400);
       const message = clean(body.message, 2000);
-      if (message.length < 10) return json({ ok: false, error: "Please describe the issue in at least 10 characters." }, 400);
-      const creatorId = await getAuthenticatedUserId(request);
-      const visitor = await verifyVisitorToken(secret, readCookie(request, "xora_gg"));
-      const selectedToken = typeof body.token === "string" ? await verifyVisitorToken(secret, body.token) : null;
-      const requestedClickId = clean(body.clickId, 64).toLowerCase();
-      const recoveryCode = clean(body.recoveryCode, 16).replace(/-/g, "").toUpperCase();
-      let recoveryClickId = "";
-      if (/^[0-9A-HJKMNP-TV-Z]{8}$/.test(recoveryCode)) {
-        const recovered = await db.prepare("SELECT click_id FROM gg_clicks WHERE recovery_code=? LIMIT 1")
-          .bind(recoveryCode).first<{ click_id: string }>().catch(() => null);
-        recoveryClickId = recovered?.click_id || "";
-      }
-      const clickId = creatorId && /^[a-f0-9]{32}$/.test(requestedClickId)
-        ? requestedClickId
-        : selectedToken?.ids[0]?.id || recoveryClickId || (visitor?.ids.some((item) => item.id === requestedClickId)
-          ? requestedClickId
-          : visitor?.ids.slice(-1)[0]?.id || "");
-      if (!clickId || !/^[a-f0-9]{32}$/.test(clickId))
-        return json({ ok: false, error: "We could not match this report to a recent promotion visit. Use its recovery reference or sign in." }, 400);
-      const click = await db.prepare("SELECT click_id,creator_id,offer_key,created_at,status FROM gg_clicks WHERE click_id=? AND is_share_seed=0 LIMIT 1")
-        .bind(clickId).first<Record<string, unknown>>();
-      if (!click || (creatorId && click.creator_id !== creatorId)) return json({ ok: false, error: "Promotion visit not found." }, 404);
-      if (!creatorId && !recoveryClickId && Date.now() - new Date(String(click.created_at)).getTime() > 15 * 60 * 1000)
-        return json({ ok: false, error: "The quick-report window has expired. Sign in or use the recovery reference for help." }, 409);
+      if (message.length < 10)
+        return json({ ok: false, error: "Please describe what happened in at least 10 characters." }, 400);
+      const screenshotDataUrl = typeof body.screenshotDataUrl === "string" ? body.screenshotDataUrl : "";
+      if (screenshotDataUrl && (
+        screenshotDataUrl.length > 1_400_000 ||
+        !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(screenshotDataUrl)
+      )) return json({ ok: false, error: "Please attach a PNG, JPG or WebP screenshot under 1 MB." }, 400);
+      let signedInUserId: string | null = null;
+      try { signedInUserId = await getAuthenticatedUserId(request); } catch { /* anonymous visitor */ }
+      const click = await db.prepare(
+        "SELECT click_id,offer_key,created_at,status,visitor_user_id FROM gg_clicks WHERE click_id=? AND is_share_seed=0 LIMIT 1",
+      ).bind(clickId).first<Record<string, unknown>>();
+      if (!click) return json({ ok: false, error: "We could not find that click ID. Check it and try again." }, 404);
+      const visitorUserId = clean(String(click.visitor_user_id || signedInUserId || ""), 128) || null;
+      const reporterHash = await hmacSha256Hex(
+        clean(env.GG_CONTEXT_SECRET, 512) || "xora-gg-report-rate-limit",
+        request.headers.get("cf-connecting-ip") || visitorUserId || "anonymous",
+      );
+      const rate = await db.prepare(
+        "SELECT COUNT(*) AS total FROM gg_reports WHERE reporter=? AND created_at>=datetime('now','-1 day')",
+      ).bind(reporterHash).first<{ total: number }>().catch(() => null);
+      if (Number(rate?.total || 0) >= 3)
+        return json({ ok: false, error: "Daily report limit reached. Please try again tomorrow." }, 429);
       const existing = await db.prepare("SELECT report_id FROM gg_reports WHERE click_id=? LIMIT 1")
         .bind(clickId).first<{ report_id: string }>().catch(() => null);
       if (existing) return json({ ok: true, ticketId: existing.report_id, existing: true });
-      const reporterHash = await hmacSha256Hex(secret, request.headers.get("cf-connecting-ip") || creatorId || "anonymous");
-      const rate = await db.prepare("SELECT COUNT(*) AS total FROM gg_reports WHERE reporter=? AND created_at>=datetime('now','-1 day')")
-        .bind(reporterHash).first<{ total: number }>().catch(() => null);
-      if (Number(rate?.total || 0) >= 3) return json({ ok: false, error: "Daily report limit reached. Please try again tomorrow." }, 429);
       const ticketId = "XORA-" + new Date().toISOString().slice(0,10).replace(/-/g,"") + "-" + newClickId().slice(0,6).toUpperCase();
       const now = new Date().toISOString();
-      const offer = await db.prepare("SELECT title FROM gg_offers WHERE offer_key=? LIMIT 1").bind(String(click.offer_key)).first<{title:string}>();
-      const ticket = {
-        id: ticketId, rtdbKey: ticketId, user_id: creatorId || "", email: clean(body.email, 160) || null,
-        display_name: null, username: null, category: "report", subject: "Subscription / earnings",
-        message: "Golden Goose visit " + clickId + " · " + String(offer?.title || click.offer_key) + " · " + String(click.created_at) + "\\n" + message,
-        status: "open", priority: "high", created_at: Date.now(), updated_at: Date.now(),
-        context: { clickId, offer: String(offer?.title || click.offer_key), openedAt: String(click.created_at), status: String(click.status) },
+      const offer = await db.prepare("SELECT title FROM gg_offers WHERE offer_key=? LIMIT 1")
+        .bind(String(click.offer_key)).first<{title:string}>();
+      const offerTitle = String(offer?.title || click.offer_key);
+      const ticketMessage = "Golden Goose click ID: " + clickId + "\nOffer: " + offerTitle +
+        "\nOpened: " + String(click.created_at) + "\n\n" + message;
+      const screenshotName = clean(body.screenshotName, 160) || null;
+      const context = {
+        clickId,
+        offer: offerTitle,
+        openedAt: String(click.created_at),
+        status: String(click.status),
+        screenshotDataUrl: screenshotDataUrl || null,
+        screenshotName,
       };
       const supportStore = createSupportStore(env, legacyGoldenGooseSupportStore());
       await supportStore.createTicket({
-        ticketId, userId: creatorId || null, email: clean(body.email, 160) || null,
-        displayName: null, username: null, category: "report", subject: "Subscription / earnings",
-        message: ticket.message, status: "open", priority: "high", createdAt: now, updatedAt: now,
-        context: ticket.context,
+        ticketId,
+        userId: visitorUserId,
+        email: null,
+        displayName: null,
+        username: null,
+        category: "report",
+        subject: "Golden Goose subscription report",
+        message: ticketMessage,
+        status: "open",
+        priority: "high",
+        createdAt: now,
+        updatedAt: now,
+        context,
       });
-      await db.prepare("INSERT INTO gg_reports(report_id,rtdb_key,click_id,reporter,creator_id,created_at) VALUES (?,?,?,?,?,?)")
-        .bind(ticketId, env.XORATV_SUPPORT_STORE === "d1" ? null : ticketId, clickId, reporterHash, creatorId || null, now).run();
-      const ticketToken = await signedVisitorToken(secret, { ticketId });
-      return new Response(JSON.stringify({ ok: true, ticketId }), { status: 200, headers: { ...JSON_HEADERS, "Set-Cookie": "xora_gg_ticket=" + ticketToken + "; Max-Age=34560000; Path=/; Secure; HttpOnly; SameSite=Lax" } });
+      await db.prepare(
+        "INSERT INTO gg_reports(report_id,rtdb_key,click_id,reporter,creator_id,created_at) VALUES (?,?,?,?,?,?)",
+      ).bind(ticketId, env.XORATV_SUPPORT_STORE === "d1" ? null : ticketId, clickId, reporterHash, visitorUserId, now).run();
+
+      if (visitorUserId) {
+        const notifications = [
+          {
+            id: "notif_gg_report_24h_" + ticketId,
+            user_id: visitorUserId,
+            actor_id: "xora_system",
+            kind: "system",
+            post_id: null,
+            read: false,
+            created_at: now,
+            message: "Xora has received your report. Our team will get back to you within 24 hours.",
+          },
+          {
+            id: "notif_gg_report_agent_" + ticketId,
+            user_id: visitorUserId,
+            actor_id: "xora_system",
+            kind: "system",
+            post_id: null,
+            read: false,
+            created_at: now,
+            message: "If a physical XoraTV agent is with you, the agent can help resolve the issue with you directly.",
+          },
+        ];
+        for (const notification of notifications) {
+          try {
+            await queryRtdb(
+              "notifications/" + encodeURIComponent(visitorUserId) + "/" + notification.id,
+              { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(notification) },
+            );
+          } catch (notificationError) {
+            console.warn("[GoldenGoose] report notification could not be delivered", String(notificationError));
+          }
+        }
+      }
+      return json({ ok: true, ticketId });
     }
 
     if (path.startsWith("/api/gg/clicks/") && request.method === "GET") {
@@ -1849,13 +1809,12 @@ export async function handleGoldenGooseRoute(
       const recovery = await clickRecoveryMetadata(request, env);
       try {
         await db.prepare(
-          "INSERT INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,is_share_seed,currency,entry_type,user_agent,referrer,country,share_seed_id,ip_hash,ip_prefix_hash,ua_hash,asn,city,region,accept_language,visitor_user_id,recovery_code) VALUES (?,?,?, 'clicked','live',?,?,0,'USD',?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,is_share_seed,currency,entry_type,user_agent,referrer,country,share_seed_id,ip_hash,ip_prefix_hash,ua_hash,asn,city,region,accept_language,visitor_user_id) VALUES (?,?,?, 'clicked','live',?,?,0,'USD',?,?,?,?,?,?,?,?,?,?,?,?,?)",
         ).bind(
           clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id,
           entry.entryType, entry.userAgent, entry.referrer, entry.country, shareId,
           recovery.ipHash, recovery.prefixHash, recovery.uaHash, recovery.asn,
           recovery.city, recovery.region, recovery.acceptLanguage, recovery.visitorUserId,
-          recovery.recoveryCode,
         ).run();
       } catch (captureError) {
         console.warn("[GoldenGoose] recovery capture insert fell back to the legacy click statement", String(captureError));
@@ -1867,14 +1826,32 @@ export async function handleGoldenGooseRoute(
           entry.entryType, entry.userAgent, entry.referrer, entry.country, shareId,
         ).run();
       }
+      if (recovery.visitorUserId) {
+        const notification = {
+          id: "notif_gg_click_" + clickId,
+          user_id: recovery.visitorUserId,
+          actor_id: "xora_system",
+          kind: "system",
+          post_id: null,
+          read: false,
+          created_at: new Date().toISOString(),
+          message: "Your Golden Goose click ID is " + clickId + ". Keep it if you need to report a subscription issue.",
+        };
+        try {
+          await queryRtdb(
+            "notifications/" + encodeURIComponent(recovery.visitorUserId) + "/" + notification.id,
+            { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(notification) },
+          );
+        } catch (notificationError) {
+          console.warn("[GoldenGoose] click ID notification could not be delivered", String(notificationError));
+        }
+      }
       const offerUrl = buildGoldenGooseDestination(share.campaign_id, clickId, share.prize_id);
       if (direct) {
-        const visitorCookie = clean(env.GG_CONTEXT_SECRET, 512) ? await visitorCookieHeader(request, clean(env.GG_CONTEXT_SECRET, 512), clickId) : "";
         return new Response(null, {
           status: 302,
           headers: {
             Location: offerUrl.toString(),
-            ...(visitorCookie ? { "Set-Cookie": visitorCookie } : {}),
             "Cache-Control": "no-store, no-cache, must-revalidate",
             "Referrer-Policy": "strict-origin-when-cross-origin",
           },
@@ -1883,12 +1860,10 @@ export async function handleGoldenGooseRoute(
       const handoffUrl = new URL("/gg/go/" + clickId, url.origin);
       handoffUrl.searchParams.set("p1", clickId);
       handoffUrl.searchParams.set("p2", share.prize_id);
-      const visitorCookie = await visitorCookieHeader(request, clean(env.GG_CONTEXT_SECRET, 512), clickId);
       return new Response(null, {
         status: 302,
         headers: {
           Location: handoffUrl.toString(),
-          "Set-Cookie": visitorCookie,
           "Cache-Control": "no-store, no-cache, must-revalidate",
           "Referrer-Policy": "strict-origin-when-cross-origin",
         },
@@ -1934,12 +1909,6 @@ export async function handleGoldenGooseRoute(
           headers: { "Cache-Control": "no-store" },
         });
       }
-      const recoveryRow = await db.prepare("SELECT recovery_code FROM gg_clicks WHERE click_id=? LIMIT 1")
-        .bind(clickId).first<{ recovery_code: string | null }>().catch(() => null);
-      const rawRecovery = String(recoveryRow?.recovery_code || "");
-      const recoveryDisplay = rawRecovery.length === 8
-        ? rawRecovery.slice(0,4) + "-" + rawRecovery.slice(4)
-        : "";
       // Build the tracked partner destination server-side. URLSearchParams encodes
       // attribution values, and the JSON string is escaped before entering inline JS.
       const offerUrl = buildGoldenGooseDestination(
@@ -1960,7 +1929,7 @@ export async function handleGoldenGooseRoute(
         .replace(/&/g, "\\u0026")
         .replace(/\u2028/g, "\\u2028")
         .replace(/\u2029/g, "\\u2029");
-      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Continue to Golden Goose offer</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fbf7ef;color:#35251e;font:15px system-ui,sans-serif}.card{max-width:360px;margin:24px;padding:28px;border:1px solid #eadfd2;border-radius:22px;background:#fffdf9;text-align:center;box-shadow:0 12px 36px #35251e12}p{color:#78675d;line-height:1.6}a{display:inline-block;margin-top:12px;padding:12px 20px;border-radius:999px;background:#a94f35;color:#fff;text-decoration:none;font-weight:600}.reference{font-weight:700;letter-spacing:.12em;color:#35251e}</style></head><body><main class="card"><strong>Tap anywhere to continue to your offer</strong><p id="status">Tap once to open Golden Goose. If automatic navigation is blocked, use the button below.</p>${recoveryDisplay ? `<p>Your support reference<br><span class="reference">${recoveryDisplay}</span></p>` : ""}<a id="manual-offer" href="${escapeHtmlAttribute(finalUrl)}">Open offer</a><p><a href="/subscription-help" style="background:transparent;color:#a94f35;padding:6px 0">Already subscribed? Check your status</a></p></main><script>(function(){var offerUrl=${inlineUrl};var status=document.getElementById('status');var opened=false;function showError(){status.textContent='The offer could not be loaded. Please try again later.';}function continueToOffer(event){if(opened)return;opened=true;event.preventDefault();event.stopPropagation();try{window.top.location.href=offerUrl;}catch(error){try{window.location.href=offerUrl;}catch(fallbackError){showError();}}}window.addEventListener('error',showError);if(!/YaBrowser/i.test(navigator.userAgent||'')){window.addEventListener('click',continueToOffer);window.addEventListener('touchstart',continueToOffer,{passive:false});}})();</script></body></html>`;
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Continue to Golden Goose offer</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fbf7ef;color:#35251e;font:15px system-ui,sans-serif}.card{max-width:380px;margin:24px;padding:28px;border:1px solid #eadfd2;border-radius:22px;background:#fffdf9;text-align:center;box-shadow:0 12px 36px #35251e12}p{color:#78675d;line-height:1.6}a,.copy{display:inline-block;margin-top:12px;padding:12px 20px;border:0;border-radius:999px;background:#a94f35;color:#fff;text-decoration:none;font-weight:600}.copy{background:#f3e6dc;color:#8c4b34;cursor:pointer}.reference{display:block;margin-top:8px;padding:10px;border-radius:10px;background:#f7eee6;font-weight:700;letter-spacing:.08em;color:#35251e;overflow-wrap:anywhere;font-size:12px}</style></head><body><main class="card"><strong>Tap anywhere to continue to your offer</strong><p id="status">Your click ID is shown below. Keep it if you need help with this visit.</p><p><span class="reference" id="click-reference">${clickId}</span><button class="copy" id="copy-reference" type="button">Copy click ID</button></p><a id="manual-offer" href="${escapeHtmlAttribute(finalUrl)}">Open offer</a><p><a href="/subscription-help" style="background:transparent;color:#a94f35;padding:6px 0">Already subscribed? Check your status</a></p></main><script>(function(){var offerUrl=${inlineUrl};var status=document.getElementById('status');var opened=false;var copyButton=document.getElementById('copy-reference');copyButton.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();navigator.clipboard.writeText('${clickId}').then(function(){status.textContent='Click ID copied. Keep it for your report.';}).catch(function(){status.textContent='Select the click ID above to copy it.';});});function showError(){status.textContent='The offer could not be loaded. Please try again later.';}function continueToOffer(event){if(opened||(event.target instanceof Element&&event.target.closest('#copy-reference')))return;opened=true;event.preventDefault();event.stopPropagation();try{window.top.location.href=offerUrl;}catch(error){try{window.location.href=offerUrl;}catch(fallbackError){showError();}}}window.addEventListener('error',showError);if(!/YaBrowser/i.test(navigator.userAgent||'')){window.addEventListener('click',continueToOffer);window.addEventListener('touchstart',continueToOffer,{passive:false});}})();</script></body></html>`;
       return new Response(html, {
         status: 200,
         headers: {
