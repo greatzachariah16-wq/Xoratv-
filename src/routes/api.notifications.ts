@@ -16,9 +16,13 @@ export const Route = createFileRoute("/api/notifications")({
         if (!checkFirebaseAdminStatus().hasServiceAccount)
           return json({ ok: false, error: "Notification storage is not configured." }, 503);
         try {
-          const raw = await queryRtdb(`notifications/${safeKey(userId)}`) as Record<string, Record<string, unknown>> | null;
-          const notifications = Object.values(raw || {});
-          return json({ ok: true, notifications });
+          const uid = safeKey(userId);
+          const [raw, state] = await Promise.all([
+            queryRtdb(`notifications/${uid}`) as Promise<Record<string, Record<string, unknown>> | null>,
+            queryRtdb(`notificationState/${uid}`) as Promise<Record<string, { read?: boolean; deleted?: boolean }> | null>,
+          ]);
+          const notifications = Object.values(raw || {}).filter((item) => !state?.[safeKey(String(item.id || ""))]?.deleted);
+          return json({ ok: true, notifications, state: state || {} });
         } catch (error) {
           console.error("[Notifications API] Read failed:", error instanceof Error ? error.message : "unknown");
           return json({ ok: false, error: "Could not load notifications." }, 503);
@@ -29,10 +33,23 @@ export const Route = createFileRoute("/api/notifications")({
         if (!userId) return json({ ok: false, error: "Sign in to update notifications." }, 401);
         if (!checkFirebaseAdminStatus().hasServiceAccount)
           return json({ ok: false, error: "Notification storage is not configured." }, 503);
-        const raw = await queryRtdb(`notifications/${safeKey(userId)}`) as Record<string, Record<string, unknown>> | null;
-        const patch: Record<string, unknown> = {};
-        for (const id of Object.keys(raw || {})) patch[`notifications/${safeKey(userId)}/${safeKey(id)}/read`] = true;
+        const body = await request.json().catch(() => ({})) as { ids?: unknown };
+        const uid = safeKey(userId);
         try {
+          const [raw, existingState] = await Promise.all([
+            queryRtdb(`notifications/${uid}`) as Promise<Record<string, Record<string, unknown>> | null>,
+            queryRtdb(`notificationState/${uid}`) as Promise<Record<string, { read?: boolean; deleted?: boolean }> | null>,
+          ]);
+          const patch: Record<string, unknown> = {};
+          for (const [key, item] of Object.entries(raw || {})) {
+            if (!existingState?.[safeKey(String(item.id || key))]?.deleted)
+              patch[`notifications/${uid}/${safeKey(key)}/read`] = true;
+          }
+          const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === "string" && id.length <= 200) : [];
+          for (const id of ids) {
+            if (existingState?.[safeKey(id)]?.deleted) continue;
+            patch[`notificationState/${uid}/${safeKey(id)}/read`] = true;
+          }
           if (Object.keys(patch).length) await writeFirebaseAdmin("", patch, "PATCH");
           return json({ ok: true, markedRead: Object.keys(patch).length });
         } catch (error) {
@@ -49,7 +66,10 @@ export const Route = createFileRoute("/api/notifications")({
         const id = typeof body?.id === "string" ? body.id.trim() : "";
         if (!id || id.length > 200) return json({ ok: false, error: "Invalid notification ID." }, 400);
         try {
-          await writeFirebaseAdmin(`notifications/${safeKey(userId)}/${safeKey(id)}`, null, "DELETE");
+          const uid = safeKey(userId);
+          await writeFirebaseAdmin(`notificationState/${uid}/${safeKey(id)}`, {
+            deleted: true, deleted_at: new Date().toISOString(),
+          }, "PUT");
           return json({ ok: true });
         } catch (error) {
           console.error("[Notifications API] Delete failed:", error instanceof Error ? error.message : "unknown");
