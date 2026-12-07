@@ -11,6 +11,7 @@ interface D1Statement {
 }
 interface D1Database {
   prepare(sql: string): D1Statement;
+  batch<T = unknown>(statements: D1Statement[]): Promise<T[]>;
 }
 interface GoldenGooseEnv {
   XORATV_XSERIES_DB?: D1Database;
@@ -1235,6 +1236,65 @@ export async function handleGoldenGooseRoute(
           active: row.is_active === 1,
         })),
       });
+    }
+
+    if (path.startsWith("/api/gg/admin/earnings/") && request.method === "POST") {
+      if (!verifyAdminSession(request).valid)
+        return json({ ok: false, error: "Admin access is required." }, 401);
+      const clickId = clean(decodeURIComponent(path.slice("/api/gg/admin/earnings/".length)), 64).toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(clickId))
+        return json({ ok: false, error: "A valid click ID is required." }, 400);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const action = clean(body.action, 24);
+      const reason = clean(body.reason, 500);
+      const note = clean(body.note, 2000);
+      const click = await db.prepare("SELECT click_id,creator_id,status,payout_minor,currency,released_minor,hold_flag,forfeited_at,review_flag FROM gg_clicks WHERE click_id=? LIMIT 1")
+        .bind(clickId).first<Record<string, unknown>>();
+      if (!click) return json({ ok: false, error: "Click not found." }, 404);
+      const total = click.status === "converted" && click.currency === "USD"
+        ? Math.max(0, Math.round(Number(click.payout_minor || 0) * 0.25)) : 0;
+      const released = Math.max(0, Number(click.released_minor || 0));
+      const remaining = Math.max(0, total - released);
+      let update: D1Statement | null = null;
+      let amount = 0;
+      if (action === "release") {
+        amount = body.amountMinor == null ? remaining : Math.floor(Number(body.amountMinor));
+        if (click.status !== "converted" || click.forfeited_at || click.hold_flag === 1 || click.review_flag || amount <= 0 || amount > remaining)
+          return json({ ok: false, error: "This amount is not eligible for release." }, 409);
+        update = db.prepare("UPDATE gg_clicks SET released_minor=COALESCE(released_minor,0)+? WHERE click_id=? AND status='converted' AND hold_flag=0 AND forfeited_at IS NULL AND COALESCE(review_flag,'')='' AND COALESCE(released_minor,0)+? <= ROUND(COALESCE(payout_minor,0)*0.25)")
+          .bind(amount, clickId, amount);
+      } else if (action === "hold" || action === "unhold") {
+        if (!reason) return json({ ok: false, error: "A reason is required." }, 400);
+        update = action === "hold"
+          ? db.prepare("UPDATE gg_clicks SET hold_flag=1,hold_reason=? WHERE click_id=? AND status='converted' AND forfeited_at IS NULL").bind(reason, clickId)
+          : db.prepare("UPDATE gg_clicks SET hold_flag=0,hold_reason=NULL WHERE click_id=? AND hold_flag=1").bind(clickId);
+      } else if (action === "forfeit") {
+        if (!reason) return json({ ok: false, error: "A reason is required." }, 400);
+        amount = remaining;
+        if (amount <= 0 || click.status !== "converted" || click.forfeited_at)
+          return json({ ok: false, error: "There is no unreleased eligible amount to forfeit." }, 409);
+        update = db.prepare("UPDATE gg_clicks SET forfeited_at=CURRENT_TIMESTAMP,forfeit_reason=? WHERE click_id=? AND COALESCE(released_minor,0)=? AND forfeited_at IS NULL").bind(reason, clickId, released);
+      } else if (action === "reverse") {
+        if (!reason) return json({ ok: false, error: "A reason is required." }, 400);
+        amount = Math.floor(Number(body.amountMinor));
+        if (amount <= 0 || amount > released) return json({ ok: false, error: "Reverse amount must be within the released balance." }, 400);
+        update = db.prepare("UPDATE gg_clicks SET released_minor=COALESCE(released_minor,0)-? WHERE click_id=? AND COALESCE(released_minor,0)>=?").bind(amount, clickId, amount);
+      } else if (action === "note") {
+        if (!note) return json({ ok: false, error: "A note is required." }, 400);
+      } else {
+        return json({ ok: false, error: "Unsupported earnings action." }, 400);
+      }
+      const actionId = crypto.randomUUID();
+      const statements: D1Statement[] = [];
+      if (update) statements.push(update);
+      statements.push(db.prepare("INSERT INTO gg_admin_actions(action_id,click_id,creator_id,action,amount_minor,reason,note,admin_id) SELECT ?,?,?,?,?,?,?,? WHERE ?='note' OR changes()>0")
+        .bind(actionId, clickId, String(click.creator_id || ""), action, amount || null, reason || null, note || null, "admin", action));
+      try {
+        await db.batch(statements);
+      } catch {
+        return json({ ok: false, error: "The action could not be saved. No success was recorded." }, 409);
+      }
+      return json({ ok: true, action, clickId, amountMinor: amount });
     }
 
     if (path === "/api/gg/admin/offers" && request.method === "GET") {
