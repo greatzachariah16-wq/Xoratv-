@@ -693,6 +693,8 @@ export function notificationsQuery(userId: string | null | undefined) {
       // Golden Goose click IDs are read from the same D1 click ledger that
       // mints them. This avoids losing the visitor alert when an RTDB write
       // is unavailable or its server credentials are misconfigured.
+      const viewingNotificationsPage =
+        typeof window !== "undefined" && window.location.pathname === "/notifications";
       let persistedNotifications: NotificationRow[] = [];
       try {
         const response = await fetch("/api/gg/notifications", {
@@ -707,7 +709,11 @@ export function notificationsQuery(userId: string | null | undefined) {
           if (result.ok && Array.isArray(result.notifications)) {
             persistedNotifications = result.notifications
               .filter((notification) => notification.user_id === userId)
-              .map((notification) => ({ ...notification, actor: null }));
+              .map((notification) => ({
+                ...notification,
+                read: viewingNotificationsPage ? true : notification.read,
+                actor: null,
+              }));
           }
         } else if (response.status !== 401) {
           console.warn("[GoldenGoose] Could not load click ID notifications:", response.status);
