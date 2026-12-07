@@ -60,7 +60,7 @@ jobs:
           npm run cf:build
       - name: Preview Cloudflare Worker and test routes
         run: |
-          printf 'GG_CONTEXT_SECRET=golden-goose-smoke-context-secret\n' > .dev.vars
+          printf 'XORATV_SMOKE_TEST=1\nGG_CONTEXT_SECRET=golden-goose-smoke-context-secret\n' > .dev.vars
           npm run cf:preview -- --host 127.0.0.1 --port 8787 > /tmp/xoratv-cf-preview.log 2>&1 &
           PREVIEW_PID=$!
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
