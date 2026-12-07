@@ -3347,10 +3347,11 @@ export async function getAdminCommerceOverview() {
     dataOrders: Object.values((dataOrders || {}) as Record<string, unknown>),
     courseOrders: Object.values((courseOrders || {}) as Record<string, unknown>),
     // D10: historical RTDB Golden Goose rows are abandoned and never enter generic totals.
-    commissions: Object.values((commissions || {}) as Record<string, any>).filter(
-      (item) => item?.source !== "golden-goose" && item?.partner !== "golden-goose" &&
-        !String(item?.id || "").startsWith("golden_goose_"),
-    ),
+    commissions: Object.values((commissions || {}) as Record<string, unknown>).filter((item) => {
+      const record = item && typeof item === "object" ? item as Record<string, unknown> : {};
+      return record.source !== "golden-goose" && record.partner !== "golden-goose" &&
+        !String(record.id || "").startsWith("golden_goose_");
+    }),
     payoutDetails: Object.values((payouts || {}) as Record<string, unknown>),
   };
 }
