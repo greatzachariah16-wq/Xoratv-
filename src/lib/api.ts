@@ -27,7 +27,6 @@ import {
   toggleFollowRtdb,
   recordPostViewRtdb,
   incrementPostShareRtdb,
-  addNotificationForUser,
   getDiscoveryRunsFromRtdb,
   recordDiscoveryRun,
 } from "@/integrations/firebase/rtdb";
@@ -687,71 +686,59 @@ export function notificationsQuery(userId: string | null | undefined) {
     enabled: Boolean(userId),
     queryFn: async (): Promise<NotificationRow[]> => {
       if (!userId) return [];
-
-      let persistedNotifications: NotificationRow[] = [];
       let notificationState: Record<string, { read?: boolean; deleted?: boolean }> = {};
       let regularNotifications: NotificationRow[] = [];
+      let goldenGooseNotifications: NotificationRow[] = [];
 
-      try {
-        const response = await fetch("/api/notifications", {
-          credentials: "same-origin",
-          cache: "no-store",
+      const response = await fetch("/api/notifications", {
+        credentials: "same-origin", cache: "no-store",
+      });
+      const result = await response.json().catch(() => null) as {
+        ok?: boolean; notifications?: NotificationRecord[];
+        state?: Record<string, { read?: boolean; deleted?: boolean }>; error?: string;
+      } | null;
+      if (!response.ok || !result?.ok) throw new Error(result?.error || "Could not load notifications.");
+      notificationState = result.state || {};
+      regularNotifications = (result.notifications || [])
+        .filter((n) => !notificationState[n.id]?.deleted)
+        .map((n) => {
+          const actor = n.actor_id === "xora_support_admin"
+            ? { id: "xora_support_admin", username: "xora_support", display_name: "Xora Support Team", avatar_url: null }
+            : localProfiles.find((p) => p.id === n.actor_id);
+          return {
+            ...n,
+            read: Boolean(n.read || notificationState[n.id]?.read),
+            actor: actor ? {
+              id: actor.id, username: actor.username,
+              display_name: actor.display_name, avatar_url: actor.avatar_url,
+            } : null,
+          };
         });
-        const result = await response.json().catch(() => null) as {
-          ok?: boolean;
-          notifications?: NotificationRecord[];
-          state?: Record<string, { read?: boolean; deleted?: boolean }>;
-        } | null;
-        if (response.ok && result?.ok) {
-          notificationState = result.state || {};
-          regularNotifications = (result.notifications || [])
-            .filter((n) => !notificationState[n.id]?.deleted)
-            .map((n) => {
-              const actor = n.actor_id === "xora_support_admin"
-                ? { id: "xora_support_admin", username: "xora_support", display_name: "Xora Support Team", avatar_url: null }
-                : localProfiles.find((p) => p.id === n.actor_id);
-              return {
-                ...n,
-                read: Boolean(n.read || notificationState[n.id]?.read || viewingNotificationsPage),
-                actor: actor ? {
-                  id: actor.id, username: actor.username,
-                  display_name: actor.display_name, avatar_url: actor.avatar_url,
-                } : null,
-              };
-            });
-        } else if (response.status !== 401) {
-          console.warn("[Notifications] Could not load persisted notifications:", response.status);
-        }
-      } catch (err) {
-        console.warn("[Notifications] Server notification query note:", err);
-      }
 
+      // Golden Goose click notifications continue to come from their existing endpoint.
+      // Read/delete state is stored separately in Supabase by /api/notifications.
       try {
-        const response = await fetch("/api/gg/notifications", {
-          credentials: "same-origin",
-          cache: "no-store",
+        const ggResponse = await fetch("/api/gg/notifications", {
+          credentials: "same-origin", cache: "no-store",
         });
-        if (response.ok) {
-          const result = await response.json() as { ok?: boolean; notifications?: NotificationRecord[] };
-          if (result.ok && Array.isArray(result.notifications)) {
-            persistedNotifications = result.notifications
+        if (ggResponse.ok) {
+          const ggResult = await ggResponse.json() as { ok?: boolean; notifications?: NotificationRecord[] };
+          if (ggResult.ok && Array.isArray(ggResult.notifications)) {
+            goldenGooseNotifications = ggResult.notifications
               .filter((n) => n.user_id === userId && !notificationState[n.id]?.deleted)
               .map((n) => ({
                 ...n,
-                read: Boolean(notificationState[n.id]?.read || viewingNotificationsPage),
+                read: Boolean(n.read || notificationState[n.id]?.read),
                 actor: null,
               }));
           }
         }
-      } catch (err) {
-        console.warn("[GoldenGoose] Click ID notification query note:", err);
+      } catch (error) {
+        console.warn("[GoldenGoose] Notification read failed:", error);
       }
 
-      const localFallback = regularNotifications.length || persistedNotifications.length
-        ? []
-        : localNotifications.filter((n) => n.user_id === userId || n.user_id === "demo-user");
       const unique = new Map<string, NotificationRow>();
-      for (const notification of [...regularNotifications, ...persistedNotifications, ...localFallback]) {
+      for (const notification of [...regularNotifications, ...goldenGooseNotifications]) {
         if (!notificationState[notification.id]?.deleted) unique.set(notification.id, notification);
       }
       return [...unique.values()].sort(
