@@ -41,7 +41,7 @@ export const Route = createFileRoute("/api/notifications")({
         if (!ids.length) return json({ ok: true, markedRead: 0 });
         try {
           const rows = ids.map((notification_id) => ({
-            user_id: userId, notification_id, read: true, updated_at: new Date().toISOString(),
+            user_id: userId, notification_id, read: true, deleted: false, updated_at: new Date().toISOString(),
           }));
           await supabaseRest("xora_notification_state?on_conflict=user_id,notification_id", {
             method: "POST",
@@ -68,7 +68,7 @@ export const Route = createFileRoute("/api/notifications")({
             method: "POST",
             headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
             body: JSON.stringify({
-              user_id: userId, notification_id: id, deleted: true, updated_at: new Date().toISOString(),
+              user_id: userId, notification_id: id, read: true, deleted: true, updated_at: new Date().toISOString(),
             }),
           });
           return json({ ok: true });
