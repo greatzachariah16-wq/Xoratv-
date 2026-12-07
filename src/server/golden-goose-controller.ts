@@ -1020,6 +1020,30 @@ export async function handleGoldenGooseRoute(
       });
     }
 
+    if (path === "/api/gg/notifications" && request.method === "GET") {
+      const visitorUserId = await getAuthenticatedUserId(request);
+      if (!visitorUserId)
+        return json({ ok: false, error: "Sign in to view your notifications." }, 401);
+      const rows = await db.prepare(
+        "SELECT c.click_id,c.offer_key,c.created_at,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.visitor_user_id=? AND c.is_share_seed=0 ORDER BY c.created_at DESC LIMIT 50",
+      ).bind(visitorUserId).all<Record<string, unknown>>();
+      const notifications = rows.results.map((row) => {
+        const clickId = clean(row.click_id, 64).toLowerCase();
+        const offerTitle = clean(row.offer_title, 160) || clean(row.offer_key, 80) || "Golden Goose offer";
+        return {
+          id: "notif_gg_click_" + clickId,
+          user_id: visitorUserId,
+          actor_id: "xora_system",
+          kind: "system",
+          post_id: null,
+          read: false,
+          created_at: toIsoUtc(String(row.created_at || "")) || new Date().toISOString(),
+          message: "Your Golden Goose click ID is " + clickId + ". Offer: " + offerTitle + ". Keep it if you need to report a subscription issue.",
+        };
+      }).filter((notification) => /^[a-f0-9]{32}$/.test(notification.id.slice("notif_gg_click_".length)));
+      return json({ ok: true, notifications });
+    }
+
     if (path === "/api/gg/reports" && request.method === "POST") {
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       if (clean(body.website, 120)) return json({ ok: true, ticketId: null });
@@ -1825,6 +1849,15 @@ export async function handleGoldenGooseRoute(
           clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id,
           entry.entryType, entry.userAgent, entry.referrer, entry.country, shareId,
         ).run();
+      }
+      // Preserve account ownership even when the optional visitor-metadata insert
+      // falls back to the legacy click insert.
+      if (clickMetadata.visitorUserId) {
+        await db.prepare(
+          "UPDATE gg_clicks SET visitor_user_id = ? WHERE click_id = ? AND is_share_seed = 0",
+        ).bind(clickMetadata.visitorUserId, clickId).run().catch((ownershipError) => {
+          console.error("[GoldenGoose] Could not attach visitor account to click ID", String(ownershipError));
+        });
       }
       if (clickMetadata.visitorUserId) {
         const notification = {

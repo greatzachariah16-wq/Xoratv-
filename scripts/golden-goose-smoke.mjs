@@ -219,6 +219,8 @@ const adminActivityUnauth = await request("/api/gg/admin/activity");
 assert(adminActivityUnauth.status === 401, "Admin activity must require an authenticated admin");
 const clickDetailUnauth = await request("/api/gg/clicks/" + mintedClickIds[0]);
 assert(clickDetailUnauth.status === 401, "Click detail must require creator or admin authentication");
+const clickNotificationsUnauth = await request("/api/gg/notifications");
+assert(clickNotificationsUnauth.status === 401, "Golden Goose click ID notifications must require the visitor's authenticated account");
 
 const revokedShare = await request("/gg/direct/" + revokedShareId, { redirect: "manual" });
 assert(revokedShare.status === 410, "Revoked reusable share link should return 410");

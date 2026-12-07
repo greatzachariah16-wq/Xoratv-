@@ -77,6 +77,7 @@ const usd = (minor: number) =>
   });
 export function GoldenGoosePanel() {
   const [offerKey, setOfferKey] = useState("");
+  const [shareUrl, setShareUrl] = useState("");
   const [directUrl, setDirectUrl] = useState("");
   const [busy, setBusy] = useState("");
   const [revokeTarget, setRevokeTarget] = useState("");
@@ -103,6 +104,7 @@ export function GoldenGoosePanel() {
   async function createLink() {
     setBusy("create");
     setNotice("");
+    setShareUrl("");
     setDirectUrl("");
     try {
       const key = offerKey || activeOffers[0]?.offerKey || "";
@@ -111,9 +113,10 @@ export function GoldenGoosePanel() {
         "/api/gg/click",
         { method: "POST", body: JSON.stringify({ offerKey: key }) },
       );
+      setShareUrl(result.redirectUrl);
       setDirectUrl(result.directOfferUrl);
       setOpenLinkToken(result.shareId);
-      setNotice("Your reusable offer link is ready. Open its card below to copy it again.");
+      setNotice("Links ready. Choose the share-page link or the direct offer link. Every visitor receives a unique P1 click ID.");
       await refetch();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Could not create the affiliate link.");
@@ -319,6 +322,20 @@ export function GoldenGoosePanel() {
               {busy === "create" ? "Building link…" : "Create link"}
               <ArrowUpRight className="size-4" />
             </ActionButton>
+            {shareUrl && directUrl ? (
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <div className="min-w-0 rounded-2xl border border-[#e8d9cd] bg-[#fffdf9] p-3">
+                  <b className="text-xs text-[#49372d]">XoraTV share page</b>
+                  <code className="mt-2 block break-all text-[11px] leading-5 text-[#806e62]">{shareUrl}</code>
+                  <CopyButton value={shareUrl} label="Copy share-page link" className="mt-3 w-full justify-center" />
+                </div>
+                <div className="min-w-0 rounded-2xl border border-[#e8d9cd] bg-[#fffdf9] p-3">
+                  <b className="text-xs text-[#49372d]">Direct offer link</b>
+                  <code className="mt-2 block break-all text-[11px] leading-5 text-[#806e62]">{directUrl}</code>
+                  <CopyButton value={directUrl} label="Copy direct offer link" className="mt-3 w-full justify-center" />
+                </div>
+              </div>
+            ) : null}
             {notice ? (
               <p
                 role="status"
