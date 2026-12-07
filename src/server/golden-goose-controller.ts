@@ -1,4 +1,5 @@
 import { getAuthenticatedUserId } from "./session-auth";
+import { getCreatorGoldenGooseBalance } from "./golden-goose-earnings";
 import { verifyAdminSession } from "./admin-auth";
 import { getLocalStore, queryRtdb } from "./xseries-service-account";
 
@@ -1593,6 +1594,7 @@ export async function handleGoldenGooseRoute(
     if (path === "/api/gg/creator-stats" && request.method === "GET") {
       const creatorId = await getAuthenticatedUserId(request);
       if (!creatorId) return json({ ok: false, error: "Sign in to view promotion activity." }, 401);
+      const earningsBalance = await getCreatorGoldenGooseBalance(db, creatorId);
       const summary = await db
         .prepare(
           `SELECT
@@ -1676,8 +1678,10 @@ export async function handleGoldenGooseRoute(
           verifiedConversions: summary?.conversions || 0,
           verifiedPayoutMinor: summary?.verified_payout_minor || 0,
           creatorCommissionPercent: 25,
-          payableCommissionMinor: summary?.creator_commission_minor || 0,
-          creatorCommissionMinor: summary?.creator_commission_minor || 0,
+          payableCommissionMinor: earningsBalance.availableMinor,
+          creatorCommissionMinor: earningsBalance.commissionTotalMinor,
+          pendingCommissionMinor: earningsBalance.pendingMinor,
+          onHoldCommissionMinor: earningsBalance.onHoldMinor,
         },
         recent: clicks.results,
         clicks: clicks.results,
