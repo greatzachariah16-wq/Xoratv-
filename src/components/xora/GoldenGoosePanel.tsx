@@ -316,7 +316,7 @@ export function GoldenGoosePanel() {
               ) : (
                 <Plus className="size-4" />
               )}
-              {busy === "create" ? "Building link…" : "Create affiliate link"}
+              {busy === "create" ? "Building link…" : "Create link"}
               <ArrowUpRight className="size-4" />
             </ActionButton>
             {notice ? (
