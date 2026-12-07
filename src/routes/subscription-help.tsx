@@ -139,7 +139,7 @@ function SubscriptionHelpPage() {
                   </div>
                   <div className="flex items-start gap-3 rounded-2xl border border-[#e8ddd3] bg-white p-4">
                     <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#a65337]" />
-                    <p className="text-sm leading-6 text-[#675449]">If a physical XoraTV agent is with you, the agent can resolve the issue with you directly.</p>
+                    <p className="text-sm leading-6 text-[#675449]">If a physical XoraTV agent is with you, they will work with you to resolve the issue.</p>
                   </div>
                 </div>
                 <button type="button" onClick={() => setTicketId("")} className="mt-7 self-start rounded-xl bg-[#a65337] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#8f472f]">Submit another report</button>
