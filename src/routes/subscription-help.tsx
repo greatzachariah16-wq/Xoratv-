@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, CheckCircle2, Clock3, ImagePlus, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { commerceFetch } from "@/lib/commerce";
@@ -80,16 +80,16 @@ function SubscriptionHelpPage() {
   }
 
   return (
-    <main className="min-h-dvh bg-[#f5eee7] text-[#392b24]">
+    <main className="min-h-dvh bg-[#fbf5ef] text-[#3d3029]">
       <div className="mx-auto flex min-h-dvh w-full max-w-[1440px] flex-col px-4 py-4 sm:px-7 sm:py-6 lg:px-10">
         <header className="flex items-center justify-between border-b border-[#e7d9ce] pb-4">
-          <a href="/" className="inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[#3d2e26]">
+          <Link to="/" className="inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[#3d2e26]">
             <span className="grid size-9 place-items-center rounded-xl bg-[#a65337] font-display text-lg text-white">X</span>
             Xora Care
-          </a>
-          <a href="/" className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#806e62] transition hover:bg-white/60 hover:text-[#49372d]">
+          </Link>
+          <Link to="/" className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#806e62] transition hover:bg-white/60 hover:text-[#49372d]">
             <ArrowLeft className="size-3.5" /> Back to Xora
-          </a>
+          </Link>
         </header>
 
         <div className="grid flex-1 items-center gap-7 py-7 lg:grid-cols-[.82fr_1.18fr] lg:gap-12 lg:py-10">
