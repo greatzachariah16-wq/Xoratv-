@@ -324,7 +324,7 @@ function ipPrefix(value: string): string | null {
   if (value.includes(":")) return value.split(":").slice(0, 3).join(":").replace(/:+$/, "") + "::/48";
   return null;
 }
-async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
+async function clickCaptureMetadata(request: Request, env: GoldenGooseEnv) {
   const cf = (request as Request & { cf?: { asn?: number; city?: string; region?: string } }).cf;
   // Wrangler config sets XORATV_SMOKE_TEST to "0" for production; an unset or "1" value is local smoke mode.
   const smokeMode = env.XORATV_SMOKE_TEST !== "0";
@@ -337,7 +337,7 @@ async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
   );
   const userAgent = clean(request.headers.get("user-agent"), 300);
   const secret = env.GG_CONTEXT_SECRET || (smokeMode ? "golden-goose-smoke-context-secret" : "");
-  if (smokeMode) console.log("[GoldenGoose] recovery capture smoke", { hasSecret: Boolean(secret), hasIp: Boolean(ip), hasUserAgent: Boolean(userAgent), smokeMode: env.XORATV_SMOKE_TEST });
+  if (smokeMode) console.log("[GoldenGoose] click capture smoke", { hasSecret: Boolean(secret), hasIp: Boolean(ip), hasUserAgent: Boolean(userAgent), smokeMode: env.XORATV_SMOKE_TEST });
   let ipHash: string | null = null, prefixHash: string | null = null, uaHash: string | null = null;
   if (secret && ip) {
     ipHash = (await hmacSha256Hex(secret, ip)).slice(0, 16);
@@ -1806,15 +1806,15 @@ export async function handleGoldenGooseRoute(
       // a fresh click ID on every visit so each visitor receives independent p1.
       const clickId = newClickId();
       const entry = clickEntryMetadata(request, direct ? "direct" : "share_page");
-      const recovery = await clickRecoveryMetadata(request, env);
+      const clickMetadata = await clickCaptureMetadata(request, env);
       try {
         await db.prepare(
           "INSERT INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,is_share_seed,currency,entry_type,user_agent,referrer,country,share_seed_id,ip_hash,ip_prefix_hash,ua_hash,asn,city,region,accept_language,visitor_user_id) VALUES (?,?,?, 'clicked','live',?,?,0,'USD',?,?,?,?,?,?,?,?,?,?,?,?,?)",
         ).bind(
           clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id,
           entry.entryType, entry.userAgent, entry.referrer, entry.country, shareId,
-          recovery.ipHash, recovery.prefixHash, recovery.uaHash, recovery.asn,
-          recovery.city, recovery.region, recovery.acceptLanguage, recovery.visitorUserId,
+          clickMetadata.ipHash, clickMetadata.prefixHash, clickMetadata.uaHash, clickMetadata.asn,
+          clickMetadata.city, clickMetadata.region, clickMetadata.acceptLanguage, clickMetadata.visitorUserId,
         ).run();
       } catch (captureError) {
         console.warn("[GoldenGoose] recovery capture insert fell back to the legacy click statement", String(captureError));
@@ -1826,10 +1826,10 @@ export async function handleGoldenGooseRoute(
           entry.entryType, entry.userAgent, entry.referrer, entry.country, shareId,
         ).run();
       }
-      if (recovery.visitorUserId) {
+      if (clickMetadata.visitorUserId) {
         const notification = {
           id: "notif_gg_click_" + clickId,
-          user_id: recovery.visitorUserId,
+          user_id: clickMetadata.visitorUserId,
           actor_id: "xora_system",
           kind: "system",
           post_id: null,
@@ -1839,7 +1839,7 @@ export async function handleGoldenGooseRoute(
         };
         try {
           await queryRtdb(
-            "notifications/" + encodeURIComponent(recovery.visitorUserId) + "/" + notification.id,
+            "notifications/" + encodeURIComponent(clickMetadata.visitorUserId) + "/" + notification.id,
             { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(notification) },
           );
         } catch (notificationError) {
