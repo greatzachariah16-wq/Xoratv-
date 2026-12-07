@@ -1,11 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getAuthenticatedUserId } from "@/server/session-auth";
-import { checkFirebaseAdminStatus, queryRtdb, writeFirebaseAdmin } from "@/server/xseries-service-account";
+import { supabaseRest } from "@/server/supabase-rest";
+
+type NotificationRow = {
+  id: string; user_id: string; actor_id: string | null; kind: string;
+  post_id: string | null; message: string | null; read: boolean; created_at: string;
+};
+type StateRow = { notification_id: string; read: boolean; deleted: boolean };
 
 const json = (body: unknown, status = 200) => Response.json(body, {
   status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
 });
-const safeKey = (value: string) => value.replace(/[.#$[\]/]/g, "_");
 
 export const Route = createFileRoute("/api/notifications")({
   server: {
@@ -13,16 +18,14 @@ export const Route = createFileRoute("/api/notifications")({
       GET: async ({ request }) => {
         const userId = await getAuthenticatedUserId(request).catch(() => null);
         if (!userId) return json({ ok: false, error: "Sign in to view notifications." }, 401);
-        if (!checkFirebaseAdminStatus().hasServiceAccount)
-          return json({ ok: false, error: "Notification storage is not configured." }, 503);
         try {
-          const uid = safeKey(userId);
-          const [raw, state] = await Promise.all([
-            queryRtdb(`notifications/${uid}`) as Promise<Record<string, Record<string, unknown>> | null>,
-            queryRtdb(`notificationState/${uid}`) as Promise<Record<string, { read?: boolean; deleted?: boolean }> | null>,
+          const [notifications, state] = await Promise.all([
+            supabaseRest<NotificationRow[]>(`xora_notifications?user_id=eq.${encodeURIComponent(userId)}&select=*&order=created_at.desc`),
+            supabaseRest<StateRow[]>(`xora_notification_state?user_id=eq.${encodeURIComponent(userId)}&select=notification_id,read,deleted`),
           ]);
-          const notifications = Object.values(raw || {}).filter((item) => !state?.[safeKey(String(item.id || ""))]?.deleted);
-          return json({ ok: true, notifications, state: state || {} });
+          const stateMap = Object.fromEntries((state || []).map((item) => [item.notification_id, item]));
+          const visible = (notifications || []).filter((item) => !stateMap[item.id]?.deleted);
+          return json({ ok: true, notifications: visible, state: stateMap });
         } catch (error) {
           console.error("[Notifications API] Read failed:", error instanceof Error ? error.message : "unknown");
           return json({ ok: false, error: "Could not load notifications." }, 503);
@@ -31,27 +34,24 @@ export const Route = createFileRoute("/api/notifications")({
       PATCH: async ({ request }) => {
         const userId = await getAuthenticatedUserId(request).catch(() => null);
         if (!userId) return json({ ok: false, error: "Sign in to update notifications." }, 401);
-        if (!checkFirebaseAdminStatus().hasServiceAccount)
-          return json({ ok: false, error: "Notification storage is not configured." }, 503);
         const body = await request.json().catch(() => ({})) as { ids?: unknown };
-        const uid = safeKey(userId);
+        const ids = Array.isArray(body.ids)
+          ? [...new Set(body.ids.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 200))]
+          : [];
+        if (!ids.length) return json({ ok: true, markedRead: 0 });
         try {
-          const [raw, existingState] = await Promise.all([
-            queryRtdb(`notifications/${uid}`) as Promise<Record<string, Record<string, unknown>> | null>,
-            queryRtdb(`notificationState/${uid}`) as Promise<Record<string, { read?: boolean; deleted?: boolean }> | null>,
-          ]);
-          const patch: Record<string, unknown> = {};
-          for (const [key, item] of Object.entries(raw || {})) {
-            if (!existingState?.[safeKey(String(item.id || key))]?.deleted)
-              patch[`notifications/${uid}/${safeKey(key)}/read`] = true;
-          }
-          const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === "string" && id.length <= 200) : [];
-          for (const id of ids) {
-            if (existingState?.[safeKey(id)]?.deleted) continue;
-            patch[`notificationState/${uid}/${safeKey(id)}/read`] = true;
-          }
-          if (Object.keys(patch).length) await writeFirebaseAdmin("", patch, "PATCH");
-          return json({ ok: true, markedRead: Object.keys(patch).length });
+          const rows = ids.map((notification_id) => ({
+            user_id: userId, notification_id, read: true, updated_at: new Date().toISOString(),
+          }));
+          await supabaseRest("xora_notification_state?on_conflict=user_id,notification_id", {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify(rows),
+          });
+          await supabaseRest(`xora_notifications?user_id=eq.${encodeURIComponent(userId)}&id=in.(${ids.map(encodeURIComponent).join(",")})`, {
+            method: "PATCH", body: JSON.stringify({ read: true }),
+          });
+          return json({ ok: true, markedRead: ids.length });
         } catch (error) {
           console.error("[Notifications API] Mark read failed:", error instanceof Error ? error.message : "unknown");
           return json({ ok: false, error: "Could not mark notifications as read." }, 503);
@@ -60,16 +60,17 @@ export const Route = createFileRoute("/api/notifications")({
       DELETE: async ({ request }) => {
         const userId = await getAuthenticatedUserId(request).catch(() => null);
         if (!userId) return json({ ok: false, error: "Sign in to delete notifications." }, 401);
-        if (!checkFirebaseAdminStatus().hasServiceAccount)
-          return json({ ok: false, error: "Notification storage is not configured." }, 503);
         const body = await request.json().catch(() => null) as { id?: unknown } | null;
         const id = typeof body?.id === "string" ? body.id.trim() : "";
         if (!id || id.length > 200) return json({ ok: false, error: "Invalid notification ID." }, 400);
         try {
-          const uid = safeKey(userId);
-          await writeFirebaseAdmin(`notificationState/${uid}/${safeKey(id)}`, {
-            deleted: true, deleted_at: new Date().toISOString(),
-          }, "PUT");
+          await supabaseRest("xora_notification_state?on_conflict=user_id,notification_id", {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({
+              user_id: userId, notification_id: id, deleted: true, updated_at: new Date().toISOString(),
+            }),
+          });
           return json({ ok: true });
         } catch (error) {
           console.error("[Notifications API] Delete failed:", error instanceof Error ? error.message : "unknown");
