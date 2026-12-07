@@ -688,8 +688,6 @@ export function notificationsQuery(userId: string | null | undefined) {
     queryFn: async (): Promise<NotificationRow[]> => {
       if (!userId) return [];
 
-      const viewingNotificationsPage =
-        typeof window !== "undefined" && window.location.pathname === "/notifications";
       let persistedNotifications: NotificationRow[] = [];
       let notificationState: Record<string, { read?: boolean; deleted?: boolean }> = {};
       let regularNotifications: NotificationRow[] = [];
