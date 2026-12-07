@@ -16,6 +16,7 @@ type CallbackRow = {
   requestId?: string | null;
   time: string;
   status: string;
+  diagnosticCode?: string | null;
   event: string | null;
   clickId: string | null;
   shortClickId: string;
@@ -567,6 +568,7 @@ export function GoldenGooseCallbackInspector({
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-semibold text-foreground">{row.kind === "click" ? "Click" : "Callback" + (row.event ? " · " + row.event : "")}</span>
                       <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold">{statusLabel(row.status)}</span>
+                      {mode === "admin" ? <span className="text-[10px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
                       {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">New</span> : null}
                     </span>
                     <span className="mt-1 block break-all whitespace-pre-wrap font-mono text-xs text-muted-foreground">{row.clickId ? String(row.clickId).match(/.{1,16}/g)?.join("\n") : row.partnerEventId || "No click ID"}</span>
