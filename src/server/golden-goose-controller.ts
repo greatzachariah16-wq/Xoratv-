@@ -14,6 +14,7 @@ interface D1Database {
 interface GoldenGooseEnv {
   XORATV_XSERIES_DB?: D1Database;
   XORATV_SMOKE_TEST?: string;
+  GG_CONTEXT_SECRET?: string;
 }
 
 const JSON_HEADERS = {
@@ -312,6 +313,47 @@ function clickEntryMetadata(request: Request, entryType: "direct" | "share_page"
   };
 }
 
+async function hmacSha256Hex(secret: string, value: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+function ipPrefix(value: string): string | null {
+  if (!value) return null;
+  if (value.includes(".")) {
+    const parts = value.split(".");
+    return parts.length === 4 ? parts.slice(0, 3).join(".") + ".0/24" : null;
+  }
+  if (value.includes(":")) return value.split(":").slice(0, 3).join(":") + "::/48";
+  return null;
+}
+function newRecoveryCode(): string {
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+}
+async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
+  const cf = (request as Request & { cf?: { asn?: number; city?: string; region?: string } }).cf;
+  const ip = clean(request.headers.get("cf-connecting-ip"), 64);
+  const userAgent = clean(request.headers.get("user-agent"), 300);
+  const secret = env.GG_CONTEXT_SECRET || (env.XORATV_SMOKE_TEST === "1" ? "golden-goose-smoke-context-secret" : "");
+  let ipHash: string | null = null, prefixHash: string | null = null, uaHash: string | null = null;
+  if (secret && ip) {
+    ipHash = (await hmacSha256Hex(secret, ip)).slice(0, 16);
+    const prefix = ipPrefix(ip);
+    prefixHash = prefix ? (await hmacSha256Hex(secret, prefix)).slice(0, 16) : null;
+  }
+  if (secret && userAgent) uaHash = (await hmacSha256Hex(secret, userAgent)).slice(0, 16);
+  let visitorUserId: string | null = null;
+  try { visitorUserId = await getAuthenticatedUserId(request); } catch { /* anonymous visitor */ }
+  return {
+    ipHash, prefixHash, uaHash, asn: cf?.asn ?? null,
+    city: clean(cf?.city, 100) || null,
+    region: clean(cf?.region, 100) || null,
+    acceptLanguage: clean(request.headers.get("accept-language"), 200) || null,
+    visitorUserId, recoveryCode: newRecoveryCode(),
+  };
+}
 type GoldenGooseClick = {
   click_id: string;
   creator_id: string;
@@ -546,16 +588,17 @@ async function receiveGoldenGoosePostback(
       return goldenGooseOk();
     }
     if (event === "unsubs") {
-      await db
-        .prepare("UPDATE gg_clicks SET status='cancelled' WHERE click_id=?")
-        .bind(click.click_id)
-        .run();
-      await finish(
-        "subscription_cancelled",
-        "Golden Goose reported a cancellation. No new commission was credited.",
-        "cancelled",
-        { p1, event, eventId, click, dedupeKey, normalized },
-      );
+      if (click.status === "converted") {
+        try {
+          await db.prepare("UPDATE gg_clicks SET review_flag='cancel_after_sale' WHERE click_id=?").bind(click.click_id).run();
+        } catch {
+          // Migration 0004 may not be applied yet; preserve the converted sale.
+        }
+        await finish("cancel_after_sale", "A cancellation arrived after a confirmed sale. The sale is preserved and flagged for review.", "converted", { p1, event, eventId, click, dedupeKey, normalized });
+      } else {
+        await db.prepare("UPDATE gg_clicks SET status='cancelled' WHERE click_id=?").bind(click.click_id).run();
+        await finish("subscription_cancelled", "Golden Goose reported a cancellation before a sale was confirmed.", "cancelled", { p1, event, eventId, click, dedupeKey, normalized });
+      }
       return goldenGooseOk();
     }
     if (!["redeem", "rebill", "approved"].includes(event)) {
@@ -577,19 +620,24 @@ async function receiveGoldenGoosePostback(
       return goldenGooseOk();
     }
     const payoutMinor = Math.round(profit * 100);
+    if (payoutMinor <= 0) {
+      try {
+        await db.prepare("UPDATE gg_clicks SET review_flag='zero_profit' WHERE click_id=?").bind(click.click_id).run();
+      } catch {
+        // Preserve the raw callback and 200 OK if migration 0004 is not installed.
+      }
+      await finish("zero_profit", "Golden Goose reported zero profit. This event was saved for review and is not a sale.", "needs_review", { p1, event, eventId, click, dedupeKey, normalized: { ...normalized, payoutMinor, currency: "USD" } });
+      return goldenGooseOk();
+    }
+    const accumulatedPayoutMinor = Math.max(0, Number(click.payout_minor || 0)) + payoutMinor;
     const commissionRecord = await upsertGoldenGooseCommission({
-      clickId: click.click_id,
-      creatorId: click.creator_id,
-      offerKey: click.offer_key,
-      amountMinor: Math.round(payoutMinor * 0.25),
+      clickId: click.click_id, creatorId: click.creator_id, offerKey: click.offer_key,
+      amountMinor: Math.round(accumulatedPayoutMinor * 0.25),
       smokeTest: env.XORATV_SMOKE_TEST === "1",
     });
-    await db
-      .prepare(
-        "UPDATE gg_clicks SET status='converted',converted_at=COALESCE(converted_at,CURRENT_TIMESTAMP),payout_minor=?,currency='USD' WHERE click_id=?",
-      )
-      .bind(payoutMinor, click.click_id)
-      .run();
+    await db.prepare(
+      "UPDATE gg_clicks SET status='converted',converted_at=COALESCE(converted_at,CURRENT_TIMESTAMP),payout_minor=COALESCE(payout_minor,0)+?,currency='USD' WHERE click_id=?",
+    ).bind(payoutMinor, click.click_id).run();
     await finish(
       "conversion_recorded",
       "Golden Goose confirmed a sale. USD profit and the creator's 25% commission were recorded.",
@@ -602,7 +650,8 @@ async function receiveGoldenGoosePostback(
         dedupeKey,
         normalized: {
           ...normalized,
-          payoutMinor,
+          payoutMinor: accumulatedPayoutMinor,
+          eventPayoutMinor: payoutMinor,
           creatorCommissionMinor: Math.round(Number(commissionRecord.amount || 0) * 100),
           currency: "USD",
         },
@@ -989,6 +1038,15 @@ export async function handleGoldenGooseRoute(
         if (detail) callbacks.push(detail);
       }
       const { user_agent, referrer, country, ...safeClick } = click;
+      const entryType = String(click.entry_type || "");
+      const shareSeedId = String(click.share_seed_id || "");
+      const clickRequestPath = entryType === "share_page" ? "/gg/share-page/" + shareSeedId : "/gg/direct/" + shareSeedId;
+      const clickRequestHeaders = {
+        ...(referrer ? { referer: String(referrer) } : {}),
+        ...(user_agent ? { "user-agent": String(user_agent) } : {}),
+        ...(admin && country ? { "cf-ipcountry": String(country) } : {}),
+      };
+      const clickResponseTarget = entryType === "share_page" ? "/gg/go/" + clickId : (click.campaign_id && click.prize_id ? buildGoldenGooseDestination(String(click.campaign_id), clickId, String(click.prize_id)).toString() : "");
       return json({
         ok: true,
         click: {
@@ -1003,6 +1061,10 @@ export async function handleGoldenGooseRoute(
           outboundUrl: click.campaign_id && click.prize_id
             ? buildGoldenGooseDestination(String(click.campaign_id), clickId, String(click.prize_id)).toString()
             : null,
+          requestEvidence: {
+            method: "GET", path: clickRequestPath, query: {}, headers: clickRequestHeaders,
+            response: { status: 302, text: "302 to " + clickResponseTarget }, time: toIsoUtc(String(click.created_at)),
+          },
           creatorCommissionMinor: Math.round(Number(click.payout_minor || 0) * 0.25),
         },
         callbacks,
@@ -1371,23 +1433,26 @@ export async function handleGoldenGooseRoute(
       // a fresh click ID on every visit so each visitor receives independent p1.
       const clickId = newClickId();
       const entry = clickEntryMetadata(request, direct ? "direct" : "share_page");
-      await db
-        .prepare(
+      const recovery = await clickRecoveryMetadata(request, env);
+      try {
+        await db.prepare(
+          "INSERT INTO gg_clicks (click_id,creator_id,offer_key,status,mode,prize_id,campaign_id,is_share_seed,currency,entry_type,user_agent,referrer,country,share_seed_id,ip_hash,ip_prefix_hash,ua_hash,asn,city,region,accept_language,visitor_user_id,recovery_code) VALUES (?,?,?, 'clicked','live',?,?,0,'USD',?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        ).bind(
+          clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id,
+          entry.entryType, entry.userAgent, entry.referrer, entry.country, shareId,
+          recovery.ipHash, recovery.prefixHash, recovery.uaHash, recovery.asn,
+          recovery.city, recovery.region, recovery.acceptLanguage, recovery.visitorUserId,
+          recovery.recoveryCode,
+        ).run();
+      } catch {
+        // Keep link minting and redirect behaviour compatible before migration 0004.
+        await db.prepare(
           "INSERT INTO gg_clicks (click_id, creator_id, offer_key, status, mode, prize_id, campaign_id, is_share_seed, currency, entry_type, user_agent, referrer, country, share_seed_id) VALUES (?, ?, ?, 'clicked', 'live', ?, ?, 0, 'USD', ?, ?, ?, ?, ?)",
-        )
-        .bind(
-          clickId,
-          share.creator_id,
-          share.offer_key,
-          share.prize_id,
-          share.campaign_id,
-          entry.entryType,
-          entry.userAgent,
-          entry.referrer,
-          entry.country,
-          shareId,
-        )
-        .run();
+        ).bind(
+          clickId, share.creator_id, share.offer_key, share.prize_id, share.campaign_id,
+          entry.entryType, entry.userAgent, entry.referrer, entry.country, shareId,
+        ).run();
+      }
       const offerUrl = buildGoldenGooseDestination(share.campaign_id, clickId, share.prize_id);
       if (direct) {
         return new Response(null, {
@@ -1578,13 +1643,13 @@ export async function handleGoldenGooseRoute(
         }>();
       const clicks = await db
         .prepare(
-          "SELECT c.click_id,c.offer_key,c.status,c.mode,c.created_at,c.converted_at,c.link_revoked_at,c.campaign_id,c.payout_minor,c.currency,c.entry_type,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.creator_id=? AND c.is_share_seed=0 AND c.creator_hidden_at IS NULL ORDER BY c.created_at DESC,rowid DESC LIMIT 30",
+          "SELECT c.click_id,c.offer_key,c.status,c.mode,c.created_at,c.converted_at,c.link_revoked_at,c.campaign_id,c.payout_minor,c.currency,c.entry_type,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.creator_id=? AND c.is_share_seed=0 AND c.creator_hidden_at IS NULL ORDER BY c.created_at DESC,c.rowid DESC LIMIT 30",
         )
         .bind(creatorId)
         .all<Record<string, unknown>>();
       const links = await db
         .prepare(
-          "SELECT s.click_id AS token,s.offer_key,s.created_at,s.link_revoked_at,o.title AS offer_title,(SELECT COUNT(*) FROM gg_clicks c WHERE c.is_share_seed=0 AND c.share_seed_id=s.click_id) AS click_count,(SELECT COUNT(*) FROM gg_clicks c WHERE c.is_share_seed=0 AND c.share_seed_id=s.click_id AND c.status='converted') AS conversion_count FROM gg_clicks s LEFT JOIN gg_offers o ON o.offer_key=s.offer_key WHERE s.creator_id=? AND s.is_share_seed=1 AND s.creator_hidden_at IS NULL ORDER BY s.created_at DESC,rowid DESC LIMIT 30",
+          "SELECT s.click_id AS token,s.offer_key,s.created_at,s.link_revoked_at,o.title AS offer_title,(SELECT COUNT(*) FROM gg_clicks c WHERE c.is_share_seed=0 AND c.share_seed_id=s.click_id) AS click_count,(SELECT COUNT(*) FROM gg_clicks c WHERE c.is_share_seed=0 AND c.share_seed_id=s.click_id AND c.status='converted') AS conversion_count FROM gg_clicks s LEFT JOIN gg_offers o ON o.offer_key=s.offer_key WHERE s.creator_id=? AND s.is_share_seed=1 AND s.creator_hidden_at IS NULL ORDER BY s.created_at DESC,s.rowid DESC LIMIT 30",
         )
         .bind(creatorId)
         .all<Record<string, unknown>>();
