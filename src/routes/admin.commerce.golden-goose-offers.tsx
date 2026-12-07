@@ -53,7 +53,7 @@ function GoldenGooseOffersAdmin() {
   });
   const reviewQuery = useQuery<{ ok: true; rows: Array<Record<string, unknown>> }>({
     queryKey: ["golden-goose", "admin-review"],
-    queryFn: () => commerceFetch("/api/gg/admin/review"),
+    queryFn: () => commerceFetch<{ ok: true; rows: Array<Record<string, unknown>> }>("/api/gg/admin/review"),
     enabled: activeTab === "review",
     refetchInterval: activeTab === "review" ? 15000 : false,
   });
