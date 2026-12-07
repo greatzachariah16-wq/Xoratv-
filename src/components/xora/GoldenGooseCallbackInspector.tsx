@@ -815,6 +815,13 @@ export function GoldenGooseCallbackInspector({
                   </div>
                   {activeTab === "request" ? (
                     <div className="space-y-4 p-4">
+                      <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+                        <p className="font-mono text-xs font-semibold">GET {detail.requestPath}</p>
+                        <p className="mt-1 text-xs text-primary-foreground/70">
+                          {detail.kind === "click" ? "Click time: " : "Received: "}
+                          {detail.click?.createdAt || detail.time || "Unknown"}
+                        </p>
+                      </div>
                       <div>
                         <p className="mb-2 text-xs font-semibold text-primary-foreground/70">Query parameters</p>
                         <div className="overflow-hidden rounded-xl border border-white/10">
