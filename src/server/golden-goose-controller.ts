@@ -1109,7 +1109,7 @@ export async function handleGoldenGooseRoute(
             post_id: null,
             read: false,
             created_at: now,
-            message: "If a physical XoraTV agent is with you, the agent can help resolve the issue with you directly.",
+            message: "If a physical XoraTV agent is with you, they will work with you to resolve the issue.",
           },
         ];
         for (const notification of notifications) {
