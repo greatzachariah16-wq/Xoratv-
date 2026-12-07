@@ -597,7 +597,8 @@ async function receiveGoldenGoosePostback(
         try {
           await db.prepare("UPDATE gg_clicks SET review_flag='cancel_after_sale' WHERE click_id=?").bind(click.click_id).run();
         } catch {
-          // Migration 0004 may not be applied yet; preserve the converted sale.
+          // Migration 0004 may not be applied yet; use the legacy column set and preserve the sale.
+          await db.prepare("UPDATE gg_clicks SET status='converted' WHERE click_id=?").bind(click.click_id).run().catch(() => undefined);
         }
         await finish("cancel_after_sale", "A cancellation arrived after a confirmed sale. The sale is preserved and flagged for review.", "converted", { p1, event, eventId, click, dedupeKey, normalized });
       } else {
@@ -629,7 +630,8 @@ async function receiveGoldenGoosePostback(
       try {
         await db.prepare("UPDATE gg_clicks SET status='needs_review',review_flag='zero_profit' WHERE click_id=?").bind(click.click_id).run();
       } catch {
-        // Preserve the raw callback and 200 OK if migration 0004 is not installed.
+        // Preserve the review status using the pre-0004 column set, then acknowledge the raw callback.
+        await db.prepare("UPDATE gg_clicks SET status='needs_review' WHERE click_id=?").bind(click.click_id).run().catch(() => undefined);
       }
       await finish("zero_profit", "Golden Goose reported zero profit. This event was saved for review and is not a sale.", "needs_review", { p1, event, eventId, click, dedupeKey, normalized: { ...normalized, payoutMinor, currency: "USD" } });
       return goldenGooseOk();
