@@ -196,7 +196,8 @@ export function GoldenGooseCallbackInspector({
   useEffect(() => {
     if (!selectedId) return;
     const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const lockPageScroll = window.matchMedia("(max-width: 767px)").matches;
+    if (lockPageScroll) document.body.style.overflow = "hidden";
     detailCloseRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { setSelectedId(""); return; }
@@ -212,7 +213,7 @@ export function GoldenGooseCallbackInspector({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
+      if (lockPageScroll) document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
       previousFocusRef.current?.focus();
     };
@@ -385,7 +386,7 @@ export function GoldenGooseCallbackInspector({
   const olderRow = selectedIndex >= 0 && selectedIndex < rows.length - 1 ? rows[selectedIndex + 1] : null;
   const panel = (
     <div className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-nowrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
             <span className="relative flex size-2">
@@ -409,7 +410,7 @@ export function GoldenGooseCallbackInspector({
               Updated {mounted ? ago(new Date(lastUpdated).toISOString(), clock) : "just now"}
             </span>
           </div>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">
+          <h2 className="mt-1 truncate text-base font-semibold tracking-tight text-foreground sm:text-xl">
             Golden Goose event stream
           </h2>
         </div>
@@ -417,7 +418,7 @@ export function GoldenGooseCallbackInspector({
           <ActionButton
             type="button"
             onClick={() => setPaused((x) => !x)}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground"
+            className="inline-flex size-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-2 text-xs font-semibold text-muted-foreground"
           >
             {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? "Resume" : "Pause"}
           </ActionButton>
@@ -442,7 +443,7 @@ export function GoldenGooseCallbackInspector({
           </ActionButton>
         </div>
       </div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="sticky top-0 z-30 -mx-1 flex gap-1 overflow-x-auto border-y border-border bg-surface/95 px-1 py-2 backdrop-blur">
         {tiles.map(([key, label]) => (
           <ActionButton
             key={key}
@@ -450,14 +451,14 @@ export function GoldenGooseCallbackInspector({
             aria-pressed={(key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)}
             onClick={() => { if (key === "clicks" || key === "callbacks") { setKind(key === "clicks" ? "click" : "callback"); setStatus("all"); } else { setKind("all"); setStatus(key); } }}
             className={
-              "min-w-[112px] flex-1 rounded-2xl border px-3 py-3 text-left transition " +
+              "min-w-[76px] shrink-0 rounded-xl border px-3 py-2 text-left transition " +
               ((key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)
                 ? "border-primary bg-primary/10"
                 : "border-border bg-surface")
             }
           >
-            <span className="block whitespace-nowrap text-xs text-stone-500">{label}</span>
-            <span className="mt-1 block text-2xl font-semibold tabular-nums text-foreground">
+            <span className="block whitespace-nowrap text-[11px] text-stone-500">{label}</span>
+            <span className="mt-0.5 block text-lg font-semibold tabular-nums text-foreground">
               {summary[key] || 0}
             </span>
           </ActionButton>
@@ -561,7 +562,7 @@ export function GoldenGooseCallbackInspector({
         ) : (
           <div aria-live="polite" className="divide-y divide-border">
             {filteredRows.map((row) => (
-              <div key={row.id} className={"flex min-h-16 items-stretch gap-2 border-b border-border px-3 py-2 transition " + (selectedId === row.id ? "bg-primary/5" : freshIds.has(row.id) ? "bg-primary/[.04]" : "")}>
+              <div key={row.id} className={"flex h-[76px] max-h-[76px] items-center gap-2 overflow-hidden border-b border-border px-2 py-1 transition " + (selectedId === row.id ? "bg-primary/5" : freshIds.has(row.id) ? "bg-primary/[.04]" : "")}>
                 <ActionButton
                   type="button"
                   title={new Date(row.time).toLocaleString()}
@@ -574,14 +575,14 @@ export function GoldenGooseCallbackInspector({
                 >
                   <span className={"size-2 shrink-0 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
                   <span className="shrink-0 text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={16} /> : <ArrowDown size={16} />}</span>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 overflow-hidden">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-semibold text-foreground">{row.kind === "click" ? "Click" : "Callback" + (row.event ? " · " + row.event : "")}</span>
                       <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold">{statusLabel(row.status)}</span>
                       {mode === "admin" ? <span className="text-[10px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
                       {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">New</span> : null}
                     </span>
-                    <span className="mt-1 block break-all whitespace-pre-wrap font-mono text-xs text-muted-foreground">{row.clickId ? String(row.clickId).match(/.{1,16}/g)?.join("\n") : row.partnerEventId || "No click ID"}</span>
+                    <span className="mt-1 block truncate whitespace-nowrap font-mono text-xs text-muted-foreground">{row.clickId || row.partnerEventId || "No click ID"}</span>
                     <span className="mt-1 block truncate text-xs text-muted-foreground">{row.offer || "Unknown offer"} · {row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : "Partner callback"}{mode === "admin" && row.creatorName ? " · " + row.creatorName : ""}</span>
                   </span>
                   <span className="shrink-0 text-right">
@@ -658,7 +659,7 @@ export function GoldenGooseCallbackInspector({
             ) : detailQuery.isError || !detail ? (
               <div className="p-6 text-sm text-rose-700">Could not load this callback detail.</div>
             ) : (
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+20px)] p-3 sm:p-5">
                 <div className="rounded-2xl border border-border bg-muted/30 p-4">
                   <p className="text-sm font-semibold text-foreground">
                     {detail.status === "clicked"
