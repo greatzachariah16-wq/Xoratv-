@@ -17,7 +17,6 @@ interface GoldenGooseEnv {
   XORATV_XSERIES_DB?: D1Database;
   XORATV_SMOKE_TEST?: string;
   GG_CONTEXT_SECRET?: string;
-  XORATV_SUPPORT_STORE?: string;
 }
 
 const JSON_HEADERS = {
