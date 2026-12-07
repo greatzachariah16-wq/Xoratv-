@@ -107,16 +107,11 @@ assert(
   "Direct share URL should redirect to Golden Goose; got " + directVisitOne.status,
 );
 const visitorSetCookie = directVisitOne.headers.get("set-cookie") || "";
-assert(visitorSetCookie.includes("xora_gg=") && visitorSetCookie.includes("Max-Age=34560000") && visitorSetCookie.includes("HttpOnly") && visitorSetCookie.includes("SameSite=Lax"), "Direct visit must set the signed 400-day HttpOnly visitor cookie");
-const visitorCookie = visitorSetCookie.split(";")[0];
-const visitorContextResponse = await request("/api/gg/visitor-context", { headers: { cookie: visitorCookie } });
-assert(visitorContextResponse.status === 200, "Signed visitor context endpoint must return 200");
-const visitorContext = await visitorContextResponse.json();
-assert(visitorContext.ok && visitorContext.entries?.[0]?.ref && visitorContext.entries[0].ref.length === 4, "Visitor context must expose a last-four reference");
-const visitorClickId = new URL(directVisitOne.headers.get("location")).searchParams.get("p1") || "";
-assert(!JSON.stringify(visitorContext.entries[0]).includes(visitorClickId) && !("clickId" in visitorContext.entries[0]), "Visitor context must not expose the full click ID");
-console.log("PASS signed 400-day visitor cookie and privacy-limited visitor context");
+assert(!visitorSetCookie.includes("xora_gg="), "Direct visit must not depend on a browser recovery cookie");
 const directOne = new URL(directVisitOne.headers.get("location"));
+const visitorClickId = directOne.searchParams.get("p1") || "";
+assert(/^[a-f0-9]{32}$/.test(visitorClickId), "Direct visit must expose the plain click ID for the visitor to copy");
+console.log("PASS direct visit exposes a plain click ID without a browser recovery cookie");
 assert(
   directOne.hostname === "frwoezq.bid",
   "Direct share should use the configured Golden Goose campaign host",
@@ -169,7 +164,7 @@ const captureSchema = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-
 for (const column of ["review_flag", "ip_hash", "ip_prefix_hash", "ua_hash", "asn", "city", "region", "accept_language", "visitor_user_id", "recovery_code"]) {
   assert(captureSchema.includes(column), "Migration 0004 must add " + column);
 }
-console.log("PASS migration 0004 adds review and privacy-preserving recovery columns");
+console.log("PASS migration 0004 adds review and privacy-preserving click metadata columns");
 
 const mintedRows = execFileSync(
   "npx",
@@ -179,8 +174,8 @@ const mintedRows = execFileSync(
   { encoding: "utf8" },
 );
 assert(mintedRows.includes("direct") && mintedRows.includes("share_page"), "Each minted click must record its direct/share-page entry type");
-const recoveryCodes = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(DISTINCT recovery_code) AS unique_codes,MIN(LENGTH(recovery_code)) AS code_length FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ")"], { encoding: "utf8" });
-assert(/"code_length"\s*:\s*8/.test(recoveryCodes) && /"unique_codes"\s*:\s*3/.test(recoveryCodes), "Every minted click must receive a unique eight-character recovery code");
+const recoveryCodeCount = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS recovery_codes FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ") AND recovery_code IS NOT NULL"], { encoding: "utf8" });
+assert(/"recovery_codes"\s*:\s*0/.test(recoveryCodeCount), "New clicks must not depend on generated browser recovery codes");
 const hashedCapture = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT SUM(ip_hash IS NOT NULL) AS ip_count,SUM(ip_prefix_hash IS NOT NULL) AS prefix_count,SUM(ua_hash IS NOT NULL) AS ua_count FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ")"], { encoding: "utf8" });
 console.log("HMAC capture counts:", hashedCapture.trim());
 assert(/"ip_count"\s*:\s*[1-9]\d*/.test(hashedCapture) && /"prefix_count"\s*:\s*[1-9]\d*/.test(hashedCapture) && /"ua_count"\s*:\s*[1-9]\d*/.test(hashedCapture), "Smoke visitor must store HMAC IP, prefix and user-agent hashes");
@@ -191,7 +186,7 @@ const handoffPage = await request(pageLocation.pathname + pageLocation.search, {
 assert([200, 302].includes(handoffPage.status), "The /gg/go tap page should load or hand off without minting a second click ID");
 if (handoffPage.status === 200) {
   const handoffHtml = await handoffPage.text();
-  assert(handoffHtml.includes("Your support reference") && handoffHtml.includes("subscription-help"), "The /gg/go page must show the recovery reference and subscription-help entry point");
+  assert(handoffHtml.includes("Your click ID") && handoffHtml.includes(visitorClickId) && handoffHtml.includes("copy-reference") && handoffHtml.includes("subscription-help"), "The /gg/go page must show a copyable plain click ID and subscription-help entry point");
 }
 const entryCounts = execFileSync(
   "npx",
