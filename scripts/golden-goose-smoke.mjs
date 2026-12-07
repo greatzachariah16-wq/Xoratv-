@@ -113,7 +113,8 @@ const visitorContextResponse = await request("/api/gg/visitor-context", { header
 assert(visitorContextResponse.status === 200, "Signed visitor context endpoint must return 200");
 const visitorContext = await visitorContextResponse.json();
 assert(visitorContext.ok && visitorContext.entries?.[0]?.ref && visitorContext.entries[0].ref.length === 4, "Visitor context must expose a last-four reference");
-assert(!JSON.stringify(visitorContext.entries[0]).includes(validId) && !("clickId" in visitorContext.entries[0]), "Visitor context must not expose the full click ID");
+const visitorClickId = new URL(directVisitOne.headers.get("location")).searchParams.get("p1") || "";
+assert(!JSON.stringify(visitorContext.entries[0]).includes(visitorClickId) && !("clickId" in visitorContext.entries[0]), "Visitor context must not expose the full click ID");
 console.log("PASS signed 400-day visitor cookie and privacy-limited visitor context");
 const directOne = new URL(directVisitOne.headers.get("location"));
 assert(
