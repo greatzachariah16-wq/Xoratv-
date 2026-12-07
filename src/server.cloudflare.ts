@@ -7,6 +7,7 @@ import { handleSurveyWalletRoute } from "./server/survey-wallet-controller";
 import { handleTvCatalogueRoute } from "./server/tv-catalog-controller";
 import { handleXtvSeriesRoute } from "./server/xtv-series-d1-controller";
 import { handleGoldenGooseRoute } from "./server/golden-goose-controller";
+import { releaseEligibleGoldenGooseEarnings } from "./server/golden-goose-earnings";
 import { handleCreatorStudioRoute } from "./server/creator-studio-d1-controller";
 import { executeYouTubeApiSearch } from "./integrations/providers/youtube";
 import { CineproWakeCoordinator } from "./server/xseries-provider-manager";
@@ -14,6 +15,13 @@ import { CineproWakeCoordinator } from "./server/xseries-provider-manager";
 type Env = Record<string, unknown>;
 
 export default {
+  async scheduled(_controller: unknown, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<void> {
+    const db = env.XORATV_XSERIES_DB as Parameters<typeof releaseEligibleGoldenGooseEarnings>[0] | undefined;
+    if (!db) return;
+    const configured = Number(env.GG_AUTO_RELEASE_AFTER_HOURS ?? 168);
+    const afterHours = Number.isFinite(configured) && configured >= 1 ? Math.floor(configured) : 168;
+    ctx.waitUntil(releaseEligibleGoldenGooseEarnings(db, afterHours).then(() => undefined));
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;

@@ -33,11 +33,29 @@ function GoldenGooseOffersAdmin() {
   const [trashTarget, setTrashTarget] = useState<Offer | null>(null);
   const [justUpdated, setJustUpdated] = useState(false);
   const [pageOrigin, setPageOrigin] = useState("");
+  const [focusCaseId, setFocusCaseId] = useState("");
+  const [activeTab, setActiveTab] = useState<"activity" | "review" | "creators" | "offers" | "setup">(() => {
+    if (typeof window === "undefined") return "activity";
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    return tab === "review" || tab === "creators" || tab === "offers" || tab === "setup" ? tab : "activity";
+  });
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (activeTab === "activity") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", activeTab);
+    window.history.replaceState({}, "", url.toString());
+  }, [activeTab]);
   useEffect(() => setPageOrigin(window.location.origin), []);
   const postbackUrl = pageOrigin + POSTBACK_PATH;
   const query = useQuery({
     queryKey: ["golden-goose", "admin-offers"],
     queryFn: () => commerceFetch<{ ok: true; offers: Offer[] }>("/api/gg/admin/offers"),
+  });
+  const reviewQuery = useQuery<{ ok: true; rows: Array<Record<string, unknown>> }>({
+    queryKey: ["golden-goose", "admin-review"],
+    queryFn: () => commerceFetch<{ ok: true; rows: Array<Record<string, unknown>> }>("/api/gg/admin/review"),
+    enabled: activeTab === "review",
+    refetchInterval: activeTab === "review" ? 15000 : false,
   });
   const offers = query.data?.offers || [];
   async function createOffer() {
@@ -150,8 +168,23 @@ function GoldenGooseOffersAdmin() {
             {query.isFetching ? "Refreshing…" : justUpdated ? "Updated just now" : "Refresh"}
           </ActionButton>
         </header>
+        <nav aria-label="Golden Goose administration" className="sticky top-0 z-20 -mx-1 flex gap-2 overflow-x-auto border-b border-border bg-background/95 px-1 py-2 backdrop-blur">
+          {([
+            ["activity", "Activity"],
+            ["review", "Review"],
+            ["creators", "Creators"],
+            ["offers", "Offers"],
+            ["setup", "Setup"],
+          ] as const).map(([tab, label]) => (
+            <button key={tab} type="button" onClick={() => setActiveTab(tab)} aria-current={activeTab === tab ? "page" : undefined}
+              className={"min-h-11 shrink-0 rounded-full px-4 text-xs font-semibold " + (activeTab === tab ? "bg-primary text-primary-foreground" : "border border-border bg-surface text-muted-foreground")}>
+              {label}
+            </button>
+          ))}
+        </nav>
 
-        <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
+
+        <section className={"rounded-2xl border border-border bg-surface p-4 shadow-card" + (activeTab === "offers" ? "" : " hidden")}>
           <div className="flex items-center gap-2">
             <Plus className="size-4 text-primary" />
             <h2 className="text-sm font-semibold">Add an offer</h2>
@@ -197,7 +230,7 @@ function GoldenGooseOffersAdmin() {
           </ActionButton>
         </section>
 
-        <section className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <section className={"overflow-hidden rounded-2xl border border-border bg-surface" + (activeTab === "offers" ? "" : " hidden")}>
           <div className="flex items-center justify-between border-b border-border p-4">
             <div>
               <h2 className="text-sm font-semibold">Offer inventory</h2>
@@ -284,7 +317,7 @@ function GoldenGooseOffersAdmin() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
+        <section className={"rounded-2xl border border-border bg-surface p-4 shadow-card" + (activeTab === "setup" ? "" : " hidden")}>
           <div className="flex items-center gap-2">
             <Link2 className="size-4 text-primary" />
             <h2 className="text-sm font-semibold">XoraTV server postback endpoint</h2>
@@ -318,7 +351,31 @@ function GoldenGooseOffersAdmin() {
             </div>
           </div>
         ) : null}
-        <GoldenGooseCallbackInspector mode="admin" />
+        {activeTab === "activity" ? <GoldenGooseCallbackInspector mode="admin" focusClickId={focusCaseId} /> : null}
+        {activeTab === "review" ? (
+          <section className="overflow-hidden rounded-2xl border border-border bg-surface">
+            <header className="flex items-center justify-between gap-3 border-b border-border p-4">
+              <div><h2 className="text-sm font-semibold">Review queue</h2><p className="mt-1 text-xs text-muted-foreground">Oldest items first · review, holds, open reports and unreleased sales.</p></div>
+              <ActionButton onClick={() => void reviewQuery.refetch()} disabled={reviewQuery.isFetching} className="min-h-11 rounded-xl border border-border px-3 text-xs">Refresh</ActionButton>
+            </header>
+            {reviewQuery.isLoading ? <p className="p-5 text-xs text-muted-foreground">Loading review items…</p> : reviewQuery.isError ? <p className="p-5 text-xs text-destructive">Review queue could not be loaded.</p> : reviewQuery.data?.rows.length ? (
+              <div className="divide-y divide-border">
+                {reviewQuery.data.rows.map((item) => (
+                  <button key={String(item.click_id)} type="button" onClick={() => { setFocusCaseId(String(item.click_id)); setActiveTab("activity"); }}
+                    className="flex min-h-[72px] w-full flex-col items-start gap-1 p-3 text-left transition hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold">{String(item.offer_title || item.offer_key || "Golden Goose offer")} · {String(item.creator_name || item.creator_id || "Creator")}</span>
+                      <span className="mt-1 block font-mono text-xs text-muted-foreground">{String(item.click_id)}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">{String(item.created_at || "")}</span>
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold text-primary">{String(item.queue_reason || "Review")} · Open case</span>
+                  </button>
+                ))}
+              </div>
+            ) : <p className="p-6 text-center text-xs text-muted-foreground">No items currently require review.</p>}
+          </section>
+        ) : null}
+        {activeTab === "creators" ? <GoldenGooseCallbackInspector mode="admin" /> : null}
 
         {message ? (
           <p

@@ -16,6 +16,7 @@ type CallbackRow = {
   requestId?: string | null;
   time: string;
   status: string;
+  diagnosticCode?: string | null;
   event: string | null;
   clickId: string | null;
   shortClickId: string;
@@ -30,6 +31,7 @@ type ClickActivityDetail = {
   click: Record<string, unknown>;
   callbacks: CallbackDetail[];
   timeline: Array<{ kind: string; time: string; status: string; event?: string }>;
+  adminActions?: Array<{ actionId: string; action: string; amountMinor: number | null; reason?: string; note?: string; time: string | null }>;
 };
 type CallbackActivityDetail = { ok: true; detail: CallbackDetail };
 type CallbackDetail = CallbackRow & {
@@ -58,11 +60,15 @@ type CallbackDetail = CallbackRow & {
     payoutMinor: number;
     currency: string;
     creatorCommissionMinor?: number;
+    releasedMinor?: number;
+    pendingMinor?: number;
+    onHoldMinor?: number;
     entryType?: string | null;
     userAgent?: string | null;
     country?: string | null;
     referrer?: string | null;
     outboundUrl?: string | null;
+    requestEvidence?: { method: string; path: string; query: Record<string, string>; headers: Record<string, string>; response: { status: number; text: string }; time: string | null };
   };
   timeline: Array<{
     requestId: string;
@@ -76,25 +82,29 @@ type CallbackDetail = CallbackRow & {
 };
 const statuses = [
   ["all", "All"],
-  ["converted", "Converted"],
-  ["pending", "Pending"],
-  ["needs_review", "Needs review"],
+  ["clicked", "Opened"],
+  ["converted", "Sale confirmed · awaiting release"],
+  ["pending", "Lead received · waiting for confirmation"],
+  ["needs_review", "Under review"],
   ["unmatched", "Unmatched"],
-  ["duplicate", "Duplicate"],
+  ["duplicate", "Duplicate (ignored)"],
 ] as const;
 const ranges = ["1h", "24h", "7d"] as const;
 const statusLabel = (s: string) =>
-  (
-    ({
-      converted: "Converted",
-      pending: "Pending",
-      needs_review: "Needs review",
-      unmatched: "Unmatched",
-      duplicate: "Duplicate",
-      cancelled: "Cancelled",
-      recorded: "Recorded",
-    }) as Record<string, string>
-  )[s] || s.replaceAll("_", " ");
+  ({
+    clicked: "Opened",
+    pending: "Lead received · waiting for confirmation",
+    converted: "Sale confirmed · awaiting release",
+    held: "On hold",
+    cancelled: "Cancelled",
+    needs_review: "Under review",
+    forfeited: "Not eligible",
+    duplicate: "Duplicate (ignored)",
+    unmatched: "Unmatched",
+    recorded: "Recorded",
+    received: "Received",
+    processing_error: "Under review",
+  } as Record<string, string>)[s] || s.replaceAll("_", " ");
 const money = (v: unknown) => {
   const n = typeof v === "number" ? v : Number(v);
   if (!Number.isFinite(n)) return "—";
@@ -111,12 +121,14 @@ export function GoldenGooseCallbackInspector({
   mode,
   focusClickId,
   directLink,
+  initialStatus = "all",
 }: {
   mode: InspectorMode;
   focusClickId?: string;
   directLink?: string;
+  initialStatus?: string;
 }) {
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState(initialStatus);
   const [eventFilter, setEventFilter] = useState("all");
   const [range, setRange] = useState<(typeof ranges)[number]>("24h");
   const [search, setSearch] = useState("");
@@ -126,6 +138,9 @@ export function GoldenGooseCallbackInspector({
   const [mounted, setMounted] = useState(false);
   const [manualCopyText, setManualCopyText] = useState("");
   const [copiedLabel, setCopiedLabel] = useState("");
+  const [adminReason, setAdminReason] = useState("");
+  const [manualProfit, setManualProfit] = useState("");
+  const [adminBusy, setAdminBusy] = useState(false);
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
   const previousIds = useRef<Set<string> | null>(null);
   const lastFocusId = useRef("");
@@ -133,6 +148,7 @@ export function GoldenGooseCallbackInspector({
   const [clock, setClock] = useState(Date.now());
   const [kind, setKind] = useState("all");
   const [moreFilters, setMoreFilters] = useState(false);
+  const [entryType, setEntryType] = useState("all");
   const [scrolledDown, setScrolledDown] = useState(false);
   const [justUpdated, setJustUpdated] = useState(false);
   const detailCloseRef = useRef<HTMLButtonElement>(null);
@@ -153,7 +169,7 @@ export function GoldenGooseCallbackInspector({
         rows: CallbackRow[];
         counts: Record<string, number>;
         receiverHealth?: { lastCallbackAt: string | null; processingErrors24h: number };
-        creatorTotals?: Array<{ creator_id: string; creator_name: string; received: number; converted: number }>;
+        creatorTotals?: Array<{ creator_id: string; creator_name: string; received: number; leads?: number; converted: number; released_minor?: number; pending_minor?: number; on_hold_minor?: number; reports?: number }>;
       }>(
         (mode === "admin" ? "/api/gg/admin/activity" : "/api/gg/creator-activity") +
           "?" +
@@ -190,7 +206,8 @@ export function GoldenGooseCallbackInspector({
   useEffect(() => {
     if (!selectedId) return;
     const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const lockPageScroll = window.matchMedia("(max-width: 767px)").matches;
+    if (lockPageScroll) document.body.style.overflow = "hidden";
     detailCloseRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { setSelectedId(""); return; }
@@ -206,7 +223,7 @@ export function GoldenGooseCallbackInspector({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
+      if (lockPageScroll) document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
       previousFocusRef.current?.focus();
     };
@@ -248,8 +265,9 @@ export function GoldenGooseCallbackInspector({
     : null;
   const callbackDetailData = detailQuery.data && "detail" in detailQuery.data
     ? detailQuery.data.detail
-    : clickDetail?.callbacks?.[0];
+    : null;
   const clickRecord = clickDetail?.click as Record<string, unknown> | undefined;
+  const clickRequest = (clickRecord?.requestEvidence || {}) as Record<string, unknown>;
   const detail: CallbackDetail | undefined = callbackDetailData || (clickRecord ? {
     id: "click:" + String(clickRecord.click_id),
     requestId: "",
@@ -263,20 +281,24 @@ export function GoldenGooseCallbackInspector({
     partnerEventId: null,
     profit: null,
     offer: String(clickRecord.offer_title || clickRecord.offer_key || ""),
-    method: "GET",
+    method: String(clickRequest.method || "GET"),
     contentType: null,
-    requestPath: "/gg/direct/",
+    requestPath: String(clickRequest.path || "/gg/direct/"),
     rawQueryString: null,
-    query: {},
-    headers: {},
+    query: (clickRequest.query as Record<string, string>) || {},
+    headers: (clickRequest.headers as Record<string, string>) || {},
     rawBody: "",
     rawBodyTruncated: false,
-    normalized: {},
+    normalized: {
+      clickId: String(clickRecord.click_id || ""), entryType: String(clickRecord.entry_type || ""),
+      status: String(clickRecord.status || "clicked"), openedAt: String(clickRecord.created_at || ""),
+      referrer: String(clickRecord.referrer || ""), outboundUrl: String(clickRecord.outboundUrl || ""),
+    },
     rawFields: {},
     unknownFields: [],
     diagnosticCode: "click_created",
-    diagnosticMessage: "Clicked. No callback yet. Look for this ID in Golden Goose P1 statistics.",
-    response: { status: 0, text: "Awaiting callback" },
+    diagnosticMessage: "The visitor opened this promotion link. No partner callback has arrived yet.",
+    response: (clickRequest.response as { status: number; text: string }) || { status: 302, text: "302 redirect recorded" },
     click: {
       clickId: String(clickRecord.click_id || ""),
       creatorId: String(clickRecord.creator_id || ""),
@@ -287,14 +309,83 @@ export function GoldenGooseCallbackInspector({
       payoutMinor: Number(clickRecord.payout_minor || 0),
       currency: String(clickRecord.currency || "USD"),
       creatorCommissionMinor: Number(clickRecord.creatorCommissionMinor || 0),
+      releasedMinor: Number(clickRecord.released_minor || 0),
+      pendingMinor: Math.max(0, Number(clickRecord.creatorCommissionMinor || 0) - Number(clickRecord.released_minor || 0)),
+      onHoldMinor: Number(clickRecord.hold_flag || 0) === 1 ? Math.max(0, Number(clickRecord.creatorCommissionMinor || 0) - Number(clickRecord.released_minor || 0)) : 0,
       entryType: String(clickRecord.entry_type || ""),
       userAgent: String(clickRecord.user_agent || ""),
       country: String(clickRecord.country || ""),
       referrer: String(clickRecord.referrer || ""),
       outboundUrl: String(clickRecord.outboundUrl || ""),
     },
-    timeline: [],
+    timeline: [
+      ...(clickDetail?.callbacks.map((callback) => ({
+        requestId: callback.requestId,
+        time: callback.time,
+        event: callback.event || "",
+        status: callback.status,
+        code: callback.diagnosticCode,
+        responseStatus: callback.response.status,
+        responseText: callback.response.text,
+      })) || []),
+      ...(clickDetail?.adminActions?.map((action) => ({
+        requestId: action.actionId,
+        time: action.time || "",
+        event: "Admin " + action.action,
+        status: "recorded",
+        code: action.action,
+        responseStatus: 200,
+        responseText: mode === "admin" ? action.reason || action.note || "Saved to audit log" : "Action recorded",
+      })) || []),
+    ],
   } : undefined);
+  async function reprocessStoredCallback() {
+    if (mode !== "admin" || !detail?.requestId || !adminReason.trim() || !(Number(manualProfit) > 0)) return;
+    setAdminBusy(true);
+    try {
+      await commerceFetch("/api/gg/admin/reprocess/" + encodeURIComponent(detail.requestId), {
+        method: "POST",
+        body: JSON.stringify({ profit: manualProfit, event: "redeem", reason: adminReason.trim() }),
+      });
+      notify.success("Stored callback reprocessed.");
+      setAdminReason("");
+      setManualProfit("");
+      await Promise.all([detailQuery.refetch(), listQuery.refetch()]);
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : "Could not reprocess this callback.");
+    } finally {
+      setAdminBusy(false);
+    }
+  }
+  async function runEarningsAction(action: string) {
+    const clickId = detail?.click?.clickId || detail?.clickId || "";
+    if (mode !== "admin" || !clickId) return;
+    if (["hold", "unhold", "forfeit", "reverse", "note", "credit"].includes(action) && !adminReason.trim()) {
+      notify.error("Enter a reason before saving this action.");
+      return;
+    }
+    setAdminBusy(true);
+    try {
+      await commerceFetch("/api/gg/admin/earnings/" + encodeURIComponent(clickId), {
+        method: "POST",
+        body: JSON.stringify({
+          action,
+          reason: adminReason.trim(),
+          note: action === "note" ? adminReason.trim() : undefined,
+          profitMinor: action === "credit" ? Math.round(Number(manualProfit) * 100) : undefined,
+          releaseNow: false,
+        }),
+      });
+      notify.success("Earnings action saved.");
+      setAdminReason("");
+      setManualProfit("");
+      await Promise.all([detailQuery.refetch(), listQuery.refetch()]);
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : "Could not save the earnings action.");
+    } finally {
+      setAdminBusy(false);
+    }
+  }
   async function copy(value: string, label: string) {
     const copied = await copyText(value);
     if (copied) {
@@ -307,16 +398,23 @@ export function GoldenGooseCallbackInspector({
     }
   }
   function curlFor(d: CallbackDetail) {
+    const queryString = d.rawQueryString || Object.entries(d.query || {})
+      .map(([key, value]) => key + "=" + value)
+      .join("&");
     const url =
       location.origin +
       (d.requestPath || "/api/webhooks/goldengoose") +
-      (d.rawQueryString ? "?" + d.rawQueryString : "");
+      (queryString ? "?" + queryString : "");
     const body = d.rawBody ? " --data-raw " + JSON.stringify(d.rawBody) : "";
+    const headers = Object.entries(d.headers || {})
+      .map(([key, value]) => " -H " + JSON.stringify(key + ": " + value))
+      .join("");
     return (
-      "curl -X " +
+      "curl --globoff -X " +
       (d.method || "GET") +
       " " +
       JSON.stringify(url) +
+      headers +
       (d.contentType ? " -H " + JSON.stringify("content-type: " + d.contentType) : "") +
       body
     );
@@ -324,14 +422,22 @@ export function GoldenGooseCallbackInspector({
   function evidence(d: CallbackDetail) {
     const commission = Number(d.click?.creatorCommissionMinor || 0);
     return [
-      "Golden Goose callback evidence",
+      d.kind === "click" ? "Click evidence" : "Callback evidence",
+      "Status: " + statusLabel(d.status),
+      "Received: " + (d.time || "Unknown"),
+      "Event: " + (d.event || "Not specified"),
+      "Partner event ID: " + (d.partnerEventId || "Not supplied"),
+      "Diagnostic code: " + (d.diagnosticCode || "Not supplied"),
+      "Our response: HTTP " + d.response.status + " " + d.response.text,
+      "Entry type: " + (d.click?.entryType || "Unknown"),
       "Click ID: " + (d.click?.clickId || d.clickId || "unmatched"),
       "Creator: " + (d.click?.creatorName || d.creatorName || "Unknown"),
       "Offer: " + (d.click?.offer || d.offer || "Unknown"),
       "Click time: " + (d.click?.createdAt || "Unknown"),
+      "Outbound URL: " + (d.click?.outboundUrl || "Not available"),
       ...d.timeline.map(
         (t) =>
-          t.time + " | " + (t.event || "sale") + " | " + t.status + " | HTTP " + t.responseStatus,
+          t.time + " | " + (t.event || "sale") + " | " + statusLabel(t.status) + " | " + t.code + " | HTTP " + t.responseStatus,
       ),
       "Profit: " + money(d.profit),
       "Creator commission (25%): " + money(commission / 100),
@@ -345,13 +451,13 @@ export function GoldenGooseCallbackInspector({
     ["needs_review", "Needs review"],
     ...(mode === "admin" ? [["unmatched", "Unmatched"] as const] : []),
   ] as const;
-  const filteredRows = rows;
+  const filteredRows = rows.filter((row) => entryType === "all" || row.kind === "callback" ? entryType === "all" : row.entryType === entryType);
   const selectedIndex = rows.findIndex((row) => row.id === selectedId);
   const newerRow = selectedIndex > 0 ? rows[selectedIndex - 1] : null;
   const olderRow = selectedIndex >= 0 && selectedIndex < rows.length - 1 ? rows[selectedIndex + 1] : null;
   const panel = (
     <div className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-nowrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
             <span className="relative flex size-2">
@@ -375,7 +481,7 @@ export function GoldenGooseCallbackInspector({
               Updated {mounted ? ago(new Date(lastUpdated).toISOString(), clock) : "just now"}
             </span>
           </div>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">
+          <h2 className="mt-1 truncate text-base font-semibold tracking-tight text-foreground sm:text-xl">
             Golden Goose event stream
           </h2>
         </div>
@@ -383,7 +489,7 @@ export function GoldenGooseCallbackInspector({
           <ActionButton
             type="button"
             onClick={() => setPaused((x) => !x)}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground"
+            className="inline-flex size-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-2 text-xs font-semibold text-muted-foreground"
           >
             {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? "Resume" : "Pause"}
           </ActionButton>
@@ -408,7 +514,7 @@ export function GoldenGooseCallbackInspector({
           </ActionButton>
         </div>
       </div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="sticky top-0 z-30 -mx-1 flex gap-1 overflow-x-auto border-y border-border bg-surface/95 px-1 py-2 backdrop-blur">
         {tiles.map(([key, label]) => (
           <ActionButton
             key={key}
@@ -416,14 +522,14 @@ export function GoldenGooseCallbackInspector({
             aria-pressed={(key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)}
             onClick={() => { if (key === "clicks" || key === "callbacks") { setKind(key === "clicks" ? "click" : "callback"); setStatus("all"); } else { setKind("all"); setStatus(key); } }}
             className={
-              "min-w-[112px] flex-1 rounded-2xl border px-3 py-3 text-left transition " +
+              "min-w-[76px] shrink-0 rounded-xl border px-3 py-2 text-left transition " +
               ((key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)
                 ? "border-primary bg-primary/10"
                 : "border-border bg-surface")
             }
           >
-            <span className="block whitespace-nowrap text-xs text-stone-500">{label}</span>
-            <span className="mt-1 block text-2xl font-semibold tabular-nums text-foreground">
+            <span className="block whitespace-nowrap text-[11px] text-stone-500">{label}</span>
+            <span className="mt-0.5 block text-lg font-semibold tabular-nums text-foreground">
               {summary[key] || 0}
             </span>
           </ActionButton>
@@ -474,27 +580,40 @@ export function GoldenGooseCallbackInspector({
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
-          <ActionButton type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters((value) => !value)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">More filters</ActionButton>
+          <ActionButton type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters((value) => !value)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">Filters</ActionButton>
         </div>
-        {moreFilters ? <div className="flex flex-wrap gap-2">
-          <span className="self-center pr-1 text-xs text-muted-foreground">Event</span>
-          {["all", "subs", "redeem", "rebill", "unsubs", "hold"].map((value) => (
-            <ActionButton
-              key={value}
-              type="button"
-              aria-pressed={eventFilter === value}
-              onClick={() => setEventFilter(value)}
-              className={
-                "min-h-10 rounded-full border px-3 text-xs font-semibold " +
-                (eventFilter === value
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-surface text-stone-500")
-              }
-            >
-              {value === "all" ? "All events" : value}
-            </ActionButton>
-          ))}
-        </div> : null}
+        {moreFilters ? <>
+          <button type="button" aria-label="Close filters" onClick={() => setMoreFilters(false)} className="fixed inset-0 z-[85] bg-black/30 md:hidden" />
+          <div className="fixed inset-x-0 bottom-0 z-[90] space-y-4 rounded-t-3xl border border-border bg-surface p-5 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-2xl md:static md:rounded-2xl md:p-3 md:shadow-none">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Activity filters</h3>
+              <ActionButton type="button" onClick={() => setMoreFilters(false)} className="grid size-11 place-items-center rounded-full border border-border" aria-label="Close filters"><X size={16} /></ActionButton>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span className="self-center pr-1 text-xs text-muted-foreground">Event</span>
+              {["all", "subs", "redeem", "rebill", "unsubs", "hold"].map((value) => (
+                <ActionButton key={value} type="button" aria-pressed={eventFilter === value} onClick={() => setEventFilter(value)}
+                  className={"min-h-11 rounded-full border px-3 text-xs font-semibold " + (eventFilter === value ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-stone-500")}>
+                  {value === "all" ? "All events" : value}
+                </ActionButton>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span className="self-center pr-1 text-xs text-muted-foreground">Entry type</span>
+              {["all", "direct", "share_page"].map((value) => (
+                <ActionButton key={value} type="button" aria-pressed={entryType === value} onClick={() => setEntryType(value)}
+                  className={"min-h-11 rounded-full border px-3 text-xs font-semibold " + (entryType === value ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-stone-500")}>
+                  {value === "all" ? "All entries" : value === "share_page" ? "Share page" : "Direct"}
+                </ActionButton>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span className="self-center pr-1 text-xs text-muted-foreground">Date range</span>
+              {ranges.map((value) => <ActionButton key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={"min-h-11 rounded-full border px-3 text-xs " + (range === value ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground")}>{value}</ActionButton>)}
+            </div>
+            <ActionButton type="button" onClick={() => setMoreFilters(false)} className="min-h-11 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground">Apply filters</ActionButton>
+          </div>
+        </> : null}
       </div>
       <div ref={streamRef} className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
@@ -527,7 +646,7 @@ export function GoldenGooseCallbackInspector({
         ) : (
           <div aria-live="polite" className="divide-y divide-border">
             {filteredRows.map((row) => (
-              <div key={row.id} className={"flex min-h-16 items-stretch gap-2 border-b border-border px-3 py-2 transition " + (selectedId === row.id ? "bg-primary/5" : freshIds.has(row.id) ? "bg-primary/[.04]" : "")}>
+              <div key={row.id} className={"flex h-[76px] max-h-[76px] items-center gap-2 overflow-hidden border-b border-border px-2 py-1 transition " + (selectedId === row.id ? "bg-primary/5" : freshIds.has(row.id) ? "bg-primary/[.04]" : "")}>
                 <ActionButton
                   type="button"
                   title={new Date(row.time).toLocaleString()}
@@ -540,13 +659,14 @@ export function GoldenGooseCallbackInspector({
                 >
                   <span className={"size-2 shrink-0 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
                   <span className="shrink-0 text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={16} /> : <ArrowDown size={16} />}</span>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 overflow-hidden">
                     <span className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-semibold text-foreground">{row.kind === "click" ? "Click" : "Callback" + (row.event ? " · " + row.event : "")}</span>
                       <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold">{statusLabel(row.status)}</span>
+                      {mode === "admin" ? <span className="text-[10px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
                       {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">New</span> : null}
                     </span>
-                    <span className="mt-1 block break-all whitespace-pre-wrap font-mono text-xs text-muted-foreground">{row.clickId ? String(row.clickId).match(/.{1,16}/g)?.join("\n") : row.partnerEventId || "No click ID"}</span>
+                    <span className="mt-1 block truncate whitespace-nowrap font-mono text-xs text-muted-foreground">{row.clickId || row.partnerEventId || "No click ID"}</span>
                     <span className="mt-1 block truncate text-xs text-muted-foreground">{row.offer || "Unknown offer"} · {row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : "Partner callback"}{mode === "admin" && row.creatorName ? " · " + row.creatorName : ""}</span>
                   </span>
                   <span className="shrink-0 text-right">
@@ -569,7 +689,10 @@ export function GoldenGooseCallbackInspector({
               <div key={c.creator_id} className="rounded-xl bg-muted/30 p-3">
                 <p className="truncate text-xs font-semibold text-foreground">{c.creator_name}</p>
                 <p className="mt-1 text-xs text-stone-500">
-                  {c.received} received · {c.converted} converted
+                  {c.received} clicks · {c.leads || 0} leads · {c.converted} sales · {c.reports || 0} reports
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Released {money(Number(c.released_minor || 0) / 100)} · Pending {money(Number(c.pending_minor || 0) / 100)} · On hold {money(Number(c.on_hold_minor || 0) / 100)}
                 </p>
               </div>
             ))}
@@ -623,7 +746,7 @@ export function GoldenGooseCallbackInspector({
             ) : detailQuery.isError || !detail ? (
               <div className="p-6 text-sm text-rose-700">Could not load this callback detail.</div>
             ) : (
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+20px)] p-3 sm:p-5">
                 <div className="rounded-2xl border border-border bg-muted/30 p-4">
                   <p className="text-sm font-semibold text-foreground">
                     {detail.status === "clicked"
@@ -711,18 +834,52 @@ export function GoldenGooseCallbackInspector({
                   <h4 className="text-xs font-semibold text-foreground">Earnings</h4>
                   <div className="mt-3 flex items-center justify-between text-xs">
                     <span className="text-stone-500">Partner profit</span>
-                    <b>{money(detail.profit)}</b>
+                    <b>{money(detail.kind === "click" ? Number(detail.click?.payoutMinor || 0) / 100 : detail.profit)}</b>
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs">
-                    <span className="text-stone-500">25% creator commission</span>
-                    <b className="text-emerald-700">
-                      {money(Number(detail.click?.creatorCommissionMinor || 0) / 100)}
-                    </b>
+                    <span className="text-stone-500">25% commission total</span>
+                    <b>{money(Number(detail.click?.creatorCommissionMinor || 0) / 100)}</b>
                   </div>
+                  {detail.kind === "click" ? <>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-stone-500">Released · available</span>
+                      <b className="text-emerald-700">{money(Number(detail.click?.releasedMinor || 0) / 100)}</b>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-stone-500">Pending</span>
+                      <b>{money(Number(detail.click?.pendingMinor || 0) / 100)}</b>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-stone-500">On hold</span>
+                      <b>{money(Number(detail.click?.onHoldMinor || 0) / 100)}</b>
+                    </div>
+                  </> : null}
                   <p className="mt-2 text-xs text-muted-foreground">
                     State: {statusLabel(detail.status)} · USD
                   </p>
                 </div>
+                {mode === "admin" && detail.click?.clickId ? (
+                  <div className="rounded-2xl border border-border bg-surface p-4">
+                    <h4 className="text-xs font-semibold text-foreground">Admin earnings actions</h4>
+                    <label className="mt-3 block text-xs text-muted-foreground" htmlFor="gg-admin-reason">Reason / note</label>
+                    <textarea id="gg-admin-reason" value={adminReason} onChange={(event) => setAdminReason(event.target.value)} rows={2} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background p-3 text-xs" placeholder="Required for holds, forfeits, reversals and notes" />
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <ActionButton disabled={adminBusy} onClick={() => void runEarningsAction("release")} className="min-h-11 rounded-xl px-3 text-xs">Release eligible</ActionButton>
+                      <ActionButton disabled={adminBusy || !adminReason.trim()} onClick={() => void runEarningsAction("hold")} className="min-h-11 rounded-xl px-3 text-xs">Hold</ActionButton>
+                      <ActionButton disabled={adminBusy || !adminReason.trim()} onClick={() => void runEarningsAction("unhold")} className="min-h-11 rounded-xl px-3 text-xs">Unhold</ActionButton>
+                      <ActionButton disabled={adminBusy || !adminReason.trim()} onClick={() => void runEarningsAction("forfeit")} className="min-h-11 rounded-xl px-3 text-xs">Forfeit unreleased</ActionButton>
+                      <ActionButton disabled={adminBusy || !adminReason.trim()} onClick={() => void runEarningsAction("note")} className="min-h-11 rounded-xl px-3 text-xs">Add note</ActionButton>
+                    </div>
+                    {detail.kind === "callback" && detail.status === "needs_review" ? (
+                      <ActionButton disabled={adminBusy || !adminReason.trim() || !(Number(manualProfit) > 0)} onClick={() => void reprocessStoredCallback()} className="mt-3 min-h-11 w-full rounded-xl px-3 text-xs">Reprocess stored callback</ActionButton>
+                    ) : null}
+                    <label className="mt-3 block text-xs text-muted-foreground" htmlFor="gg-manual-profit">Manual USD profit</label>
+                    <div className="mt-1 flex flex-wrap gap-2">
+                      <input id="gg-manual-profit" type="number" min="0.01" step="0.01" value={manualProfit} onChange={(event) => setManualProfit(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-xs" placeholder="0.00" />
+                      <ActionButton disabled={adminBusy || !adminReason.trim() || !(Number(manualProfit) > 0)} onClick={() => void runEarningsAction("credit")} className="min-h-11 rounded-xl px-3 text-xs">Manual credit</ActionButton>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="flex flex-wrap gap-2">
                   {(["request", "response", "normalized"] as const).map((t) => (
                     <ActionButton
@@ -760,6 +917,7 @@ export function GoldenGooseCallbackInspector({
                                   path: detail.requestPath,
                                   query: detail.query,
                                   headers: detail.headers,
+                                  time: detail.click?.createdAt || null,
                                   rawBody: detail.rawBody,
                                 }
                               : activeTab === "response"
@@ -779,6 +937,13 @@ export function GoldenGooseCallbackInspector({
                   </div>
                   {activeTab === "request" ? (
                     <div className="space-y-4 p-4">
+                      <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+                        <p className="font-mono text-xs font-semibold">GET {detail.requestPath}</p>
+                        <p className="mt-1 text-xs text-primary-foreground/70">
+                          {detail.kind === "click" ? "Click time: " : "Received: "}
+                          {detail.click?.createdAt || detail.time || "Unknown"}
+                        </p>
+                      </div>
                       <div>
                         <p className="mb-2 text-xs font-semibold text-primary-foreground/70">Query parameters</p>
                         <div className="overflow-hidden rounded-xl border border-white/10">
