@@ -34,17 +34,14 @@ export function createSupportStore(env: SupportStoreEnv, legacy: SupportStore): 
   if (!db) throw new Error("XORATV_SUPPORT_STORE=d1 requires XORATV_XSERIES_DB.");
   return {
     async createTicket(ticket) {
-      await db.prepare(\`INSERT INTO support_tickets
-        (ticket_id,user_id,email,display_name,username,category,subject,message,status,priority,created_at,updated_at,context_json)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)\`).bind(
-          ticket.ticketId,ticket.userId,ticket.email || null,ticket.displayName || null,ticket.username || null,
-          ticket.category,ticket.subject,ticket.message,ticket.status,ticket.priority || "normal",
-          ticket.createdAt,ticket.updatedAt,JSON.stringify(ticket.context || {}),
-        ).run();
+      await db.prepare("INSERT INTO support_tickets (ticket_id,user_id,email,display_name,username,category,subject,message,status,priority,created_at,updated_at,context_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(
+        ticket.ticketId,ticket.userId,ticket.email || null,ticket.displayName || null,ticket.username || null,
+        ticket.category,ticket.subject,ticket.message,ticket.status,ticket.priority || "normal",
+        ticket.createdAt,ticket.updatedAt,JSON.stringify(ticket.context || {}),
+      ).run();
     },
     async getTicket(ticketId) {
-      const row = await db.prepare(\`SELECT ticket_id,user_id,email,display_name,username,category,subject,message,status,created_at,updated_at,context_json
-        FROM support_tickets WHERE ticket_id=? LIMIT 1\`).bind(ticketId).first<Record<string, unknown>>();
+      const row = await db.prepare("SELECT ticket_id,user_id,email,display_name,username,category,subject,message,status,created_at,updated_at,context_json FROM support_tickets WHERE ticket_id=? LIMIT 1").bind(ticketId).first<Record<string, unknown>>();
       if (!row) return null;
       let context: Record<string, unknown> = {};
       try { context = JSON.parse(String(row.context_json || "{}")); } catch { /* malformed optional context */ }
