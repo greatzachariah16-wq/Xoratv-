@@ -649,8 +649,8 @@ export function GoldenGooseCallbackInspector({
               <div
                 key={row.id}
                 className={
-                  "flex items-center gap-2 border-b border-border px-3 py-3 transition-colors sm:gap-3 sm:px-4 " +
-                  (selectedId === row.id ? "bg-primary/[.045]" : freshIds.has(row.id) ? "bg-primary/[.035]" : "hover:bg-muted/20")
+                  "flex items-center gap-1.5 border-b border-border px-2 py-1.5 transition-colors sm:gap-2 sm:px-3 " +
+                  (selectedId === row.id ? "bg-primary/[.08]" : freshIds.has(row.id) ? "bg-primary/[.04]" : "hover:bg-secondary/70")
                 }
               >
                 <ActionButton
@@ -661,23 +661,23 @@ export function GoldenGooseCallbackInspector({
                     setSelectedId(row.id);
                     setActiveTab("request");
                   }}
-                  className="flex min-w-0 flex-1 items-start gap-3 rounded-xl px-1 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:items-center"
+                  className="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-1 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:items-center"
                 >
-                  <span className="flex shrink-0 items-center gap-2 pt-1 sm:pt-0">
+                  <span className="flex shrink-0 items-center gap-1.5 pt-0">
                     <span className={"size-2 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
-                    <span className="text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={16} /> : <ArrowDown size={16} />}</span>
+                    <span className="text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={14} /> : <ArrowDown size={14} />}</span>
                   </span>
                   <span className="min-w-0 flex-1 overflow-hidden">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-xs font-semibold text-foreground">{row.kind === "click" ? "Click" : "Callback" + (row.event ? " · " + row.event : "")}</span>
-                      <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground">{statusLabel(row.status)}</span>
-                      {mode === "admin" ? <span className="text-[10px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
-                      {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">New</span> : null}
+                      <span className="text-[11px] font-semibold text-foreground">{row.kind === "click" ? "Click" : "Callback" + (row.event ? " · " + row.event : "")}</span>
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-foreground">{statusLabel(row.status)}</span>
+                      {mode === "admin" ? <span className="text-[9px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
+                      {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">New</span> : null}
                     </span>
-                    <span className="mt-1.5 flex min-w-0 items-center gap-3">
-                      <code className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-muted-foreground">{row.clickId || row.partnerEventId || "No click ID"}</code>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-2">
+                      <code className="min-w-0 flex-1 truncate text-left font-mono text-[10px] text-muted-foreground">{row.clickId || row.partnerEventId || "No click ID"}</code>
                     </span>
-                    <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground sm:text-xs">
+                    <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-muted-foreground sm:text-[10px]">
                       <span className="max-w-[220px] truncate">{row.offer || "Unknown offer"}</span>
                       <span className="shrink-0">{row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : "Partner callback"}</span>
                       {mode === "admin" && row.creatorName ? <span className="max-w-[180px] truncate">{row.creatorName}</span> : null}
@@ -685,11 +685,11 @@ export function GoldenGooseCallbackInspector({
                     </span>
                   </span>
                   <span className="hidden shrink-0 items-center gap-3 sm:flex">
-                    <span className="min-w-[72px] text-right">
+                    <span className="min-w-[64px] text-right">
                       {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
-                      <span className="mt-1 block text-xs tabular-nums text-muted-foreground">{mounted ? ago(row.time, clock) : "—"}</span>
+                      <span className="mt-0.5 block text-[10px] tabular-nums text-muted-foreground">{mounted ? ago(row.time, clock) : "—"}</span>
                     </span>
-                    <ChevronRight size={15} className="shrink-0 text-muted-foreground" />
+                    <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
                   </span>
                 </ActionButton>
                 {row.clickId ? (
@@ -698,9 +698,9 @@ export function GoldenGooseCallbackInspector({
                     aria-label="Copy click ID"
                     title="Copy click ID"
                     onClick={() => void copy(row.clickId || "", "Click ID")}
-                    className="size-10 shrink-0 rounded-xl border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="size-8 shrink-0 rounded-lg border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
-                    {copiedLabel === "Click ID" ? <Check size={14} /> : <Copy size={14} />}
+                    {copiedLabel === "Click ID" ? <Check size={13} /> : <Copy size={13} />}
                   </ActionButton>
                 ) : null}
               </div>
