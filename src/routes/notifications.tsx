@@ -103,7 +103,15 @@ function NotificationsPage() {
             const isSystem = item.kind === "system" || item.actor_id === "xora_system";
             const clickId = item.message?.match(/\b[a-f0-9]{32}\b/i)?.[0] || "";
             return (
-              <div key={item.id} className="xora-alert-float-wrap xora-chat-float-wrap xora-chat-float-wrap--wide touch-pan-y"\n                onPointerDown={(event) => { if (event.pointerType === "touch") swipeStartX.current = event.clientX; }}\n                onPointerUp={(event) => {\n                  if (swipeStartX.current === null) return;\n                  const distance = swipeStartX.current - event.clientX;\n                  swipeStartX.current = null;\n                  if (distance > 72) void handleDeleteNotification(item.id);\n                }}\n                onPointerCancel={() => { swipeStartX.current = null; }}>
+              <div key={item.id} className="xora-alert-float-wrap xora-chat-float-wrap xora-chat-float-wrap--wide touch-pan-y"
+                onPointerDown={(event) => { if (event.pointerType === "touch") swipeStartX.current = event.clientX; }}
+                onPointerUp={(event) => {
+                  if (swipeStartX.current === null) return;
+                  const distance = swipeStartX.current - event.clientX;
+                  swipeStartX.current = null;
+                  if (distance > 72) void handleDeleteNotification(item.id);
+                }}
+                onPointerCancel={() => { swipeStartX.current = null; }}>
               <div
                 className={`xora-alert-row xora-chat-float-surface flex items-start gap-3 rounded-2xl p-3.5 transition-colors ${
                   isSupport ? "xora-alert-row--support" : ""
