@@ -1,6 +1,7 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { getCreatorGoldenGooseBalance } from "./golden-goose-earnings";
 import { verifyAdminSession } from "./admin-auth";
+import { queryRtdb } from "./xseries-service-account";
 import { supabaseRest } from "./supabase-rest";
 
 interface D1Statement {
@@ -104,6 +105,8 @@ async function ensureTables(db: D1Database) {
   )`,
         )
         .run();
+      await db.prepare("CREATE TABLE IF NOT EXISTS gg_user_notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, actor_id TEXT NOT NULL DEFAULT 'xora_system', kind TEXT NOT NULL DEFAULT 'system', post_id TEXT, read INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, message TEXT NOT NULL)").run();
+      await db.prepare("CREATE TABLE IF NOT EXISTS gg_user_notification_state (user_id TEXT NOT NULL, notification_id TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (user_id, notification_id))").run();
       // Additive migrations keep previously recorded creator clicks and links intact.
       await db
         .prepare("ALTER TABLE gg_clicks ADD COLUMN prize_id TEXT")
@@ -984,28 +987,73 @@ export async function handleGoldenGooseRoute(
       });
     }
 
-    if (path === "/api/gg/notifications" && request.method === "GET") {
-      const visitorUserId = await getAuthenticatedUserId(request);
+    if (path === "/api/gg/notifications") {
+      const visitorUserId = await getAuthenticatedUserId(request).catch(() => null);
       if (!visitorUserId)
         return json({ ok: false, error: "Sign in to view your notifications." }, 401);
-      const rows = await db.prepare(
-        "SELECT c.click_id,c.offer_key,c.created_at,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.visitor_user_id=? AND c.is_share_seed=0 ORDER BY c.created_at DESC LIMIT 50",
-      ).bind(visitorUserId).all<Record<string, unknown>>();
-      const notifications = rows.results.map((row) => {
-        const clickId = clean(row.click_id, 64).toLowerCase();
-        const offerTitle = clean(row.offer_title, 160) || clean(row.offer_key, 80) || "Golden Goose offer";
-        return {
-          id: "notif_gg_click_" + clickId,
-          user_id: visitorUserId,
-          actor_id: "xora_system",
-          kind: "system",
-          post_id: null,
-          read: false,
-          created_at: toIsoUtc(String(row.created_at || "")) || new Date().toISOString(),
-          message: "Your Golden Goose click ID is " + clickId + ". Offer: " + offerTitle + ". Keep it if you need to report a subscription issue.",
-        };
-      }).filter((notification) => /^[a-f0-9]{32}$/.test(notification.id.slice("notif_gg_click_".length)));
-      return json({ ok: true, notifications });
+
+      if (request.method === "GET") {
+        const [clickRows, reportRows, stateRows] = await Promise.all([
+          db.prepare("SELECT c.click_id,c.offer_key,c.created_at,o.title AS offer_title FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.visitor_user_id=? AND c.is_share_seed=0 ORDER BY c.created_at DESC LIMIT 50").bind(visitorUserId).all<Record<string, unknown>>(),
+          db.prepare("SELECT id,user_id,actor_id,kind,post_id,read,created_at,message FROM gg_user_notifications WHERE user_id=? AND deleted=0 ORDER BY created_at DESC LIMIT 50").bind(visitorUserId).all<Record<string, unknown>>(),
+          db.prepare("SELECT notification_id,read,deleted FROM gg_user_notification_state WHERE user_id=?").bind(visitorUserId).all<{ notification_id: string; read: number; deleted: number }>(),
+        ]);
+        const state = Object.fromEntries(stateRows.results.map((row) => [
+          row.notification_id, { read: Boolean(row.read), deleted: Boolean(row.deleted) },
+        ]));
+        const clickNotifications = clickRows.results.map((row) => {
+          const clickId = clean(row.click_id, 64).toLowerCase();
+          const offerTitle = clean(row.offer_title, 160) || clean(row.offer_key, 80) || "Golden Goose offer";
+          return {
+            id: "notif_gg_click_" + clickId, user_id: visitorUserId,
+            actor_id: "xora_system", kind: "system", post_id: null,
+            read: Boolean(state["notif_gg_click_" + clickId]?.read),
+            created_at: toIsoUtc(String(row.created_at || "")) || new Date().toISOString(),
+            message: "Your Golden Goose click ID is " + clickId + ". Offer: " + offerTitle + ". Keep it if you need to report a subscription issue.",
+          };
+        }).filter((notification) =>
+          /^[a-f0-9]{32}$/.test(notification.id.slice("notif_gg_click_".length)) &&
+          !state[notification.id]?.deleted
+        );
+        const reportNotifications = reportRows.results
+          .filter((row) => !state[String(row.id)]?.deleted)
+          .map((row) => ({
+            ...row, read: Boolean(row.read || state[String(row.id)]?.read),
+            actor_id: String(row.actor_id || "xora_system"),
+            kind: String(row.kind || "system"),
+            post_id: row.post_id == null ? null : String(row.post_id),
+            user_id: visitorUserId,
+          }));
+        const notifications = [...clickNotifications, ...reportNotifications].sort(
+          (a, b) => new Date(String(b.created_at)).getTime() - new Date(String(a.created_at)).getTime(),
+        );
+        return json({ ok: true, notifications });
+      }
+
+      if (request.method === "PATCH") {
+        const body = await request.json().catch(() => ({})) as { ids?: unknown };
+        const ids = Array.isArray(body.ids)
+          ? [...new Set(body.ids.filter((id): id is string => typeof id === "string" && id.startsWith("notif_gg_") && id.length <= 200))]
+          : [];
+        if (ids.length) await db.batch(ids.map((notification_id) =>
+          db.prepare("INSERT INTO gg_user_notification_state (user_id,notification_id,read,deleted,updated_at) VALUES (?, ?, 1, 0, CURRENT_TIMESTAMP) ON CONFLICT(user_id,notification_id) DO UPDATE SET read=1,updated_at=CURRENT_TIMESTAMP")
+            .bind(visitorUserId, notification_id)
+        ));
+        return json({ ok: true, markedRead: ids.length });
+      }
+
+      if (request.method === "DELETE") {
+        const body = await request.json().catch(() => null) as { id?: unknown } | null;
+        const id = typeof body?.id === "string" ? body.id.trim() : "";
+        if (!id.startsWith("notif_gg_") || id.length > 200)
+          return json({ ok: false, error: "Invalid Golden Goose notification ID." }, 400);
+        await db.prepare("INSERT INTO gg_user_notification_state (user_id,notification_id,read,deleted,updated_at) VALUES (?, ?, 1, 1, CURRENT_TIMESTAMP) ON CONFLICT(user_id,notification_id) DO UPDATE SET read=1,deleted=1,updated_at=CURRENT_TIMESTAMP")
+          .bind(visitorUserId, id).run();
+        await db.prepare("UPDATE gg_user_notifications SET read=1,deleted=1 WHERE user_id=? AND id=?")
+          .bind(visitorUserId, id).run();
+        return json({ ok: true });
+      }
+      return json({ ok: false, error: "Method not allowed." }, 405);
     }
 
     if (path === "/api/gg/reports" && request.method === "POST") {
@@ -1095,13 +1143,12 @@ export async function handleGoldenGooseRoute(
           },
         ];
         try {
-          await supabaseRest("xora_notifications", {
-            method: "POST",
-            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-            body: JSON.stringify(notifications),
-          });
+          await db.batch(notifications.map((notification) =>
+            db.prepare("INSERT OR IGNORE INTO gg_user_notifications (id,user_id,actor_id,kind,post_id,read,deleted,created_at,message) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)")
+              .bind(notification.id, notification.user_id, notification.actor_id, notification.kind, notification.post_id, notification.created_at, notification.message)
+          ));
         } catch (notificationError) {
-          console.warn("[GoldenGoose] report notification could not be delivered", String(notificationError));
+          console.warn("[GoldenGoose] D1 report notification could not be delivered", String(notificationError));
         }
       }
       return json({ ok: true, ticketId });
@@ -1827,15 +1874,7 @@ export async function handleGoldenGooseRoute(
           created_at: new Date().toISOString(),
           message: "Your Golden Goose click ID is " + clickId + ". Keep it if you need to report a subscription issue.",
         };
-        try {
-          await supabaseRest("xora_notifications", {
-            method: "POST",
-            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-            body: JSON.stringify(notification),
-          });
-        } catch (notificationError) {
-          console.warn("[GoldenGoose] click ID notification could not be delivered", String(notificationError));
-        }
+        // Click notifications are derived from the D1 gg_clicks ledger by GET /api/gg/notifications.
       }
       const offerUrl = buildGoldenGooseDestination(share.campaign_id, clickId, share.prize_id);
       if (direct) {
