@@ -97,7 +97,7 @@ const statusLabel = (s: string) =>
     duplicate: "Duplicate (ignored)",
     unmatched: "Unmatched",
     recorded: "Recorded",
-  })[s] || s.replaceAll("_", " ");
+  } as Record<string, string>)[s] || s.replaceAll("_", " ");
 const money = (v: unknown) => {
   const n = typeof v === "number" ? v : Number(v);
   if (!Number.isFinite(n)) return "—";
