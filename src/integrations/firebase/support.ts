@@ -34,6 +34,7 @@ export type SupportTicket = {
   created_at: number;
   updated_at: number;
   replies?: SupportTicketReply[];
+  context?: Record<string, unknown>;
 };
 
 function makeTicketId(): string {
