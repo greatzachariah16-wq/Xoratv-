@@ -345,6 +345,7 @@ async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
   );
   const userAgent = clean(request.headers.get("user-agent"), 300);
   const secret = env.GG_CONTEXT_SECRET || (smokeMode ? "golden-goose-smoke-context-secret" : "");
+  if (smokeMode) console.log("[GoldenGoose] recovery capture smoke", { hasSecret: Boolean(secret), hasIp: Boolean(ip), hasUserAgent: Boolean(userAgent), smokeMode: env.XORATV_SMOKE_TEST });
   let ipHash: string | null = null, prefixHash: string | null = null, uaHash: string | null = null;
   if (secret && ip) {
     ipHash = (await hmacSha256Hex(secret, ip)).slice(0, 16);
