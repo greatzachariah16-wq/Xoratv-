@@ -7,6 +7,7 @@ const revokedId = "22222222222222222222222222222222";
 const specialId = "33333333333333333333" + runTag;
 const mtnId = "44444444444444444444" + runTag;
 const noProfitId = "55555555555555555555" + runTag;
+const zeroProfitId = "88888888888888888888" + runTag;
 const unknownId = "99999999999999999999" + runTag;
 const shareId = "66666666666666666666666666666666";
 const revokedShareId = "77777777777777777777777777777777";
@@ -49,6 +50,7 @@ seed(`
     (${sqlString(specialId)},'smoke-creator','golden-goose-main','clicked','live',${sqlString(unsafeOfferId)},${sqlString(campaignId)},NULL,0),
     (${sqlString(mtnId)},'smoke-creator','awoof-win','clicked','live','awoof-win','9c90282d8eeea3f1',NULL,0),
     (${sqlString(noProfitId)},'smoke-creator','golden-goose-test-offer','clicked','test','golden-goose-test-offer','9c90282d8eeea3f1',NULL,0),
+    (${sqlString(zeroProfitId)},'smoke-creator','awoof-win','clicked','live','awoof-win','9c90282d8eeea3f1',NULL,0),
     (${sqlString(shareId)},'smoke-creator','awoof-win','share_link','live','awoof-win','9c90282d8eeea3f1',NULL,1),
     (${sqlString(revokedShareId)},'smoke-creator','awoof-win','share_link','live','awoof-win','9c90282d8eeea3f1',CURRENT_TIMESTAMP,1);
 `);
@@ -291,18 +293,13 @@ inboxHas(
   "subs event must be pending",
 );
 await postback("p1=" + mtnId + "&event=redeem&event_id=E2&profit=0.39");
-inboxHas(
-  "SELECT processing_status FROM gg_postback_inbox WHERE partner_event_id='E2'",
-  "converted",
-  "redeem event must be credited",
-);
-await postback("p1=" + mtnId + "&event=redeem&event_id=E2&profit=0.39");
-inboxHas(
-  "SELECT processing_status FROM gg_postback_inbox WHERE diagnostic_code='duplicate'",
-  "duplicate",
-  "replayed event ID must be marked duplicate",
-);
-console.log("PASS lead-to-sale transition and event_id replay deduplication");
+inboxHas("SELECT processing_status FROM gg_postback_inbox WHERE partner_event_id='E2'", "converted", "redeem event must be credited");
+await postback("p1=" + mtnId + "&event=rebill&event_id=E3&profit=0.20");
+inboxHas("SELECT payout_minor FROM gg_clicks WHERE click_id='" + mtnId + "'", "59", "distinct rebill must add to the original 39-cent sale");
+await postback("p1=" + mtnId + "&event=rebill&event_id=E3&profit=0.20");
+inboxHas("SELECT payout_minor FROM gg_clicks WHERE click_id='" + mtnId + "'", "59", "replayed rebill must not add profit twice");
+inboxHas("SELECT processing_status FROM gg_postback_inbox WHERE diagnostic_code='duplicate'", "duplicate", "replayed event ID must be marked duplicate");
+console.log("PASS lead-to-sale, cumulative rebills and event_id replay deduplication");
 
 await postback("p1=" + unknownId + "&profit=0.39");
 inboxHas(
@@ -313,12 +310,11 @@ inboxHas(
 console.log("PASS unmatched P1 is recorded without earnings");
 
 await postback("p1=" + specialId);
-inboxHas(
-  "SELECT processing_status FROM gg_postback_inbox WHERE click_id='" + specialId + "'",
-  "needs_review",
-  "missing profit must be marked needs_review",
-);
-console.log("PASS matched click without profit is retained for review");
+inboxHas("SELECT processing_status FROM gg_postback_inbox WHERE click_id='" + specialId + "'", "needs_review", "missing profit must be marked needs_review");
+await postback("p1=" + zeroProfitId + "&event=redeem&event_id=ZERO1&profit=0");
+inboxHas("SELECT diagnostic_code FROM gg_postback_inbox WHERE partner_event_id='ZERO1'", "zero_profit", "zero-profit sale must be flagged for review");
+inboxHas("SELECT status FROM gg_clicks WHERE click_id='" + zeroProfitId + "'", "clicked", "zero-profit callback must not convert the click");
+console.log("PASS missing and zero profit callbacks are retained for review without conversion");
 
 await postback("p1=%7Bp1%7D&profit=%7Bprofit%7D");
 inboxHas(
@@ -342,15 +338,23 @@ inboxHas(
   "unknown_event",
   "unknown event values must be retained for review",
 );
+await postback("p1=" + mtnId + "&event=unsubs&event_id=E4");
+inboxHas("SELECT status FROM gg_clicks WHERE click_id='" + mtnId + "'", "converted", "unsubs after a sale must preserve the converted click");
+inboxHas("SELECT review_flag FROM gg_clicks WHERE click_id='" + mtnId + "'", "cancel_after_sale", "unsubs after a sale must set the review flag");
 await postback("p1=" + validId + "&profit=0.77&__simulate_processing_failure=1");
-inboxHas(
-  "SELECT diagnostic_code FROM gg_postback_inbox WHERE diagnostic_code='processing_error'",
-  "processing_error",
-  "post-receipt processing failures must be stored while returning 200 OK",
-);
+inboxHas("SELECT diagnostic_code FROM gg_postback_inbox WHERE diagnostic_code='processing_error'", "processing_error", "post-receipt processing failures must be stored while returning 200 OK");
 console.log(
   "PASS p2 is ignored, unknown events are reviewed, and post-receipt failures remain acknowledged",
 );
+
+// Exercise the exact JOIN ordering used by creator stats.
+const statsClicksSql = "SELECT c.click_id FROM gg_clicks c LEFT JOIN gg_offers o ON o.offer_key=c.offer_key WHERE c.creator_id='smoke-creator' AND c.is_share_seed=0 ORDER BY c.created_at DESC,c.rowid DESC LIMIT 30";
+const statsLinksSql = "SELECT s.click_id FROM gg_clicks s LEFT JOIN gg_offers o ON o.offer_key=s.offer_key WHERE s.creator_id='smoke-creator' AND s.is_share_seed=1 ORDER BY s.created_at DESC,s.rowid DESC LIMIT 30";
+for (const sql of [statsClicksSql, statsLinksSql]) {
+  const result = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", sql], { encoding: "utf8" });
+  assert(result.includes("success"), "Creator stats JOIN ordering must execute against local D1: " + result);
+}
+console.log("PASS creator stats click and link queries qualify rowid after JOINs");
 
 const inboxCount = execFileSync(
   "npx",
