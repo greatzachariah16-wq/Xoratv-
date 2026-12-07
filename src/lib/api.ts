@@ -28,7 +28,6 @@ import {
   recordPostViewRtdb,
   incrementPostShareRtdb,
   getNotificationsForUser,
-  addNotificationForUser,
   markNotificationsReadRtdb,
   removeNotificationForUser,
   getDiscoveryRunsFromRtdb,
