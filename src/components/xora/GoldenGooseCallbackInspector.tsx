@@ -98,6 +98,8 @@ const statusLabel = (s: string) =>
     duplicate: "Duplicate (ignored)",
     unmatched: "Unmatched",
     recorded: "Recorded",
+    received: "Received",
+    processing_error: "Under review",
   } as Record<string, string>)[s] || s.replaceAll("_", " ");
 const money = (v: unknown) => {
   const n = typeof v === "number" ? v : Number(v);
@@ -347,6 +349,11 @@ export function GoldenGooseCallbackInspector({
     return [
       d.kind === "click" ? "Click evidence" : "Callback evidence",
       "Status: " + statusLabel(d.status),
+      "Received: " + (d.time || "Unknown"),
+      "Event: " + (d.event || "Not specified"),
+      "Partner event ID: " + (d.partnerEventId || "Not supplied"),
+      "Diagnostic code: " + (d.diagnosticCode || "Not supplied"),
+      "Our response: HTTP " + d.response.status + " " + d.response.text,
       "Entry type: " + (d.click?.entryType || "Unknown"),
       "Click ID: " + (d.click?.clickId || d.clickId || "unmatched"),
       "Creator: " + (d.click?.creatorName || d.creatorName || "Unknown"),
@@ -355,7 +362,7 @@ export function GoldenGooseCallbackInspector({
       "Outbound URL: " + (d.click?.outboundUrl || "Not available"),
       ...d.timeline.map(
         (t) =>
-          t.time + " | " + (t.event || "sale") + " | " + t.status + " | HTTP " + t.responseStatus,
+          t.time + " | " + (t.event || "sale") + " | " + statusLabel(t.status) + " | " + t.code + " | HTTP " + t.responseStatus,
       ),
       "Profit: " + money(d.profit),
       "Creator commission (25%): " + money(commission / 100),
