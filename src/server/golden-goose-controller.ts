@@ -1,7 +1,6 @@
 import { getAuthenticatedUserId } from "./session-auth";
 import { getCreatorGoldenGooseBalance } from "./golden-goose-earnings";
 import { verifyAdminSession } from "./admin-auth";
-import { queryRtdb } from "./xseries-service-account";
 import { supabaseRest } from "./supabase-rest";
 
 interface D1Statement {
@@ -1863,19 +1862,7 @@ export async function handleGoldenGooseRoute(
           console.error("[GoldenGoose] Could not attach visitor account to click ID", String(ownershipError));
         });
       }
-      if (clickMetadata.visitorUserId) {
-        const notification = {
-          id: "notif_gg_click_" + clickId,
-          user_id: clickMetadata.visitorUserId,
-          actor_id: "xora_system",
-          kind: "system",
-          post_id: null,
-          read: false,
-          created_at: new Date().toISOString(),
-          message: "Your Golden Goose click ID is " + clickId + ". Keep it if you need to report a subscription issue.",
-        };
-        // Click notifications are derived from the D1 gg_clicks ledger by GET /api/gg/notifications.
-      }
+      // Click notifications are read directly from the D1 gg_clicks ledger.
       const offerUrl = buildGoldenGooseDestination(share.campaign_id, clickId, share.prize_id);
       if (direct) {
         return new Response(null, {
