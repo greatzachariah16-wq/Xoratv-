@@ -63,6 +63,7 @@ type CallbackDetail = CallbackRow & {
     country?: string | null;
     referrer?: string | null;
     outboundUrl?: string | null;
+    requestEvidence?: { method: string; path: string; query: Record<string, string>; headers: Record<string, string>; response: { status: number; text: string }; time: string | null };
   };
   timeline: Array<{
     requestId: string;
@@ -84,17 +85,18 @@ const statuses = [
 ] as const;
 const ranges = ["1h", "24h", "7d"] as const;
 const statusLabel = (s: string) =>
-  (
-    ({
-      converted: "Converted",
-      pending: "Pending",
-      needs_review: "Needs review",
-      unmatched: "Unmatched",
-      duplicate: "Duplicate",
-      cancelled: "Cancelled",
-      recorded: "Recorded",
-    }) as Record<string, string>
-  )[s] || s.replaceAll("_", " ");
+  ({
+    clicked: "Opened",
+    pending: "Lead received · waiting for confirmation",
+    converted: "Sale confirmed · awaiting release",
+    held: "On hold",
+    cancelled: "Cancelled",
+    needs_review: "Under review",
+    forfeited: "Not eligible",
+    duplicate: "Duplicate (ignored)",
+    unmatched: "Unmatched",
+    recorded: "Recorded",
+  })[s] || s.replaceAll("_", " ");
 const money = (v: unknown) => {
   const n = typeof v === "number" ? v : Number(v);
   if (!Number.isFinite(n)) return "—";
@@ -250,6 +252,7 @@ export function GoldenGooseCallbackInspector({
     ? detailQuery.data.detail
     : clickDetail?.callbacks?.[0];
   const clickRecord = clickDetail?.click as Record<string, unknown> | undefined;
+  const clickRequest = (clickRecord?.requestEvidence || {}) as Record<string, unknown>;
   const detail: CallbackDetail | undefined = callbackDetailData || (clickRecord ? {
     id: "click:" + String(clickRecord.click_id),
     requestId: "",
@@ -263,20 +266,24 @@ export function GoldenGooseCallbackInspector({
     partnerEventId: null,
     profit: null,
     offer: String(clickRecord.offer_title || clickRecord.offer_key || ""),
-    method: "GET",
+    method: String(clickRequest.method || "GET"),
     contentType: null,
-    requestPath: "/gg/direct/",
+    requestPath: String(clickRequest.path || "/gg/direct/"),
     rawQueryString: null,
-    query: {},
-    headers: {},
+    query: (clickRequest.query as Record<string, string>) || {},
+    headers: (clickRequest.headers as Record<string, string>) || {},
     rawBody: "",
     rawBodyTruncated: false,
-    normalized: {},
+    normalized: {
+      clickId: String(clickRecord.click_id || ""), entryType: String(clickRecord.entry_type || ""),
+      status: String(clickRecord.status || "clicked"), openedAt: String(clickRecord.created_at || ""),
+      referrer: String(clickRecord.referrer || ""), outboundUrl: String(clickRecord.outboundUrl || ""),
+    },
     rawFields: {},
     unknownFields: [],
     diagnosticCode: "click_created",
-    diagnosticMessage: "Clicked. No callback yet. Look for this ID in Golden Goose P1 statistics.",
-    response: { status: 0, text: "Awaiting callback" },
+    diagnosticMessage: "The visitor opened this promotion link. No partner callback has arrived yet.",
+    response: (clickRequest.response as { status: number; text: string }) || { status: 302, text: "302 redirect recorded" },
     click: {
       clickId: String(clickRecord.click_id || ""),
       creatorId: String(clickRecord.creator_id || ""),
@@ -324,11 +331,14 @@ export function GoldenGooseCallbackInspector({
   function evidence(d: CallbackDetail) {
     const commission = Number(d.click?.creatorCommissionMinor || 0);
     return [
-      "Golden Goose callback evidence",
+      d.kind === "click" ? "Click evidence" : "Callback evidence",
+      "Status: " + statusLabel(d.status),
+      "Entry type: " + (d.click?.entryType || "Unknown"),
       "Click ID: " + (d.click?.clickId || d.clickId || "unmatched"),
       "Creator: " + (d.click?.creatorName || d.creatorName || "Unknown"),
       "Offer: " + (d.click?.offer || d.offer || "Unknown"),
       "Click time: " + (d.click?.createdAt || "Unknown"),
+      "Outbound URL: " + (d.click?.outboundUrl || "Not available"),
       ...d.timeline.map(
         (t) =>
           t.time + " | " + (t.event || "sale") + " | " + t.status + " | HTTP " + t.responseStatus,
