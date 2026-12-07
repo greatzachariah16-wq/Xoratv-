@@ -172,6 +172,7 @@ assert(mintedRows.includes("direct") && mintedRows.includes("share_page"), "Each
 const recoveryCodes = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(DISTINCT recovery_code) AS unique_codes,MIN(LENGTH(recovery_code)) AS code_length FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ")"], { encoding: "utf8" });
 assert(/"code_length"\s*:\s*8/.test(recoveryCodes) && /"unique_codes"\s*:\s*3/.test(recoveryCodes), "Every minted click must receive a unique eight-character recovery code");
 const hashedCapture = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS captured FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ") AND ip_hash IS NOT NULL AND ip_prefix_hash IS NOT NULL AND ua_hash IS NOT NULL"], { encoding: "utf8" });
+console.log("HMAC capture counts:", hashedCapture.trim());
 assert(/"captured"\s*:\s*1/.test(hashedCapture), "Smoke visitor must store HMAC IP, prefix and user-agent hashes");
 const rawIpLeak = execFileSync("npx", ["wrangler", "d1", "execute", "xoratv-xseries", "--local", "--command", "SELECT COUNT(*) AS leaked FROM gg_clicks WHERE click_id IN (" + mintedClickIds.map(sqlString).join(",") + ") AND (ip_hash='203.0.113.42' OR ip_prefix_hash='203.0.113.0/24')"], { encoding: "utf8" });
 assert(/"leaked"\s*:\s*0/.test(rawIpLeak), "Raw visitor IP and prefix must never be stored");
