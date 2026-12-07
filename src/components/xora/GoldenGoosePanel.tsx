@@ -66,7 +66,7 @@ const creatorStatusLabel = (status: string) => ({
   forfeited: "Not eligible",
   duplicate: "Duplicate (ignored)",
   unmatched: "Unmatched",
-}[status] || status.replaceAll("_", " "));
+} as Record<string, string>)[status] || status.replaceAll("_", " "));
 const usd = (minor: number) =>
   "$" +
   (Math.max(0, Number(minor || 0)) / 100).toLocaleString("en-US", {
