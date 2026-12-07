@@ -7,8 +7,12 @@
     "nodejs_compat"
   ],
   "workers_dev": true,
+  "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
-    "XORATV_SMOKE_TEST": "0"
+    "XORATV_SMOKE_TEST": "0",
+    "XORATV_EARNINGS_STORE": "rtdb",
+    "XORATV_SUPPORT_STORE": "rtdb",
+    "GG_AUTO_RELEASE_AFTER_HOURS": "168"
   },
   "observability": {
     "enabled": true
