@@ -300,6 +300,20 @@ export function AdminSupportInbox() {
                 </p>
               </div>
 
+              {typeof selectedTicket.context?.screenshotDataUrl === "string" ? (
+                <div className="rounded-xl border border-border/80 bg-background p-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Visitor screenshot</span>
+                    <a href={String(selectedTicket.context.screenshotDataUrl)} target="_blank" rel="noreferrer" className="text-[10px] font-semibold text-primary underline">Open full image</a>
+                  </div>
+                  <img
+                    src={String(selectedTicket.context.screenshotDataUrl)}
+                    alt="Screenshot attached to the Golden Goose subscription report"
+                    className="max-h-[420px] w-full rounded-lg border border-border object-contain object-left-top"
+                  />
+                </div>
+              ) : null}
+
               {/* Response History Thread */}
               {selectedTicket.replies && selectedTicket.replies.length > 0 && (
                 <div className="space-y-3 pt-2">
