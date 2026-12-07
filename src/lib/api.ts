@@ -28,11 +28,9 @@ import {
   recordPostViewRtdb,
   incrementPostShareRtdb,
   getNotificationsForUser,
-  markNotificationsReadRtdb,
-  removeNotificationForUser,
-  getNotificationsForUser,
   addNotificationForUser,
   markNotificationsReadRtdb,
+  removeNotificationForUser,
   getDiscoveryRunsFromRtdb,
   recordDiscoveryRun,
 } from "@/integrations/firebase/rtdb";
