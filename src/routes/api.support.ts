@@ -4,7 +4,7 @@ import { verifyAdminSession } from "@/server/admin-auth";
 import { supabaseRest } from "@/server/supabase-rest";
 
 type Ticket = {
-  id: string; user_id: string; email: string | null; display_name: string | null; username: string | null;
+  id: string; user_id: string | null; email: string | null; display_name: string | null; username: string | null;
   category: "technical" | "account" | "billing" | "report" | "privacy" | "feedback" | "other";
   subject: string; message: string; status: "open" | "pending" | "resolved" | "closed";
   priority: "normal" | "high"; created_at: number; updated_at: number;
@@ -99,16 +99,18 @@ export const Route = createFileRoute("/api/support")({
           await supabaseRest(`xora_support_tickets?id=eq.${encodeURIComponent(ticketId)}`, {
             method: "PATCH", body: JSON.stringify({ replies, status, updated_at: now }),
           });
-          const notification = {
-            id: `notif_sup_${crypto.randomUUID().replace(/-/g,"")}`,
-            user_id: ticket.user_id, actor_id: "xora_support_admin", kind: "support_reply",
-            post_id: null, read: false, created_at: now,
-            message: `Xora Support replied to "${ticket.subject}": ${message.slice(0,90)}`,
-          };
-          await supabaseRest("xora_notifications", {
-            method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-            body: JSON.stringify(notification),
-          });
+          if (ticket.user_id) {
+            const notification = {
+              id: `notif_sup_${crypto.randomUUID().replace(/-/g,"")}`,
+              user_id: ticket.user_id, actor_id: "xora_support_admin", kind: "support_reply",
+              post_id: null, read: false, created_at: now,
+              message: `Xora Support replied to "${ticket.subject}": ${message.slice(0,90)}`,
+            };
+            await supabaseRest("xora_notifications", {
+              method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+              body: JSON.stringify(notification),
+            });
+          }
           return json({ ok: true, reply });
         } catch (error) {
           console.error("[Support API] Update failed:", error instanceof Error ? error.message : "unknown");
