@@ -334,7 +334,9 @@ function newRecoveryCode(): string {
 }
 async function clickRecoveryMetadata(request: Request, env: GoldenGooseEnv) {
   const cf = (request as Request & { cf?: { asn?: number; city?: string; region?: string } }).cf;
-  const localPreview = ["localhost", "127.0.0.1", "::1"].includes(new URL(request.url).hostname);
+  const requestHost = new URL(request.url).hostname.toLowerCase();
+  const headerHost = (request.headers.get("host") || "").split(":")[0].toLowerCase();
+  const localPreview = [requestHost, headerHost].some((host) => ["localhost", "127.0.0.1", "::1"].includes(host));
   const ip = clean(
     request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0],
     64,
