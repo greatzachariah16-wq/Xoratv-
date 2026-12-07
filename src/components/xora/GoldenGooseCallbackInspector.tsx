@@ -328,11 +328,15 @@ export function GoldenGooseCallbackInspector({
       (d.requestPath || "/api/webhooks/goldengoose") +
       (d.rawQueryString ? "?" + d.rawQueryString : "");
     const body = d.rawBody ? " --data-raw " + JSON.stringify(d.rawBody) : "";
+    const headers = Object.entries(d.headers || {})
+      .map(([key, value]) => " -H " + JSON.stringify(key + ": " + value))
+      .join("");
     return (
       "curl -X " +
       (d.method || "GET") +
       " " +
       JSON.stringify(url) +
+      headers +
       (d.contentType ? " -H " + JSON.stringify("content-type: " + d.contentType) : "") +
       body
     );
@@ -779,6 +783,7 @@ export function GoldenGooseCallbackInspector({
                                   path: detail.requestPath,
                                   query: detail.query,
                                   headers: detail.headers,
+                                  time: detail.click?.createdAt || null,
                                   rawBody: detail.rawBody,
                                 }
                               : activeTab === "response"
