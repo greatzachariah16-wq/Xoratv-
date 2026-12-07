@@ -326,10 +326,13 @@ export function GoldenGooseCallbackInspector({
     }
   }
   function curlFor(d: CallbackDetail) {
+    const queryString = d.rawQueryString || Object.entries(d.query || {})
+      .map(([key, value]) => key + "=" + value)
+      .join("&");
     const url =
       location.origin +
       (d.requestPath || "/api/webhooks/goldengoose") +
-      (d.rawQueryString ? "?" + d.rawQueryString : "");
+      (queryString ? "?" + queryString : "");
     const body = d.rawBody ? " --data-raw " + JSON.stringify(d.rawBody) : "";
     const headers = Object.entries(d.headers || {})
       .map(([key, value]) => " -H " + JSON.stringify(key + ": " + value))
