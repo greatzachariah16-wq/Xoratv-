@@ -622,7 +622,7 @@ async function receiveGoldenGoosePostback(
     const payoutMinor = Math.round(profit * 100);
     if (payoutMinor <= 0) {
       try {
-        await db.prepare("UPDATE gg_clicks SET review_flag='zero_profit' WHERE click_id=?").bind(click.click_id).run();
+        await db.prepare("UPDATE gg_clicks SET status='needs_review',review_flag='zero_profit' WHERE click_id=?").bind(click.click_id).run();
       } catch {
         // Preserve the raw callback and 200 OK if migration 0004 is not installed.
       }
