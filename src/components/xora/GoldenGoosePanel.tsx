@@ -49,6 +49,8 @@ type Dashboard = {
     creatorCommissionPercent: number;
     payableCommissionMinor: number;
     creatorCommissionMinor?: number;
+    pendingCommissionMinor?: number;
+    onHoldCommissionMinor?: number;
   };
   recent: Click[];
   links?: Array<{ token: string; offer_key: string; offer_title: string | null; created_at: string; link_revoked_at: string | null; click_count: number; conversion_count: number }>;
@@ -56,6 +58,17 @@ type Dashboard = {
   callbackInboxSummary?: { received: number; needsReview: number };
 };
 const issueStatuses = new Set(["needs_review", "unmatched", "pending_payout"]);
+const creatorStatusLabel = (status: string) => ({
+  clicked: "Opened",
+  pending: "Lead received · waiting for confirmation",
+  converted: "Sale confirmed · awaiting release",
+  held: "On hold",
+  cancelled: "Cancelled",
+  needs_review: "Under review",
+  forfeited: "Not eligible",
+  duplicate: "Duplicate (ignored)",
+  unmatched: "Unmatched",
+} as Record<string, string>)[status] || status.replaceAll("_", " ");
 const usd = (minor: number) =>
   "$" +
   (Math.max(0, Number(minor || 0)) / 100).toLocaleString("en-US", {
@@ -144,12 +157,12 @@ export function GoldenGoosePanel() {
         <span className="absolute inset-y-0 left-0 w-1 bg-amber-500" />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <b className="text-xs uppercase tracking-wider text-amber-800">
-            {item.diagnosticCode.replaceAll("_", " ")}
+            {creatorStatusLabel(item.processingStatus)}
           </b>
           <span
             className={"rounded-full border px-2 py-1 text-xs " + tone(item.processingStatus)}
           >
-            {item.processingStatus}
+            {creatorStatusLabel(item.processingStatus)}
           </span>
         </div>
         <p className="mt-3 text-[13px] leading-6">{item.diagnosticMessage}</p>
@@ -221,7 +234,7 @@ export function GoldenGoosePanel() {
         </ActionButton>
       </header>
       <section className="relative isolate overflow-hidden rounded-[30px] bg-[#30221d] p-5 text-[#fffaf4] shadow-[0_24px_70px_-32px_rgba(48,34,29,.6)] sm:p-7 lg:p-8">
-        <div className="pointer-events-none absolute -right-16 -top-28 size-80 rounded-full bg-[#bd6546]/35 blur-3xl" />
+        <div className="pointer-events-none absolute -right-16 -top-28 hidden size-80 rounded-full bg-[#bd6546]/35 blur-3xl sm:block" />
         <div className="relative grid gap-7 lg:grid-cols-[1.1fr_.9fr] lg:items-end">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.2em] text-[#eab18f]">
@@ -230,7 +243,7 @@ export function GoldenGoosePanel() {
             </div>
             <p className="mt-5 text-xs text-white/65">Available creator commission</p>
             <p className="mt-1 font-display text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
-              {usd(data?.stats.creatorCommissionMinor ?? data?.stats.payableCommissionMinor ?? 0)}
+              {usd(data?.stats.payableCommissionMinor ?? 0)}
             </p>
             <p className="mt-3 max-w-md text-xs leading-5 text-white/60">
               Golden Goose profit is recorded in US dollars. Commission is calculated from
@@ -251,6 +264,16 @@ export function GoldenGoosePanel() {
               <p className="mt-2 text-2xl font-semibold">
                 {data?.stats.creatorCommissionPercent ?? 25}%
               </p>
+            </div>
+          </div>
+          <div className="relative mt-4 grid grid-cols-2 gap-2 sm:mt-5">
+            <div className="rounded-xl border border-white/10 bg-white/[.07] p-3">
+              <p className="text-xs text-white/60">Pending</p>
+              <p className="mt-1 text-base font-semibold tabular-nums">{usd(data?.stats.pendingCommissionMinor || 0)}</p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[.07] p-3">
+              <p className="text-xs text-white/60">On hold</p>
+              <p className="mt-1 text-base font-semibold tabular-nums">{usd(data?.stats.onHoldCommissionMinor || 0)}</p>
             </div>
           </div>
         </div>

@@ -46,6 +46,11 @@ function SupportPage() {
       <Logo/>
     </header>
     <SupportHero/>
+    <div className="mt-4 rounded-2xl border border-[#e4d3c5] bg-[#fbf5ef] p-4">
+      <p className="text-sm font-semibold text-[#49372d]">Golden Goose subscription or earnings issue?</p>
+      <p className="mt-1 text-xs leading-5 text-[#806e62]">Check a recent promotion visit or submit a payment report using its private browser reference.</p>
+      <Link to="/subscription-help" className="mt-3 inline-flex min-h-11 items-center rounded-full bg-[#a65337] px-4 text-xs font-semibold text-white">Subscription / earnings help</Link>
+    </div>
     <UserTicketsList/>
     <div className="mt-7 grid items-start gap-6 lg:grid-cols-[1.04fr_.96fr] lg:gap-7"><SupportForm/><FaqPanel/></div>
     <footer className="mt-8 flex flex-col gap-3 border-t border-[#e8dcd2] px-1 py-6 text-[10px] text-[#9a887c] sm:flex-row sm:items-center sm:justify-between">

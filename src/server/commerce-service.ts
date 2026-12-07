@@ -3039,9 +3039,16 @@ export async function getCreatorDashboard(userId: string) {
       )
     : [];
   const commissions = commissionsRaw
-    ? Object.values(commissionsRaw as Record<string, any>).filter(
-        (c) => c.creatorId === userId && c.status !== "reversed",
-      )
+    ? Object.entries(commissionsRaw as Record<string, Record<string, unknown>>)
+        .filter(([key, commission]) =>
+          commission.creatorId === userId &&
+          commission.status !== "reversed" &&
+          commission.source !== "golden-goose" &&
+          commission.partner !== "golden-goose" &&
+          !key.startsWith("golden_goose_") &&
+          !String(commission.id || "").startsWith("golden_goose_"),
+        )
+        .map(([, commission]) => commission)
     : [];
   const creatorShorts = postsRaw
     ? Object.values(postsRaw as Record<string, any>)
@@ -3341,7 +3348,11 @@ export async function getAdminCommerceOverview() {
     courses: Object.values((courses || {}) as Record<string, unknown>),
     dataOrders: Object.values((dataOrders || {}) as Record<string, unknown>),
     courseOrders: Object.values((courseOrders || {}) as Record<string, unknown>),
-    commissions: Object.values((commissions || {}) as Record<string, unknown>),
+    // D10: historical RTDB Golden Goose rows are abandoned and never enter generic totals.
+    commissions: Object.entries((commissions || {}) as Record<string, Record<string, unknown>>)
+      .filter(([key, item]) => item?.source !== "golden-goose" && item?.partner !== "golden-goose" &&
+        !key.startsWith("golden_goose_") && !String(item?.id || "").startsWith("golden_goose_"))
+      .map(([, item]) => item),
     payoutDetails: Object.values((payouts || {}) as Record<string, unknown>),
   };
 }
