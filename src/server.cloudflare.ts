@@ -29,20 +29,31 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     let routedRequest = request;
-    if (path.startsWith("/api/admin/")) {
+    const isAdminRoute = path.startsWith("/api/admin/");
+    const isSupportAdminAction = path === "/api/support" &&
+      (request.method === "GET" || request.method === "PATCH");
+    if (isAdminRoute || isSupportAdminAction) {
       // Remove any client-supplied marker; only this Worker may mark a verified request.
       const headers = new Headers(request.headers);
       headers.delete("x-xora-admin-verified");
       routedRequest = new Request(request, { headers });
-      if (!["/api/admin/auth/login", "/api/admin/session", "/api/admin/logout"].includes(path)) {
-        if (!(await validateAdminToken(routedRequest, env))) {
+      const publicAdminRoute = isAdminRoute &&
+        ["/api/admin/auth/login", "/api/admin/session", "/api/admin/logout"].includes(path);
+      const mustBeAdmin = isAdminRoute && !publicAdminRoute ||
+        (path === "/api/support" && request.method === "PATCH");
+      const hasAdminBearer = (routedRequest.headers.get("authorization") || "").startsWith("Bearer ");
+      if (mustBeAdmin || (path === "/api/support" && request.method === "GET" && hasAdminBearer)) {
+        const validAdmin = await validateAdminToken(routedRequest, env);
+        if (!validAdmin && mustBeAdmin) {
           return Response.json({ ok: false, error: "Administrator session required." }, {
             status: 401, headers: { "Cache-Control": "no-store" },
           });
         }
-        const verifiedHeaders = new Headers(routedRequest.headers);
-        verifiedHeaders.set("x-xora-admin-verified", "1");
-        routedRequest = new Request(routedRequest, { headers: verifiedHeaders });
+        if (validAdmin) {
+          const verifiedHeaders = new Headers(routedRequest.headers);
+          verifiedHeaders.set("x-xora-admin-verified", "1");
+          routedRequest = new Request(routedRequest, { headers: verifiedHeaders });
+        }
       }
     }
     const adminResponse = await handleAdminRoute(routedRequest, url, env);
