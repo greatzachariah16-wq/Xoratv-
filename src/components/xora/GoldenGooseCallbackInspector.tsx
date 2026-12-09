@@ -6,6 +6,7 @@ import { commerceFetch } from "@/lib/commerce";
 import { toast as notify } from "sonner";
 import { copyText } from "@/components/xora/ui/clipboard";
 import { ActionButton } from "@/components/xora/ui/ActionButton";
+import { GG_STATUS, GG_DESCRIPTION, GG_NEXT_STEP, StatusChip, ago as ggAgo, usd as ggUsd } from "@/components/xora/golden-goose-ui";
 
 type InspectorMode = "creator" | "admin";
 type CallbackRow = {
@@ -110,24 +111,21 @@ const money = (v: unknown) => {
   if (!Number.isFinite(n)) return "—";
   return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
-const ago = (value: string, now = Date.now()) => {
-  const seconds = Math.max(0, Math.floor((now - new Date(value).getTime()) / 1000));
-  if (seconds < 60) return seconds + "s ago";
-  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
-  if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
-  return Math.floor(seconds / 86400) + "d ago";
-};
 export function GoldenGooseCallbackInspector({
   mode,
   focusClickId,
   directLink,
   initialStatus = "all",
+  commissionPercent: commissionPercentProp = 25,
 }: {
   mode: InspectorMode;
   focusClickId?: string;
   directLink?: string;
   initialStatus?: string;
+  commissionPercent?: number;
 }) {
+  const isCreator = mode === "creator";
+  const commissionPercent = commissionPercentProp ?? 25;
   const [status, setStatus] = useState(initialStatus);
   const [eventFilter, setEventFilter] = useState("all");
   const [range, setRange] = useState<(typeof ranges)[number]>("24h");
@@ -451,7 +449,7 @@ export function GoldenGooseCallbackInspector({
     ["needs_review", "Needs review"],
     ...(mode === "admin" ? [["unmatched", "Unmatched"] as const] : []),
   ] as const;
-  const filteredRows = rows.filter((row) => entryType === "all" || row.kind === "callback" ? entryType === "all" : row.entryType === entryType);
+  const filteredRows = rows.filter((row) => entryType === "all" || (row.kind !== "callback" && row.entryType === entryType));
   const selectedIndex = rows.findIndex((row) => row.id === selectedId);
   const newerRow = selectedIndex > 0 ? rows[selectedIndex - 1] : null;
   const olderRow = selectedIndex >= 0 && selectedIndex < rows.length - 1 ? rows[selectedIndex + 1] : null;
@@ -478,18 +476,18 @@ export function GoldenGooseCallbackInspector({
               Live activity
             </span>
             <span className="text-xs text-muted-foreground">
-              Updated {mounted ? ago(new Date(lastUpdated).toISOString(), clock) : "just now"}
+              Updated {mounted ? ggAgo(new Date(lastUpdated).toISOString(), clock) : "just now"}
             </span>
           </div>
-          <h2 className="mt-1 truncate text-base font-semibold tracking-tight text-foreground sm:text-xl">
-            Golden Goose event stream
+          <h2 className="mt-1 truncate font-display text-[26px] font-semibold leading-[30px] tracking-[-.02em] text-[#35271F]">
+            Event stream
           </h2>
         </div>
         <div className="flex items-center gap-2">
           <ActionButton
             type="button"
             onClick={() => setPaused((x) => !x)}
-            className="inline-flex size-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-2 text-xs font-semibold text-muted-foreground"
+            aria-label={paused ? "Resume live updates" : "Pause live updates"} className="inline-flex size-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-[#E8D9CD] bg-[#FFFDF9] px-2 text-xs font-semibold text-[#5E4D42] focus-visible:ring-2 focus-visible:ring-[#BD8061] focus-visible:ring-offset-2"
           >
             {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? "Resume" : "Pause"}
           </ActionButton>
@@ -507,14 +505,14 @@ export function GoldenGooseCallbackInspector({
               try { await retry(); }
               catch { notify.error("Refresh failed.", { action: { label: "Retry", onClick: () => void retry() } }); }
             }}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground"
+            aria-label="Refresh activity" className="inline-flex size-11 items-center justify-center gap-2 rounded-2xl border border-[#E8D9CD] bg-[#FFFDF9] px-3 text-xs font-semibold text-[#5E4D42] focus-visible:ring-2 focus-visible:ring-[#BD8061] focus-visible:ring-offset-2"
           >
             <RefreshCw size={14} className={listQuery.isFetching ? "animate-spin" : ""} />
-            {justUpdated ? "Updated just now" : "Refresh"}
+            {justUpdated ? <span className="sr-only">Updated just now</span> : null}
           </ActionButton>
         </div>
       </div>
-      <div className="sticky top-0 z-30 -mx-1 flex gap-1 overflow-x-auto border-y border-border bg-surface/95 px-1 py-2 backdrop-blur">
+      <div className="sticky top-0 z-30 -mx-1 flex gap-2 overflow-x-auto bg-[#FFFDF9]/95 px-1 py-2 backdrop-blur">
         {tiles.map(([key, label]) => (
           <ActionButton
             key={key}
@@ -522,14 +520,14 @@ export function GoldenGooseCallbackInspector({
             aria-pressed={(key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)}
             onClick={() => { if (key === "clicks" || key === "callbacks") { setKind(key === "clicks" ? "click" : "callback"); setStatus("all"); } else { setKind("all"); setStatus(key); } }}
             className={
-              "min-w-[76px] shrink-0 rounded-xl border px-3 py-2 text-left transition " +
+              "min-w-[98px] h-16 shrink-0 rounded-[18px] border px-3 py-2 text-left transition " +
               ((key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)
                 ? "border-primary bg-primary/10"
                 : "border-border bg-surface")
             }
           >
-            <span className="block whitespace-nowrap text-[11px] text-stone-500">{label}</span>
-            <span className="mt-0.5 block text-lg font-semibold tabular-nums text-foreground">
+            <span className="block whitespace-nowrap text-[11px] leading-[14px] text-[#7A685C]">{label}</span>
+            <span className="mt-0.5 block font-display text-[22px] font-semibold leading-7 tabular-nums text-[#35271F]">
               {summary[key] || 0}
             </span>
           </ActionButton>
@@ -546,7 +544,7 @@ export function GoldenGooseCallbackInspector({
           />
         </label>
         <div className="flex flex-wrap gap-2">
-          {statuses.filter(([value]) => value !== "all" && (mode === "admin" || value !== "unmatched")).map(([value, label]) => (
+          {statuses.filter(([value]) => value !== "all" && (mode === "admin" || !["unmatched"].includes(value))).map(([value, label]) => (
             <ActionButton
               key={value}
               type="button"
@@ -669,8 +667,8 @@ export function GoldenGooseCallbackInspector({
                   </span>
                   <span className="min-w-0 flex-1 overflow-hidden">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-[11px] font-semibold text-foreground">{row.kind === "click" ? "Click" : "Callback" + (row.event ? " · " + row.event : "")}</span>
-                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-foreground">{statusLabel(row.status)}</span>
+                      <span className="text-[11px] font-semibold text-foreground">{row.kind === "click" ? "Click" : row.status === "converted" ? "Sale" : row.status === "pending" ? "Lead" : "Callback"}</span>
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-foreground">{isCreator ? <StatusChip status={row.status} /> : statusLabel(row.status)}</span>
                       {mode === "admin" ? <span className="text-[9px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
                       {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">New</span> : null}
                     </span>
@@ -679,9 +677,9 @@ export function GoldenGooseCallbackInspector({
                     </span>
                     <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-muted-foreground sm:text-[10px]">
                       <span className="max-w-[220px] truncate">{row.offer || "Unknown offer"}</span>
-                      <span className="shrink-0">{row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : "Partner callback"}</span>
+                      <span className="shrink-0">{row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : isCreator ? "" : "Partner callback"}</span>
                       {mode === "admin" && row.creatorName ? <span className="max-w-[180px] truncate">{row.creatorName}</span> : null}
-                      <span className="shrink-0 sm:hidden">{mounted ? ago(row.time, clock) : "—"}</span>
+                      <span className="shrink-0 sm:hidden">{mounted ? ggAgo(row.time, clock) : "—"}</span>
                     </span>
                   </span>
                   <span className="hidden shrink-0 items-center gap-3 sm:flex">
@@ -698,7 +696,7 @@ export function GoldenGooseCallbackInspector({
                     aria-label="Copy click ID"
                     title="Copy click ID"
                     onClick={() => void copy(row.clickId || "", "Click ID")}
-                    className="size-8 shrink-0 rounded-lg border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="size-11 shrink-0 rounded-lg border border-[#EEE2D8] bg-white text-[#5E4D42] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BD8061]"
                   >
                     {copiedLabel === "Click ID" ? <Check size={13} /> : <Copy size={13} />}
                   </ActionButton>
@@ -733,19 +731,19 @@ export function GoldenGooseCallbackInspector({
       <div className="min-w-0">{panel}</div>
       {selectedId && mounted ? createPortal(
         <div
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/35 md:pointer-events-none md:items-stretch md:justify-end md:bg-transparent"
+          className={"fixed inset-0 z-[80] flex items-end justify-center " + (isCreator ? "bg-[rgba(40,27,20,.55)] md:bg-transparent" : "bg-black/35 md:pointer-events-none md:bg-transparent") + " md:items-stretch md:justify-end"}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setSelectedId("");
           }}
         >
-          <aside data-gg-detail-dialog role="dialog" aria-modal="true" aria-label="Activity detail" className="pointer-events-auto flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-border bg-surface shadow-2xl md:my-3 md:mr-3 md:h-[calc(100vh-24px)] md:max-h-none md:w-[48vw] md:max-w-[760px] md:rounded-3xl">
-            <div className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5">
+          <aside data-gg-detail-dialog role="dialog" aria-modal="true" aria-label="Activity detail" className={"pointer-events-auto flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden border border-[#E8D9CD] bg-[#FFFDF9] shadow-2xl " + (isCreator ? "rounded-t-[28px] md:my-3 md:mr-3 md:h-[calc(100vh-24px)] md:max-h-none md:w-[48vw] md:rounded-[28px]" : "rounded-t-3xl md:my-3 md:mr-3 md:h-[calc(100vh-24px)] md:max-h-none md:w-[48vw] md:rounded-3xl")}>
+            {isCreator ? <div className="mx-auto mt-2 h-[5px] w-10 shrink-0 rounded-full bg-[#E0CFC2] md:hidden" /> : null}\n            <div className="flex items-start justify-between gap-3 border-b border-[#EEE2D8] p-4 sm:p-5">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">
-                  Request detail
+                  CLICK DETAIL
                 </p>
                 <h3 className="mt-1 text-lg font-semibold text-foreground">
-                  {detail ? statusLabel(detail.status) : "Loading callback…"}
+                  {detail ? (isCreator ? GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ") : statusLabel(detail.status)) : "Loading…"}
                 </h3>
                 {detail && (
                   <p className="mt-1 text-xs text-muted-foreground">{detail.diagnosticMessage}</p>
@@ -794,7 +792,7 @@ export function GoldenGooseCallbackInspector({
                     {detail.diagnosticMessage}
                   </p>
                   <p className="mt-2 text-xs font-semibold text-primary">
-                    Next step:{" "}
+                    {isCreator ? "Next step: " : "Next step: "}
                     {detail.status === "unmatched"
                       ? "Compare this exact P1 with Golden Goose P1 statistics."
                       : detail.status === "needs_review"
@@ -851,7 +849,7 @@ export function GoldenGooseCallbackInspector({
                           {t.event || "Sale"} · {statusLabel(t.status)}
                         </p>
                         <p className="mt-0.5 text-stone-500">
-                          {t.time} · HTTP {t.responseStatus} {t.responseText}
+                          {isCreator ? `${t.time} · ${GG_STATUS[t.status as keyof typeof GG_STATUS]?.label || t.status}` : `${t.time} · HTTP ${t.responseStatus} ${t.responseText}`}
                         </p>
                       </li>
                     ))}
@@ -864,7 +862,7 @@ export function GoldenGooseCallbackInspector({
                     <b>{money(detail.kind === "click" ? Number(detail.click?.payoutMinor || 0) / 100 : detail.profit)}</b>
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs">
-                    <span className="text-stone-500">25% commission total</span>
+                    <span className="text-stone-500">{commissionPercent}% commission total</span>
                     <b>{money(Number(detail.click?.creatorCommissionMinor || 0) / 100)}</b>
                   </div>
                   {detail.kind === "click" ? <>
