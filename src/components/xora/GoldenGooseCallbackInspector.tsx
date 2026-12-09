@@ -150,6 +150,9 @@ export function GoldenGooseCallbackInspector({
   const [entryType, setEntryType] = useState("all");
   const [scrolledDown, setScrolledDown] = useState(false);
   const [justUpdated, setJustUpdated] = useState(false);
+  const [newestClicksOpen, setNewestClicksOpen] = useState(true);
+  const [olderClicksOpen, setOlderClicksOpen] = useState(false);
+  const [callbacksOpen, setCallbacksOpen] = useState(true);
   const detailCloseRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const streamRef = useRef<HTMLDivElement>(null);
@@ -454,6 +457,81 @@ export function GoldenGooseCallbackInspector({
   const selectedIndex = rows.findIndex((row) => row.id === selectedId);
   const newerRow = selectedIndex > 0 ? rows[selectedIndex - 1] : null;
   const olderRow = selectedIndex >= 0 && selectedIndex < rows.length - 1 ? rows[selectedIndex + 1] : null;
+  const renderActivityRows = (activityRows: CallbackRow[]) => (
+    <div aria-live="polite" className="divide-y divide-border">
+            {filteredRows.map((row) => (
+              <div
+                key={row.id}
+                className={
+                  "flex items-center gap-1.5 border-b border-border px-2 py-1.5 transition-colors sm:gap-2 sm:px-3 " +
+                  (selectedId === row.id ? "bg-primary/[.08]" : freshIds.has(row.id) ? "bg-primary/[.04]" : "hover:bg-secondary/70")
+                }
+              >
+                <ActionButton
+                  type="button"
+                  title={new Date(row.time).toLocaleString()}
+                  onClick={() => {
+                    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                    setSelectedId(row.id);
+                    setActiveTab("request");
+                  }}
+                  className="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-1 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:items-center"
+                >
+                  <span className="flex shrink-0 items-center gap-1.5 pt-0">
+                    <span className={"size-2 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
+                    <span className="text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={14} /> : <ArrowDown size={14} />}</span>
+                  </span>
+                  <span className="min-w-0 flex-1 overflow-hidden">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-[11px] font-semibold text-foreground">{row.kind === "click" ? "Click" : isCreator ? row.status === "converted" ? "Sale" : row.status === "pending" ? "Lead" : "Callback" : "Callback" + (row.event ? " · " + row.event : "")}</span>
+                      {isCreator ? <StatusChip status={row.status} /> : <span className="rounded-md bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-foreground">{statusLabel(row.status)}</span>}
+                      {mode === "admin" ? <span className="text-[9px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
+                      {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">New</span> : null}
+                    </span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-2">
+                      <code className="min-w-0 flex-1 truncate text-left font-mono text-[10px] text-[#5E4D42]">{row.clickId || row.partnerEventId || "No click ID"}</code>
+                    </span>
+                    <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium text-[#705B4E] sm:text-[11px]">
+                      <span className="max-w-[220px] truncate">{row.offer || "Unknown offer"}</span>
+                      <span className="shrink-0">{row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : isCreator ? "" : "Partner callback"}</span>
+                      {mode === "admin" && row.creatorName ? <span className="max-w-[180px] truncate">{row.creatorName}</span> : null}
+                      <span className="shrink-0 sm:hidden">{mounted ? ggAgo(row.time, clock) : "—"}</span>
+                    </span>
+                  </span>
+                  <span className="hidden shrink-0 items-center gap-3 sm:flex">
+                    <span className="min-w-[64px] text-right">
+                      {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
+                      <span className="mt-0.5 block text-[10px] tabular-nums text-[#705B4E]">{mounted ? ggAgo(row.time, clock) : "—"}</span>
+                    </span>
+                    <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
+                  </span>
+                </ActionButton>
+                {row.clickId ? (
+                  <ActionButton
+                    type="button"
+                    aria-label="Copy click ID"
+                    title="Copy click ID"
+                    onClick={() => void copy(row.clickId || "", "Click ID")}
+                    className="size-8 shrink-0 rounded-lg border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {copiedLabel === "Click ID" ? <Check size={13} /> : <Copy size={13} />}
+                  </ActionButton>
+                ) : null}
+              </div>
+            ))}
+
+    </div>
+  );
+  const clickRows = filteredRows.filter((row) => row.kind === "click");
+  const callbackRows = filteredRows.filter((row) => row.kind !== "click");
+  const newestClickRows = clickRows.filter((row) => {
+    const timestamp = Date.parse(row.time);
+    return Number.isFinite(timestamp) && Date.now() - timestamp <= 24 * 60 * 60 * 1000;
+  });
+  const olderClickRows = clickRows.filter((row) => {
+    const timestamp = Date.parse(row.time);
+    return !Number.isFinite(timestamp) || Date.now() - timestamp > 24 * 60 * 60 * 1000;
+  });
   const panel = (
     <div className="min-w-0 space-y-4">
       <div className={"flex h-14 flex-nowrap items-center justify-between gap-2 " + (isCreator ? "gap-3" : "")}>
@@ -527,7 +605,7 @@ export function GoldenGooseCallbackInspector({
                 : (isCreator ? "border border-[#E8D9CD] bg-[#FFFDF9]" : "border-border bg-surface"))
             }
           >
-            <span className="block whitespace-nowrap text-[11px] text-stone-500">{label}</span>
+            <span className="block whitespace-nowrap text-[11px] font-semibold text-[#705B4E]">{label}</span>
             <span className="mt-0.5 block text-lg font-semibold tabular-nums text-foreground">
               {summary[key] || 0}
             </span>
@@ -536,12 +614,12 @@ export function GoldenGooseCallbackInspector({
       </div>
       <div className="space-y-3 rounded-2xl border border-border bg-surface p-3 sm:p-4">
         <label className="flex h-12 items-center gap-2 rounded-xl border border-border bg-muted/30 px-3">
-          <Search size={16} className="text-stone-400" />
+          <Search size={16} className="text-[#705B4E]" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Paste a click ID"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-stone-400"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#705B4E]"
           />
         </label>
         <div className="flex flex-wrap gap-2">
@@ -555,7 +633,7 @@ export function GoldenGooseCallbackInspector({
                 (isCreator ? "h-11 shrink-0 rounded-full border px-4 text-[13px] font-semibold " : "min-h-11 rounded-full border px-3 text-xs font-semibold ") +
                 (status === value
                   ? (isCreator ? "border-[#A65337] bg-[#A65337] text-[#FFFDF9]" : "border-primary bg-primary text-primary-foreground")
-                  : (isCreator ? "border-[#E8D9CD] bg-[#FFFDF9] text-[#5E4D42]" : "border-border bg-surface text-muted-foreground"))
+                  : (isCreator ? "border-[#E8D9CD] bg-[#FFFDF9] text-[#5E4D42]" : "border-border bg-surface text-[#5E4D42]"))
               }
             >
               {label}
@@ -569,69 +647,30 @@ export function GoldenGooseCallbackInspector({
               type="button"
               aria-pressed={range === value}
               onClick={() => setRange(value)}
-              className={
-                "min-h-10 rounded-full px-4 text-xs font-semibold " +
-                (range === value ? "bg-primary/10 text-primary" : "bg-muted/30 text-stone-500")
-              }
-            >
-              {value}
-            </ActionButton>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <ActionButton type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters((value) => !value)} className="min-h-11 rounded-full border border-border px-3 text-xs font-semibold">Filters</ActionButton>
-        </div>
-        {moreFilters ? <>
-          <button type="button" aria-label="Close filters" onClick={() => setMoreFilters(false)} className="fixed inset-0 z-[85] bg-black/30 md:hidden" />
-          <div className="fixed inset-x-0 bottom-0 z-[90] space-y-4 rounded-t-3xl border border-border bg-surface p-5 pb-[calc(env(safe-area-inset-bottom)+24px)] shadow-2xl md:static md:rounded-2xl md:p-3 md:shadow-none">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Activity filters</h3>
-              <ActionButton type="button" onClick={() => setMoreFilters(false)} className="grid size-11 place-items-center rounded-full border border-border" aria-label="Close filters"><X size={16} /></ActionButton>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <span className="self-center pr-1 text-xs text-muted-foreground">Event</span>
-              {["all", "subs", "redeem", "rebill", "unsubs", "hold"].map((value) => (
-                <ActionButton key={value} type="button" aria-pressed={eventFilter === value} onClick={() => setEventFilter(value)}
-                  className={"min-h-11 rounded-full border px-3 text-xs font-semibold " + (eventFilter === value ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-stone-500")}>
-                  {value === "all" ? "All events" : value}
-                </ActionButton>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <span className="self-center pr-1 text-xs text-muted-foreground">Entry type</span>
-              {["all", "direct", "share_page"].map((value) => (
-                <ActionButton key={value} type="button" aria-pressed={entryType === value} onClick={() => setEntryType(value)}
-                  className={"min-h-11 rounded-full border px-3 text-xs font-semibold " + (entryType === value ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-stone-500")}>
-                  {value === "all" ? "All entries" : value === "share_page" ? "Share page" : "Direct"}
-                </ActionButton>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <span className="self-center pr-1 text-xs text-muted-foreground">Date range</span>
-              {ranges.map((value) => <ActionButton key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)} className={"min-h-11 rounded-full border px-3 text-xs " + (range === value ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground")}>{value}</ActionButton>)}
-            </div>
-            <ActionButton type="button" onClick={() => setMoreFilters(false)} className="min-h-11 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground">Apply filters</ActionButton>
+                <div className="space-y-3 p-3 sm:p-4">
+            <section className="overflow-hidden rounded-xl border border-[#E8D9CD] bg-[#FFFDF9]">
+              <button type="button" aria-expanded={newestClicksOpen} onClick={() => setNewestClicksOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 text-left text-sm font-semibold text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                <span>Newest clicks <span className="ml-1 text-xs font-medium text-[#705B4E]">({newestClickRows.length} · last 24 hours)</span></span>
+                <ChevronRight size={17} className={"shrink-0 transition-transform " + (newestClicksOpen ? "rotate-90" : "")} />
+              </button>
+              {newestClicksOpen ? (newestClickRows.length ? renderActivityRows(newestClickRows) : <p className="border-t border-[#E8D9CD] px-3 py-4 text-xs text-[#705B4E]">No clicks recorded in the last 24 hours.</p>) : null}
+            </section>
+            <section className="overflow-hidden rounded-xl border border-[#E8D9CD] bg-[#FFFDF9]">
+              <button type="button" aria-expanded={olderClicksOpen} onClick={() => setOlderClicksOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 text-left text-sm font-semibold text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                <span>Older clicks <span className="ml-1 text-xs font-medium text-[#705B4E]">({olderClickRows.length} · older than 24 hours)</span></span>
+                <ChevronRight size={17} className={"shrink-0 transition-transform " + (olderClicksOpen ? "rotate-90" : "")} />
+              </button>
+              {olderClicksOpen ? (olderClickRows.length ? renderActivityRows(olderClickRows) : <p className="border-t border-[#E8D9CD] px-3 py-4 text-xs text-[#705B4E]">No older clicks in this date range. Choose 7d to include earlier clicks.</p>) : null}
+            </section>
+            <section className="overflow-hidden rounded-xl border border-[#E8D9CD] bg-[#FFFDF9]">
+              <button type="button" aria-expanded={callbacksOpen} onClick={() => setCallbacksOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 text-left text-sm font-semibold text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                <span>Partner callbacks <span className="ml-1 text-xs font-medium text-[#705B4E]">({callbackRows.length})</span></span>
+                <ChevronRight size={17} className={"shrink-0 transition-transform " + (callbacksOpen ? "rotate-90" : "")} />
+              </button>
+              {callbacksOpen ? (callbackRows.length ? renderActivityRows(callbackRows) : <p className="border-t border-[#E8D9CD] px-3 py-4 text-xs text-[#705B4E]">No partner callbacks in this date range.</p>) : null}
+            </section>
           </div>
-        </> : null}
-      </div>
-      <div ref={streamRef} className={"overflow-hidden rounded-2xl border border-border bg-surface " + (isCreator ? "mt-3 rounded-[28px] border-[#E8D9CD] bg-[#FFFDF9] shadow-[0_22px_44px_-34px_rgba(55,37,27,.5)]" : "")}>
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <p className="text-xs font-semibold text-foreground">
-            Newest first{" "}
-            <span className="font-normal text-muted-foreground">· {filteredRows.length} events</span>
-          </p>
-          {listQuery.isFetching && <span className="text-xs text-muted-foreground">Refreshing…</span>}
-          {freshIds.size > 0 && scrolledDown ? <ActionButton type="button" onClick={() => streamRef.current?.scrollTo({ top: 0, behavior: "smooth" })} className="sticky top-14 z-20 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">{freshIds.size} new · Back to top</ActionButton> : null}
-        </div>
-        {listQuery.isLoading ? (
-          <div className="space-y-2 p-4">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-14 animate-pulse rounded-xl bg-muted" />
-            ))}
-          </div>
-        ) : listQuery.isError ? (
-          <div className="p-8 text-center text-sm text-destructive">
-            Activity could not be loaded.{" "}
+        )} Activity could not be loaded.{" "}
             <ActionButton type="button" onClick={() => void listQuery.refetch()} className="min-h-11 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">
               Try again
             </ActionButton>
@@ -674,9 +713,9 @@ export function GoldenGooseCallbackInspector({
                       {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">New</span> : null}
                     </span>
                     <span className="mt-0.5 flex min-w-0 items-center gap-2">
-                      <code className="min-w-0 flex-1 truncate text-left font-mono text-[10px] text-muted-foreground">{row.clickId || row.partnerEventId || "No click ID"}</code>
+                      <code className="min-w-0 flex-1 truncate text-left font-mono text-[10px] text-[#5E4D42]">{row.clickId || row.partnerEventId || "No click ID"}</code>
                     </span>
-                    <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] text-muted-foreground sm:text-[10px]">
+                    <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium text-[#705B4E] sm:text-[11px]">
                       <span className="max-w-[220px] truncate">{row.offer || "Unknown offer"}</span>
                       <span className="shrink-0">{row.entryType === "direct" ? "Direct link" : row.entryType === "share_page" ? "Share page" : isCreator ? "" : "Partner callback"}</span>
                       {mode === "admin" && row.creatorName ? <span className="max-w-[180px] truncate">{row.creatorName}</span> : null}
@@ -686,7 +725,7 @@ export function GoldenGooseCallbackInspector({
                   <span className="hidden shrink-0 items-center gap-3 sm:flex">
                     <span className="min-w-[64px] text-right">
                       {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
-                      <span className="mt-0.5 block text-[10px] tabular-nums text-muted-foreground">{mounted ? ggAgo(row.time, clock) : "—"}</span>
+                      <span className="mt-0.5 block text-[10px] tabular-nums text-[#705B4E]">{mounted ? ggAgo(row.time, clock) : "—"}</span>
                     </span>
                     <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
                   </span>
