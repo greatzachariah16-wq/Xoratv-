@@ -86,7 +86,7 @@ export function verifyAdminSession(request: Request): { valid: boolean; session?
   return { valid: true, session: { sessionId: "verified", role: "admin", createdAt: 0, lastActiveAt: Date.now(), expiresAt: 0 } };
 }
 export async function validateAdminToken(request: Request, env: Env): Promise<boolean> {
-  return Boolean(await verifyAdminSession(request, env).then(result => result.session));
+  return Boolean(await validateToken(tokenFrom(request), await readAdminSecret(env)));
 }
 export async function handleAdminRoute(request: Request, url: URL, env: Env = {}): Promise<Response | null> {
   const path = url.pathname;
