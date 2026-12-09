@@ -7,7 +7,7 @@ export interface AdminSessionInfo {
   lastActiveAt: number;
 }
 
-const STORAGE_KEY = "xora_admin_session";
+const STORAGE_KEY = "xora_admin_access_token";
 
 export function getStoredAdminToken(): string | null {
   try { return sessionStorage.getItem(STORAGE_KEY); } catch { return null; }
@@ -61,13 +61,13 @@ export function useAdminAuth() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
       const data = await response.json();
-      if (!response.ok || !data.ok || !data.sessionToken) {
+      if (!response.ok || !data.ok || !data.accessToken) {
         const message = data.error || "Sign-in failed. Check your email and password.";
         setErrorMessage(message);
         toast.error(message);
         return false;
       }
-      try { sessionStorage.setItem(STORAGE_KEY, data.sessionToken); } catch { /* no persistent token fallback */ }
+      try { sessionStorage.setItem(STORAGE_KEY, data.accessToken); } catch { /* no persistent token fallback */ }
       setIsAuthenticated(true);
       setSessionInfo(data.session ?? null);
       toast.success("Signed in to XoraTV Admin.");
