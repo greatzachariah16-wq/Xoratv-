@@ -449,7 +449,7 @@ export function GoldenGooseCallbackInspector({
     ["needs_review", "Needs review"],
     ...(mode === "admin" ? [["unmatched", "Unmatched"] as const] : []),
   ] as const;
-  const filteredRows = rows.filter((row) => entryType === "all" || row.kind === "callback" ? entryType === "all" : row.entryType === entryType);
+  const filteredRows = rows.filter((row) => entryType === "all" || row.kind === "callback" || row.entryType === entryType);
   const selectedIndex = rows.findIndex((row) => row.id === selectedId);
   const newerRow = selectedIndex > 0 ? rows[selectedIndex - 1] : null;
   const olderRow = selectedIndex >= 0 && selectedIndex < rows.length - 1 ? rows[selectedIndex + 1] : null;
@@ -706,6 +706,21 @@ export function GoldenGooseCallbackInspector({
           </div>
         )}
       </div>
+      {isCreator ? (
+        <div className="flex min-h-[52px] items-center justify-between gap-3 rounded-2xl border border-[#E8D9CD] bg-[#FFFDF9] px-4 py-2">
+          <span className="text-[11px] text-[#7A685C]">
+            {range === "7d" ? "Showing activity from the last 7 days" : "Looking for an earlier click or sale?"}
+          </span>
+          <ActionButton
+            type="button"
+            disabled={range === "7d"}
+            onClick={() => setRange("7d")}
+            className="min-h-11 shrink-0 rounded-xl bg-[#A65337] px-4 text-xs font-semibold text-white disabled:opacity-60"
+          >
+            {range === "7d" ? "7-day view active" : "Show older events"}
+          </ActionButton>
+        </div>
+      ) : null}
       {mode === "admin" && listQuery.data?.creatorTotals?.length ? (
         <div className="rounded-2xl border border-border bg-surface p-4">
           <h3 className="text-xs font-semibold text-foreground">Creator totals</h3>
