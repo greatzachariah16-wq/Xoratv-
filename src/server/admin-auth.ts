@@ -128,9 +128,9 @@ export async function handleAdminRoute(request: Request, url: URL, env: Env = {}
     }
   }
   if (path === "/api/admin/session" && request.method === "GET") {
-    const result = await verifyAdminSession(request, env);
-    if (!result.valid || !result.session) return json({ authenticated: false, role: null }, 401);
-    return json({ authenticated: true, role: "admin", session: result.session });
+    const session = await validateToken(tokenFrom(request), await readAdminSecret(env));
+    if (!session) return json({ authenticated: false, role: null }, 401);
+    return json({ authenticated: true, role: "admin", session });
   }
   if (path === "/api/admin/logout" && request.method === "POST") {
     audit(request, "LOGOUT", "Administrator signed out.");
