@@ -135,6 +135,19 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
             <p className="mt-3 max-w-md text-xs leading-6 text-[#7A685C]">
               {data?.stats.creatorCommissionPercent ?? 25}% of verified partner profit, paid in US dollars.
             </p>
+            {Array.isArray(data?.stats.daily) && data.stats.daily.length === 7 ? (
+              <div className="mt-4">
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-[.15em] text-[#7A685C]">Last 7 days</p>
+                <svg aria-hidden="true" viewBox="0 0 310 52" preserveAspectRatio="none" className="h-[52px] w-full">
+                  {data.stats.daily.map((value, index) => {
+                    const maximum = Math.max(1, ...data.stats.daily!);
+                    const height = Math.max(6, (Math.max(0, value) / maximum) * 44);
+                    return <rect key={index} x={index * 46.6667} y={52 - height} width="30" height={height} rx="7" fill={index === 6 ? "#A65337" : "#EBD9CB"} />;
+                  })}
+                </svg>
+                <span className="sr-only">Seven-day commission activity: {data.stats.daily.map((value) => usd(value)).join(", ")}</span>
+              </div>
+            ) : null}
           </div>
           <div className="min-w-0 border-t border-[#e9ddd2] pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
             <div className="grid grid-cols-3 divide-x divide-[#e9ddd2]">
