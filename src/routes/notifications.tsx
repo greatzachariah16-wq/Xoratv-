@@ -137,7 +137,12 @@ function NotificationsPage() {
                     size={40}
                   />
                 )}
-                <div className="min-w-0 flex-1 text-sm">
+                <button
+                  type="button"
+                  onClick={() => toggleNotificationMessage(item.id)}
+                  aria-expanded={expandedNotificationIds.has(item.id)}
+                  className="min-w-0 flex-1 text-left text-sm"
+                >
                   <p className="leading-snug">
                     <span className="font-semibold text-foreground">
                       {isSupport
@@ -151,23 +156,18 @@ function NotificationsPage() {
                     </span>
                   </p>
                   {item.message ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleNotificationMessage(item.id)}
-                      aria-expanded={expandedNotificationIds.has(item.id)}
-                      className="mt-1 block w-full rounded-xl border border-border/40 bg-background/60 p-2.5 text-left text-xs font-medium text-foreground/90 shadow-[inset_0_1px_2px_rgba(42,31,26,0.035)] transition hover:bg-background"
-                    >
+                    <p className="mt-1 rounded-xl border border-border/40 bg-background/60 p-2.5 text-xs font-medium text-foreground/90 shadow-[inset_0_1px_2px_rgba(42,31,26,0.035)]">
                       {expandedNotificationIds.has(item.id) ? (
                         <span className="whitespace-pre-wrap break-words">{item.message}</span>
                       ) : (
-                        <span className="text-muted-foreground">Tap to read message</span>
+                        <span className="text-muted-foreground">Tap to open the full message</span>
                       )}
-                    </button>
+                    </p>
                   ) : null}
                   <span className="mt-1 block text-xs text-muted-foreground">
                     {timeAgo(item.created_at)}
                   </span>
-                </div>
+                </button>
                 {clickId ? (
                   <CopyButton value={clickId} label="Copy click ID" className="min-h-9 shrink-0 rounded-full px-3 text-[10px]" />
                 ) : isSupport ? (
