@@ -152,7 +152,7 @@ export function GoldenGooseCallbackInspector({
   const [justUpdated, setJustUpdated] = useState(false);
   const [newestClicksOpen, setNewestClicksOpen] = useState(true);
   const [olderClicksOpen, setOlderClicksOpen] = useState(false);
-  const [callbacksOpen, setCallbacksOpen] = useState(true);
+  const [callbacksOpen, setCallbacksOpen] = useState(false);
   const detailCloseRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const streamRef = useRef<HTMLDivElement>(null);
@@ -727,18 +727,19 @@ export function GoldenGooseCallbackInspector({
         ) : renderActivityRows(filteredRows)}
       </div>
       {isCreator ? (
-        <div className="flex min-h-[52px] items-center justify-between gap-3 rounded-2xl border border-[#E8D9CD] bg-[#FFFDF9] px-4 py-2">
-          <span className="text-[11px] text-[#7A685C]">
+        <div className="flex min-h-12 items-center justify-between gap-2 rounded-2xl border border-[#E8D9CD] bg-[#FFFDF9] px-3 py-2 sm:px-4">
+          <span className="min-w-0 flex-1 text-xs font-medium leading-5 text-[#5E4D42]">
             {range === "7d" ? "Showing activity from the last 7 days" : "Looking for an earlier click or sale?"}
           </span>
-          <ActionButton
+          <button
             type="button"
-            disabled={range === "7d"}
-            onClick={() => setRange("7d")}
-            className="min-h-11 shrink-0 rounded-xl bg-[#A65337] px-4 text-xs font-semibold text-white disabled:opacity-60"
+            aria-label={range === "7d" ? "Return to the last 24 hours" : "Show activity from the last 7 days"}
+            aria-pressed={range === "7d"}
+            onClick={() => setRange((current) => current === "7d" ? "24h" : "7d")}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-[#A65337] bg-[#A65337] px-3 text-xs font-semibold text-white transition hover:bg-[#8F452F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A65337] focus-visible:ring-offset-2"
           >
-            {range === "7d" ? "7-day view active" : "Show older events"}
-          </ActionButton>
+            {range === "7d" ? "Back to 24 hours" : "Show older events"}
+          </button>
         </div>
       ) : null}
       {mode === "admin" && listQuery.data?.creatorTotals?.length ? (
