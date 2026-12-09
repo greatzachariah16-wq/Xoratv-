@@ -800,7 +800,7 @@ function ChannelPage() {
   }
 
   function ManageContent() {
-    if (section === "promotions") return <GoldenGoosePanel />;
+    if (section === "promotions") return <GoldenGoosePanel onBack={() => setSection("manage")} />;
     if (section === "analytics")
       return (
         <section className="space-y-4">
