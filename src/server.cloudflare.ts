@@ -12,6 +12,9 @@ import { handleCreatorStudioRoute } from "./server/creator-studio-d1-controller"
 import { executeYouTubeApiSearch } from "./integrations/providers/youtube";
 import { CineproWakeCoordinator } from "./server/xseries-provider-manager";
 
+// Cloudflare requires Durable Object classes to be exported from the Worker entrypoint.
+export { CineproWakeCoordinator };
+
 type Env = Record<string, unknown>;
 
 export default {
