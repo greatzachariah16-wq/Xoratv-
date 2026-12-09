@@ -49,16 +49,9 @@ function AdminPage() {
     isAuthenticated: isAdmin,
     checkingSession,
     sessionInfo,
-    loginStep,
-    setLoginStep,
     isSubmitting,
     errorMessage,
-    remainingAttempts,
-    isLocked,
-    retryAfter,
-    verifyPhrases,
-    verifyMfa,
-    resetLockout,
+    login,
     logout,
     refreshSession,
   } = useAdminAuth();
@@ -104,16 +97,9 @@ function AdminPage() {
     return (
       <AppShell wide>
         <AdminLoginGate
-          loginStep={loginStep}
           isSubmitting={isSubmitting}
           errorMessage={errorMessage}
-          remainingAttempts={remainingAttempts}
-          isLocked={isLocked}
-          retryAfter={retryAfter}
-          onVerifyPhrases={verifyPhrases}
-          onVerifyMfa={verifyMfa}
-          onResetLockout={resetLockout}
-          onBackToPhrases={() => setLoginStep("phrases")}
+          onLogin={login}
         />
       </AppShell>
     );
