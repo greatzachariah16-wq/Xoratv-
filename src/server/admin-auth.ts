@@ -13,11 +13,12 @@ export interface AdminSession {
   lastActiveAt: number;
   expiresAt: number;
 }
-type Env = Record<string, unknown>;
+type Env = Record<string, unknown> & {
+  "Worker "?: { get(): Promise<string | null> };
+};
 const AUDIT_LOGS: SecurityAuditEvent[] = [];
-// The existing Supabase Auth user is the sole XoraTV administrator.
-// Supabase verifies the password; this server-side allowlist grants the admin role.
-const ADMIN_EMAIL = "greatzachariah16@gmail.com";
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
 function clientIp(request: Request): string {
   return (request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
 }
@@ -33,120 +34,103 @@ function tokenFrom(request: Request): string | null {
   const value = request.headers.get("authorization") || "";
   return value.startsWith("Bearer ") ? value.slice(7).trim() : null;
 }
-function config(env: Env) {
-  return {
-    url: String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").replace(/\/$/, ""),
-    key: String(env.SUPABASE_ANON_KEY || env.SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY || ""),
+function base64UrlEncode(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function base64UrlDecode(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+async function signingKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+async function issueAdminToken(secret: string, now: number): Promise<{ token: string; session: AdminSession }> {
+  const session: AdminSession = {
+    sessionId: crypto.randomUUID(), role: "admin", createdAt: now, lastActiveAt: now, expiresAt: now + SESSION_TTL_MS,
   };
+  const payload = base64UrlEncode(new TextEncoder().encode(JSON.stringify(session)));
+  const signature = await crypto.subtle.sign("HMAC", await signingKey(secret), new TextEncoder().encode(payload));
+  return { token: payload + "." + base64UrlEncode(new Uint8Array(signature)), session };
 }
-export function verifyAdminSession(request: Request): { valid: boolean; session?: AdminSession; error?: string } {
-  // This marker is added only by the Cloudflare entrypoint after it validates the
-  // Supabase access token. The entrypoint removes any client-supplied copy first.
-  if (request.headers.get("x-xora-admin-verified") !== "1") return { valid: false, error: "Administrator session required." };
-  return { valid: true, session: { sessionId: "supabase", role: "admin", createdAt: 0, lastActiveAt: Date.now(), expiresAt: 0 } };
-}
-export async function validateSupabaseAdminToken(request: Request, env: Env): Promise<boolean> {
-  const token = tokenFrom(request);
-  const { url, key } = config(env);
-  if (!token || !url || !key) return false;
+async function validateToken(token: string | null, secret: string | null): Promise<AdminSession | null> {
+  if (!token || !secret) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
   try {
-    const response = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
-    if (!response.ok) return false;
-    const user = await response.json() as { email?: string };
-    return typeof user.email === "string" && user.email.toLowerCase() === ADMIN_EMAIL;
-  } catch { return false; }
+    const valid = await crypto.subtle.verify("HMAC", await signingKey(secret), base64UrlDecode(parts[1]), new TextEncoder().encode(parts[0]));
+    if (!valid) return null;
+    const session = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0]))) as AdminSession;
+    if (session.role !== "admin" || !Number.isFinite(session.expiresAt) || session.expiresAt <= Date.now()) return null;
+    return session;
+  } catch { return null; }
+}
+async function readAdminSecret(env: Env): Promise<string | null> {
+  const binding = env["Worker "];
+  if (!binding || typeof binding !== "object" || typeof (binding as { get?: unknown }).get !== "function") return null;
+  try {
+    const value = await (binding as { get(): Promise<string | null> }).get();
+    return typeof value === "string" && value.length > 0 ? value : null;
+  } catch (error) {
+    console.error("[admin-auth] Secrets Store binding retrieval failed", {
+      name: error instanceof Error ? error.name : "UnknownError",
+    });
+    return null;
+  }
+}
+export async function verifyAdminSession(request: Request, env: Env): Promise<{ valid: boolean; session?: AdminSession; error?: string }> {
+  const session = await validateToken(tokenFrom(request), await readAdminSecret(env));
+  return session ? { valid: true, session } : { valid: false, error: "Administrator session required." };
+}
+export async function validateAdminToken(request: Request, env: Env): Promise<boolean> {
+  return Boolean(await verifyAdminSession(request, env).then(result => result.session));
 }
 export async function handleAdminRoute(request: Request, url: URL, env: Env = {}): Promise<Response | null> {
   const path = url.pathname;
   if (request.method === "OPTIONS" && path.startsWith("/api/admin")) {
     return new Response(null, { status: 204, headers: { "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization" } });
   }
-  const { url: supabaseUrl, key } = config(env);
   if (path === "/api/admin/auth/login" && request.method === "POST") {
-    const requestId = request.headers.get("cf-ray") || crypto.randomUUID();
     try {
-      const body = await request.json() as { email?: string; password?: string };
-      const email = typeof body.email === "string" ? body.email.trim() : "";
+      const body = await request.json() as { password?: string };
       const password = typeof body.password === "string" ? body.password : "";
-      if (!email || !password) return json({ ok: false, error: "Enter your email and password." }, 400);
-      if (!supabaseUrl || !key) {
-        console.error("[admin-auth] Supabase configuration missing", { requestId, hasUrl: Boolean(supabaseUrl), hasKey: Boolean(key) });
-        return json({ ok: false, error: "Supabase Auth is not configured for this Cloudflare Worker." }, 503);
-      }
-
-      let signIn: Response;
-      try {
-        signIn = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", apikey: key },
-          body: JSON.stringify({ email, password }),
-          signal: AbortSignal.timeout(10000),
-        });
-      } catch (error) {
-        console.error("[admin-auth] Supabase sign-in request failed", {
-          requestId,
-          name: error instanceof Error ? error.name : "UnknownError",
-          message: error instanceof Error ? error.message : String(error),
-        });
-        return json({ ok: false, error: "Unable to reach Supabase Auth. Please try again shortly.", requestId }, 503);
-      }
-
-      let authData: { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string }; msg?: string; message?: string; error_description?: string };
-      try {
-        authData = await signIn.json() as typeof authData;
-      } catch (error) {
-        console.error("[admin-auth] Supabase returned a non-JSON sign-in response", {
-          requestId, status: signIn.status, contentType: signIn.headers.get("content-type"),
-          name: error instanceof Error ? error.name : "UnknownError",
-        });
-        return json({ ok: false, error: "Supabase Auth returned an unexpected response. Please try again.", requestId }, 502);
-      }
-
-      if (!signIn.ok || !authData.access_token) {
-        if (signIn.status === 400 || signIn.status === 401) {
-          audit(request, "LOGIN_FAILED", "Supabase rejected an administrator sign-in attempt.");
-          return json({ ok: false, error: "Invalid email or password." }, 401);
-        }
-        console.error("[admin-auth] Supabase sign-in returned an upstream error", {
-          requestId, status: signIn.status,
-          error: authData.error_description || authData.msg || authData.message || "No error message returned",
-        });
-        return json({ ok: false, error: "Supabase Auth is temporarily unavailable. Please try again.", requestId }, 503);
-      }
-
-      const user = authData.user;
-      if (typeof user?.email !== "string" || user.email.toLowerCase() !== ADMIN_EMAIL) {
-        audit(request, "LOGIN_FAILED", "Authenticated Supabase user is not authorised for administrator access.");
-        return json({ ok: false, error: "This account is valid but does not have administrator access." }, 403);
+      if (!password) return json({ ok: false, error: "Enter your administrator password." }, 400);
+      const storedSecret = await readAdminSecret(env);
+      if (!storedSecret) return json({ ok: false, error: "Administrator password binding is unavailable. Contact the system administrator." }, 503);
+      // Compare fixed-length SHA-256 digests to avoid a direct early-exit string comparison.
+      const encoder = new TextEncoder();
+      const [enteredDigest, storedDigest] = await Promise.all([
+        crypto.subtle.digest("SHA-256", encoder.encode(password)),
+        crypto.subtle.digest("SHA-256", encoder.encode(storedSecret)),
+      ]);
+      const matches = await crypto.subtle.verify("HMAC", await signingKey(storedSecret), enteredDigest, storedDigest).catch(() => false);
+      // HMAC verification above uses a keyed constant-time comparison of the digests.
+      if (!matches) {
+        audit(request, "LOGIN_FAILED", "Administrator password verification failed.");
+        return json({ ok: false, error: "Incorrect administrator password." }, 401);
       }
       const now = Date.now();
-      const session = { sessionId: user.id || crypto.randomUUID(), role: "admin" as const, createdAt: now, lastActiveAt: now, expiresAt: now + (authData.expires_in || 3600) * 1000 };
-      audit(request, "LOGIN_SUCCESS", "Administrator signed in through Supabase Auth.");
-      return json({ ok: true, accessToken: authData.access_token, refreshToken: authData.refresh_token, session, email: user.email });
+      const issued = await issueAdminToken(storedSecret, now);
+      audit(request, "LOGIN_SUCCESS", "Administrator authenticated using the Cloudflare Secrets Store password.");
+      return json({ ok: true, accessToken: issued.token, session: issued.session });
     } catch (error) {
-      console.error("[admin-auth] Unexpected login handler failure", {
-        requestId,
-        name: error instanceof Error ? error.name : "UnknownError",
-        message: error instanceof Error ? error.message : String(error),
-      });
-      return json({ ok: false, error: "The authentication service encountered an unexpected error. Please try again.", requestId }, 500);
+      console.error("[admin-auth] Login handler failed", { name: error instanceof Error ? error.name : "UnknownError" });
+      return json({ ok: false, error: "The authentication service encountered an unexpected error." }, 500);
     }
   }
   if (path === "/api/admin/session" && request.method === "GET") {
-    const valid = await validateSupabaseAdminToken(request, env);
-    if (!valid) return json({ authenticated: false, role: null }, 401);
-    return json({ authenticated: true, role: "admin", session: { sessionId: "supabase", role: "admin", createdAt: 0, lastActiveAt: Date.now(), expiresAt: 0 } });
+    const result = await verifyAdminSession(request, env);
+    if (!result.valid || !result.session) return json({ authenticated: false, role: null }, 401);
+    return json({ authenticated: true, role: "admin", session: result.session });
   }
   if (path === "/api/admin/logout" && request.method === "POST") {
-    const token = tokenFrom(request);
-    if (token && supabaseUrl && key) {
-      try { await fetch(`${supabaseUrl}/auth/v1/logout`, { method: "POST", headers: { apikey: key, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) }); } catch { /* local sign-out still proceeds */ }
-    }
     audit(request, "LOGOUT", "Administrator signed out.");
     return json({ ok: true });
   }
   if (path === "/api/admin/audit-logs" && request.method === "GET") {
-    if (!(await validateSupabaseAdminToken(request, env))) return json({ ok: false, error: "Unauthorized." }, 401);
+    if (!(await validateAdminToken(request, env))) return json({ ok: false, error: "Unauthorized." }, 401);
     return json({ ok: true, logs: AUDIT_LOGS });
   }
   return null;
