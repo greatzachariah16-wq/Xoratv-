@@ -544,7 +544,7 @@ export function GoldenGooseCallbackInspector({
           />
         </label>
         <div className="flex flex-wrap gap-2">
-          {(isCreator ? [["clicked", "Opened"], ["pending", "Lead received"], ["converted", "Sale confirmed"], ["needs_review", "Under review"], ["duplicate", "Duplicate"]] as const : statuses.filter(([value]) => value !== "all")).map(([value, label]) => (
+          {(isCreator ? [["all", "All"], ["clicked", "Opened"], ["pending", "Lead received"], ["converted", "Sale confirmed"], ["needs_review", "Under review"], ["duplicate", "Duplicate"]] as const : statuses.filter(([value]) => value !== "all")).map(([value, label]) => (
             <ActionButton
               key={value}
               type="button"
@@ -553,8 +553,8 @@ export function GoldenGooseCallbackInspector({
               className={
                 (isCreator ? "h-11 shrink-0 rounded-full border px-4 text-[13px] font-semibold " : "min-h-11 rounded-full border px-3 text-xs font-semibold ") +
                 (status === value
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-surface text-muted-foreground")
+                  ? (isCreator ? "border-[#A65337] bg-[#A65337] text-[#FFFDF9]" : "border-primary bg-primary text-primary-foreground")
+                  : (isCreator ? "border-[#E8D9CD] bg-[#FFFDF9] text-[#5E4D42]" : "border-border bg-surface text-muted-foreground"))
               }
             >
               {label}
