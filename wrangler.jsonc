@@ -16,6 +16,7 @@
     "XORATV_SUPPORT_STORE": "rtdb",
     "GG_AUTO_RELEASE_AFTER_HOURS": "168"
   },
+  // Existing Cloudflare Secrets Store binding used for administrator password verification.
   "secrets_store_secrets": [
     {
       "binding": "Worker ",
