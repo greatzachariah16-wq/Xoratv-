@@ -9,11 +9,11 @@
   "workers_dev": true,
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
-    "SUPABASE_URL": "https://cuwrhiccbgococpfqvtr.supabase.co",
+    "SUPABASE_URL": "https://ygifyoaraxtwixbyranq.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_4sg-VdbZsBJjzgvyL5v5ww_mUGCDeWr",
     "XORATV_SMOKE_TEST": "0",
     "XORATV_EARNINGS_STORE": "d1",
-    "XORATV_SUPPORT_STORE": "rtdb",
+    "XORATV_SUPPORT_STORE": "supabase",
     "GG_AUTO_RELEASE_AFTER_HOURS": "168"
   },
   // Existing Cloudflare Secrets Store binding used for administrator password verification.
