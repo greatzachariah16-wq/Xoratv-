@@ -701,7 +701,7 @@ export function GoldenGooseCallbackInspector({
             ? "mt-3 min-w-0 overflow-hidden " +
               (activityRecordsOpen
                 ? "rounded-[28px] border border-[#E8D9CD] bg-[#FFFDF9] shadow-[0_22px_44px_-34px_rgba(55,37,27,.5)]"
-                : "min-h-11 rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]")
+                : "min-h-11")
             : "overflow-hidden rounded-2xl border border-border bg-surface"
         }
       >
