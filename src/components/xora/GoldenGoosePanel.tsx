@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   RefreshCw,
-  Share2,
   ChevronDown,
   Clock3,
   Link2,
@@ -316,10 +315,10 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
           <section className="min-w-0 rounded-[28px] border border-[#E8D9CD] bg-[#FFFDF9] p-5 shadow-[0_16px_42px_-36px_rgba(55,37,27,.35)] sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#a65337]">Link ledger</p>
+                <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#A65337]">Link ledger</p>
                 <h3 className="mt-1 font-display text-xl font-semibold text-[#3d3029]">Your offers</h3>
               </div>
-              <span className="rounded-full border border-[#eadbd0] bg-[#f8f0e9] px-3 py-1.5 text-[10px] font-semibold text-[#8b6a58]">{links.length} links</span>
+              <span className="rounded-full border border-[#EEE2D8] bg-[#F8F0E9] px-3 py-1.5 text-xs font-semibold text-[#6B4A3A]">{links.length} {links.length === 1 ? "link" : "links"}</span>
             </div>
             {links.length ? (
               <div className="mt-4 space-y-3">
