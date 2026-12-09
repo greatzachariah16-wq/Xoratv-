@@ -883,16 +883,12 @@ export function GoldenGooseCallbackInspector({
                     </div>
                   </div>
                 ) : null}
-                {isCreator ? (
-                  <details className="rounded-2xl border border-[#E8D9CD] bg-[#FCF8F3] p-4">
-                    <summary className="min-h-11 cursor-pointer list-none py-2 text-xs font-semibold text-[#7E513D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BD8061]">
-                      Technical details (optional)
-                      <span className="ml-2 text-[10px] font-normal text-[#9A887C]">Request, response and tracking fields</span>
-                    </summary>
-                    <div className="mt-3 space-y-3">
-                ) : (
-                  <div className="space-y-3">
-                )}
+                <details open={!isCreator} className={isCreator ? "rounded-2xl border border-[#E8D9CD] bg-[#FCF8F3] p-4" : "contents"}>
+                  <summary className={isCreator ? "min-h-11 cursor-pointer list-none py-2 text-xs font-semibold text-[#7E513D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BD8061]" : "hidden"}>
+                    Technical details (optional)
+                    <span className="ml-2 text-[10px] font-normal text-[#9A887C]">Request, response and tracking fields</span>
+                  </summary>
+                  <div className="mt-3 space-y-3">
                 <div className="flex flex-wrap gap-2">
                   {(["request", "response", "normalized"] as const).map((t) => (
                     <ActionButton
@@ -1010,7 +1006,8 @@ export function GoldenGooseCallbackInspector({
                     </pre>
                   )}
                 </div>
-                {isCreator ? </div></details> : </div>}
+                  </div>
+                </details>
                 <div className="flex flex-wrap gap-2">
                   <ActionButton
                     type="button"
