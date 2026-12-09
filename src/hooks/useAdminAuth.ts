@@ -50,7 +50,7 @@ export function useAdminAuth() {
 
   useEffect(() => { void refreshSession(); }, [refreshSession]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (password: string) => {
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
@@ -58,11 +58,11 @@ export function useAdminAuth() {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ password }),
       });
       const data = await response.json();
       if (!response.ok || !data.ok || !data.accessToken) {
-        const message = data.error || "Sign-in failed. Check your email and password.";
+        const message = data.error || "Sign-in failed. Check your administrator password.";
         setErrorMessage(message);
         toast.error(message);
         return false;
