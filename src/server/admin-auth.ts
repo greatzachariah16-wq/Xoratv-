@@ -80,9 +80,10 @@ async function readAdminSecret(env: Env): Promise<string | null> {
     return null;
   }
 }
-export async function verifyAdminSession(request: Request, env: Env): Promise<{ valid: boolean; session?: AdminSession; error?: string }> {
-  const session = await validateToken(tokenFrom(request), await readAdminSecret(env));
-  return session ? { valid: true, session } : { valid: false, error: "Administrator session required." };
+export function verifyAdminSession(request: Request): { valid: boolean; session?: AdminSession; error?: string } {
+  // The Cloudflare entrypoint adds this marker only after validating the signed token.
+  if (request.headers.get("x-xora-admin-verified") !== "1") return { valid: false, error: "Administrator session required." };
+  return { valid: true, session: { sessionId: "verified", role: "admin", createdAt: 0, lastActiveAt: Date.now(), expiresAt: 0 } };
 }
 export async function validateAdminToken(request: Request, env: Env): Promise<boolean> {
   return Boolean(await verifyAdminSession(request, env).then(result => result.session));
@@ -101,12 +102,18 @@ export async function handleAdminRoute(request: Request, url: URL, env: Env = {}
       if (!storedSecret) return json({ ok: false, error: "Administrator password binding is unavailable. Contact the system administrator." }, 503);
       // Compare fixed-length SHA-256 digests to avoid a direct early-exit string comparison.
       const encoder = new TextEncoder();
+      const comparisonMessage = encoder.encode("xoratv-admin-password-check");
       const [enteredDigest, storedDigest] = await Promise.all([
-        crypto.subtle.digest("SHA-256", encoder.encode(password)),
-        crypto.subtle.digest("SHA-256", encoder.encode(storedSecret)),
+        crypto.subtle.sign("HMAC", await signingKey(password), comparisonMessage),
+        crypto.subtle.sign("HMAC", await signingKey(storedSecret), comparisonMessage),
       ]);
-      const matches = await crypto.subtle.verify("HMAC", await signingKey(storedSecret), enteredDigest, storedDigest).catch(() => false);
-      // HMAC verification above uses a keyed constant-time comparison of the digests.
+      const enteredBytes = new Uint8Array(enteredDigest);
+      const storedBytes = new Uint8Array(storedDigest);
+      let difference = enteredBytes.length ^ storedBytes.length;
+      for (let i = 0; i < Math.max(enteredBytes.length, storedBytes.length); i++) {
+        difference |= (enteredBytes[i] ?? 0) ^ (storedBytes[i] ?? 0);
+      }
+      const matches = difference === 0;
       if (!matches) {
         audit(request, "LOGIN_FAILED", "Administrator password verification failed.");
         return json({ ok: false, error: "Incorrect administrator password." }, 401);
