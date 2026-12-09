@@ -174,21 +174,21 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
                 <p className="mt-2 text-2xl font-semibold tracking-tight text-[#45352b] tabular-nums">{data?.stats.clicks || 0}</p>
               </div>
               <div className="min-w-0 px-3">
-                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#9b887b]">Conversions</p>
+                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#5E4D42]">Conversions</p>
                 <p className="mt-2 text-2xl font-semibold tracking-tight text-[#45352b] tabular-nums">{data?.stats.verifiedConversions || 0}</p>
               </div>
               <div className="min-w-0 px-3 pr-0">
-                <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#9b887b]">Rate</p>
+                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#5E4D42]">Rate</p>
                 <p className="mt-2 text-2xl font-semibold tracking-tight text-[#45352b] tabular-nums">{data?.stats.creatorCommissionPercent ?? 25}%</p>
               </div>
             </div>
             <div className="mt-6 grid grid-cols-2 gap-5 border-t border-[#e9ddd2] pt-4">
               <div>
-                <p className="text-[10px] font-medium text-[#9b887b]">Pending commission</p>
+                <p className="text-[11px] font-medium text-[#5E4D42]">Pending commission</p>
                 <p className="mt-1 text-lg font-semibold text-[#59483d] tabular-nums">{usd(data?.stats.pendingCommissionMinor || 0)}</p>
               </div>
               <div>
-                <p className="text-[10px] font-medium text-[#9b887b]">On hold</p>
+                <p className="text-[11px] font-medium text-[#5E4D42]">On hold</p>
                 <p className="mt-1 text-lg font-semibold text-[#59483d] tabular-nums">{usd(data?.stats.onHoldCommissionMinor || 0)}</p>
               </div>
             </div>
@@ -208,7 +208,7 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
               <h3 className="mt-1 font-display text-xl font-semibold sm:text-2xl">
                 Create a trackable link
               </h3>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              <p className="mt-1 text-xs leading-5 text-[#705B4E]">
                 Every visitor who opens your link gets their own click ID, so each sale traces back to you.
               </p>
             </div>
@@ -218,9 +218,9 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
               <p className="text-xs font-semibold">Choose a campaign</p>
               <div role="radiogroup" aria-label="Choose a campaign" className="grid gap-2 sm:grid-cols-2">
                 {activeOffers.slice(0, showAllOffers ? activeOffers.length : 6).map((offer) => (
-                  <ActionButton key={offer.offerKey} type="button" role="radio" aria-checked={(offerKey || activeOffers[0]?.offerKey) === offer.offerKey} onClick={() => setOfferKey(offer.offerKey)} className={"min-h-11 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " + ((offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "border-primary bg-primary/10 text-foreground" : "border-border bg-background text-muted-foreground")}>
+                  <ActionButton key={offer.offerKey} type="button" role="radio" aria-checked={(offerKey || activeOffers[0]?.offerKey) === offer.offerKey} onClick={() => setOfferKey(offer.offerKey)} className={"min-h-11 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " + ((offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "border-primary bg-primary/10 text-foreground" : "border-border bg-background text-[#5E4D42]")}>
                     <span className="block truncate">{offer.title}</span>
-                    <span className={"mt-1 block text-[10px] font-medium " + ((offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "text-[#A65337]" : "text-[#9A887C]")}>
+                    <span className={"mt-1 block text-[10px] font-medium " + ((offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "text-[#A65337]" : "text-[#705B4E]")}>
                       {(offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "Selected campaign" : "Active campaign"}
                     </span>
                   </ActionButton>
@@ -285,19 +285,19 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
                             <StatusChip status={link.link_revoked_at ? "needs_review" : "converted"} label={link.link_revoked_at ? "Revoked" : "Active"} />
                           </div>
                           <p className="mt-1.5 text-[10px] text-[#7A685C]">{shortDateTime(link.created_at)}</p>
-                          <p className="mt-1 text-[10px] font-medium text-[#806e62]">{link.click_count} clicks <span className="px-1 text-[#c2afa2]">·</span> {link.conversion_count} conversions</p>
+                          <p className="mt-1 text-[11px] font-medium text-[#5E4D42]">{link.click_count} clicks <span className="px-1 text-[#c2afa2]">·</span> {link.conversion_count} conversions</p>
                         </button>
                         <button type="button" onClick={() => setOpenLinkToken(expanded ? "" : link.token)} aria-label={expanded ? "Collapse offer details" : "Open offer details"} className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#eee2d8] bg-[#fcf8f3] text-[#8d5b44] transition hover:bg-[#f6ece4]">
                           <ChevronDown className={"size-4 transition-transform " + (expanded ? "rotate-180" : "")} />
                         </button>
-                        <ActionButton type="button" onClick={() => void revoke(link.token)} disabled={!!link.link_revoked_at || !!busy} className="min-h-11 shrink-0 rounded-xl border border-[#ead9ce] px-3 text-[10px] font-semibold text-[#9b5740] disabled:opacity-50">
+                        <ActionButton type="button" onClick={() => void revoke(link.token)} disabled={!!link.link_revoked_at || !!busy} className="min-h-11 shrink-0 rounded-xl border border-[#ead9ce] px-3 text-[10px] font-semibold text-[#85432F] disabled:opacity-50">
                           {link.link_revoked_at ? "Revoked" : busy === link.token ? "Revoking…" : "Revoke"}
                         </ActionButton>
                       </div>
                       {expanded ? (
                         <div className="border-t border-[#eee2d8] bg-[#fcf8f3] p-3.5">
                           {link.link_revoked_at ? (
-                            <p className="text-xs leading-5 text-[#9a887c]">This link has been revoked and can no longer be opened or shared.</p>
+                            <p className="text-xs leading-5 text-[#705B4E]">This link has been revoked and can no longer be opened or shared.</p>
                           ) : (
                             <>
                               <div className="space-y-2">
@@ -328,7 +328,7 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
                 })}
               </div>
             ) : (
-              <p className="mt-4 rounded-xl border border-dashed border-[#e8d9cd] bg-[#fcf8f3] p-4 text-xs leading-5 text-[#9a887c]">Your reusable offer links will appear here after you create one.</p>
+              <p className="mt-4 rounded-xl border border-dashed border-[#e8d9cd] bg-[#fcf8f3] p-4 text-xs leading-5 text-[#705B4E]">Your reusable offer links will appear here after you create one.</p>
             )}
           </section>
         </aside>
@@ -338,7 +338,7 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
         <div role="alertdialog" aria-modal="true" aria-labelledby="revoke-title" onKeyDown={(event) => { if (event.key === "Tab") { const nodes = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),textarea,input')); const first = nodes[0]; const last = nodes[nodes.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); } } }} className="fixed inset-0 z-[1000] grid place-items-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-[24px] border border-[#E8D9CD] bg-[#FFFDF9] p-5 shadow-2xl">
             <h3 id="revoke-title" className="text-base font-semibold">Revoke this link?</h3>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">New visitors will no longer be able to use this link. Existing click and callback history will be preserved.</p>
+            <p className="mt-2 text-xs leading-5 text-[#705B4E]">New visitors will no longer be able to use this link. Existing click and callback history will be preserved.</p>
             <div className="mt-4 flex justify-end gap-2">
               <ActionButton autoFocus onClick={() => setRevokeTarget("")}>Cancel</ActionButton>
               <ActionButton variant="danger" onClick={() => void confirmRevoke()}>Revoke link</ActionButton>
@@ -356,7 +356,7 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
           </div>
         </div>
       ) : null}
-      <p className="px-1 text-xs leading-5 text-muted-foreground">
+      <p className="px-1 text-xs leading-5 text-[#705B4E]">
         Every visitor gets a unique click ID. Partner profit is recorded in US dollars and matched to the click before your commission is calculated.
       </p>
     </section>
