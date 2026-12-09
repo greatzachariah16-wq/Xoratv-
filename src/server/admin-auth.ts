@@ -63,21 +63,57 @@ export async function handleAdminRoute(request: Request, url: URL, env: Env = {}
   }
   const { url: supabaseUrl, key } = config(env);
   if (path === "/api/admin/auth/login" && request.method === "POST") {
+    const requestId = request.headers.get("cf-ray") || crypto.randomUUID();
     try {
       const body = await request.json() as { email?: string; password?: string };
       const email = typeof body.email === "string" ? body.email.trim() : "";
       const password = typeof body.password === "string" ? body.password : "";
       if (!email || !password) return json({ ok: false, error: "Enter your email and password." }, 400);
-      if (!supabaseUrl || !key) return json({ ok: false, error: "Supabase Auth is not configured for this Cloudflare Worker." }, 503);
-      const signIn = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
-        method: "POST", headers: { "Content-Type": "application/json", apikey: key },
-        body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(10000),
-      });
-      const authData = await signIn.json() as { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string } };
-      if (!signIn.ok || !authData.access_token) {
-        audit(request, "LOGIN_FAILED", "Supabase rejected an administrator sign-in attempt.");
-        return json({ ok: false, error: "Invalid email or password." }, 401);
+      if (!supabaseUrl || !key) {
+        console.error("[admin-auth] Supabase configuration missing", { requestId, hasUrl: Boolean(supabaseUrl), hasKey: Boolean(key) });
+        return json({ ok: false, error: "Supabase Auth is not configured for this Cloudflare Worker." }, 503);
       }
+
+      let signIn: Response;
+      try {
+        signIn = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: key },
+          body: JSON.stringify({ email, password }),
+          signal: AbortSignal.timeout(10000),
+        });
+      } catch (error) {
+        console.error("[admin-auth] Supabase sign-in request failed", {
+          requestId,
+          name: error instanceof Error ? error.name : "UnknownError",
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return json({ ok: false, error: "Unable to reach Supabase Auth. Please try again shortly.", requestId }, 503);
+      }
+
+      let authData: { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string }; msg?: string; message?: string; error_description?: string };
+      try {
+        authData = await signIn.json() as typeof authData;
+      } catch (error) {
+        console.error("[admin-auth] Supabase returned a non-JSON sign-in response", {
+          requestId, status: signIn.status, contentType: signIn.headers.get("content-type"),
+          name: error instanceof Error ? error.name : "UnknownError",
+        });
+        return json({ ok: false, error: "Supabase Auth returned an unexpected response. Please try again.", requestId }, 502);
+      }
+
+      if (!signIn.ok || !authData.access_token) {
+        if (signIn.status === 400 || signIn.status === 401) {
+          audit(request, "LOGIN_FAILED", "Supabase rejected an administrator sign-in attempt.");
+          return json({ ok: false, error: "Invalid email or password." }, 401);
+        }
+        console.error("[admin-auth] Supabase sign-in returned an upstream error", {
+          requestId, status: signIn.status,
+          error: authData.error_description || authData.msg || authData.message || "No error message returned",
+        });
+        return json({ ok: false, error: "Supabase Auth is temporarily unavailable. Please try again.", requestId }, 503);
+      }
+
       const user = authData.user;
       if (typeof user?.email !== "string" || user.email.toLowerCase() !== ADMIN_EMAIL) {
         audit(request, "LOGIN_FAILED", "Authenticated Supabase user is not authorised for administrator access.");
@@ -87,8 +123,13 @@ export async function handleAdminRoute(request: Request, url: URL, env: Env = {}
       const session = { sessionId: user.id || crypto.randomUUID(), role: "admin" as const, createdAt: now, lastActiveAt: now, expiresAt: now + (authData.expires_in || 3600) * 1000 };
       audit(request, "LOGIN_SUCCESS", "Administrator signed in through Supabase Auth.");
       return json({ ok: true, accessToken: authData.access_token, refreshToken: authData.refresh_token, session, email: user.email });
-    } catch {
-      return json({ ok: false, error: "Authentication service unavailable. Please try again." }, 502);
+    } catch (error) {
+      console.error("[admin-auth] Unexpected login handler failure", {
+        requestId,
+        name: error instanceof Error ? error.name : "UnknownError",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return json({ ok: false, error: "The authentication service encountered an unexpected error. Please try again.", requestId }, 500);
     }
   }
   if (path === "/api/admin/session" && request.method === "GET") {
