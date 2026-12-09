@@ -701,7 +701,7 @@ export function GoldenGooseCallbackInspector({
             ? "mt-3 min-w-0 overflow-hidden " +
               (activityRecordsOpen
                 ? "rounded-[28px] border border-[#E8D9CD] bg-[#FFFDF9] shadow-[0_22px_44px_-34px_rgba(55,37,27,.5)]"
-                : "min-h-11")
+                : "min-h-11 rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]")
             : "overflow-hidden rounded-2xl border border-border bg-surface"
         }
       >
@@ -717,7 +717,7 @@ export function GoldenGooseCallbackInspector({
                   "flex min-h-11 w-full min-w-0 items-center justify-between gap-2 text-left text-xs font-semibold text-[#35271F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337] " +
                   (activityRecordsOpen
                     ? "border-b border-[#E8D9CD] px-4 py-3"
-                    : "rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9] px-3 py-2")
+                    : "px-3 py-2")
                 }
               >
                 <span className="min-w-0 flex-1 truncate whitespace-nowrap">
