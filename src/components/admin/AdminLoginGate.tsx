@@ -4,18 +4,17 @@ import { Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
 interface AdminLoginGateProps {
   isSubmitting: boolean;
   errorMessage: string | null;
-  onLogin: (email: string, password: string) => Promise<boolean>;
+  onLogin: (password: string) => Promise<boolean>;
 }
 
 export function AdminLoginGate({ isSubmitting, errorMessage, onLogin }: AdminLoginGateProps) {
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!email.trim() || !password) return;
-    const ok = await onLogin(email, password);
+    if (!password) return;
+    const ok = await onLogin(password);
     if (ok) setPassword("");
   };
 
@@ -30,26 +29,22 @@ export function AdminLoginGate({ isSubmitting, errorMessage, onLogin }: AdminLog
             </div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#e4a58b]">XoraTV · Control Centre</p>
             <h1 className="mt-2 font-display text-3xl font-bold tracking-tight">Administrator sign in</h1>
-            <p className="mt-2 max-w-xs text-sm leading-relaxed text-[#e9d9cf]/75">Use your authorised XoraTV account to continue.</p>
+            <p className="mt-2 max-w-xs text-sm leading-relaxed text-[#e9d9cf]/75">Enter your administrator password to continue.</p>
           </div>
         </div>
         <form onSubmit={submit} className="space-y-5 px-6 py-7 sm:px-8">
           {errorMessage && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">{errorMessage}</div>}
           <div className="space-y-1.5">
-            <label htmlFor="admin-email" className="text-xs font-semibold text-[#63483c]">Email address</label>
-            <input id="admin-email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@yourdomain.com" disabled={isSubmitting} className="w-full rounded-xl border border-[#e5d6c9] bg-[#fbf7f1] px-4 py-3 text-sm text-[#38251f] outline-none transition focus:border-[#bd684b] focus:ring-2 focus:ring-[#bd684b]/15 disabled:opacity-60" />
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="admin-password" className="text-xs font-semibold text-[#63483c]">Password</label>
+            <label htmlFor="admin-password" className="text-xs font-semibold text-[#63483c]">Administrator password</label>
             <div className="relative">
-              <input id="admin-password" type={showPassword ? "text" : "password"} autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your account password" disabled={isSubmitting} className="w-full rounded-xl border border-[#e5d6c9] bg-[#fbf7f1] px-4 py-3 pr-12 text-sm text-[#38251f] outline-none transition focus:border-[#bd684b] focus:ring-2 focus:ring-[#bd684b]/15 disabled:opacity-60" />
+              <input id="admin-password" type={showPassword ? "text" : "password"} autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter administrator password" disabled={isSubmitting} className="w-full rounded-xl border border-[#e5d6c9] bg-[#fbf7f1] px-4 py-3 pr-12 text-sm text-[#38251f] outline-none transition focus:border-[#bd684b] focus:ring-2 focus:ring-[#bd684b]/15 disabled:opacity-60" />
               <button type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 flex items-center px-4 text-[#8c6d5d]"><span className="sr-only">{showPassword ? "Hide password" : "Show password"}</span>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
             </div>
           </div>
-          <button type="submit" disabled={isSubmitting || !email.trim() || !password} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#b95f43] px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#b95f43]/20 transition hover:bg-[#a95138] disabled:cursor-not-allowed disabled:opacity-55">
-            <LockKeyhole className="h-4 w-4" />{isSubmitting ? "Verifying account…" : "Sign in securely"}
+          <button type="submit" disabled={isSubmitting || !password} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#b95f43] px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#b95f43]/20 transition hover:bg-[#a95138] disabled:cursor-not-allowed disabled:opacity-55">
+            <LockKeyhole className="h-4 w-4" />{isSubmitting ? "Verifying password…" : "Sign in securely"}
           </button>
-          <p className="text-center text-[11px] leading-relaxed text-[#947b6d]">Protected by Supabase Authentication. Administrator access is checked server-side.</p>
+          <p className="text-center text-[11px] leading-relaxed text-[#947b6d]">Your password is verified directly against the secured Cloudflare Secrets Store binding.</p>
         </form>
       </div>
     </div>
