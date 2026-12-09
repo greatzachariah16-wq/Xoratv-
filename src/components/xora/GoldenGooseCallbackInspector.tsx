@@ -6,7 +6,8 @@ import { commerceFetch } from "@/lib/commerce";
 import { toast as notify } from "sonner";
 import { copyText } from "@/components/xora/ui/clipboard";
 import { ActionButton } from "@/components/xora/ui/ActionButton";
-import { GG_STATUS, GG_DESCRIPTION, GG_NEXT_STEP, StatusChip, ago as ggAgo } from "@/components/xora/golden-goose-ui";
+import { GG_STATUS, GG_DESCRIPTION, GG_NEXT_STEP, ago as ggAgo } from "@/components/xora/golden-goose-ui";
+import { StatusChip } from "@/components/xora/golden-goose-status-chip";
 
 type InspectorMode = "creator" | "admin";
 type CallbackRow = {
@@ -685,7 +686,7 @@ export function GoldenGooseCallbackInspector({
                   <span className="hidden shrink-0 items-center gap-3 sm:flex">
                     <span className="min-w-[64px] text-right">
                       {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
-                      <span className="mt-0.5 block text-[10px] tabular-nums text-muted-foreground">{mounted ? ago(row.time, clock) : "—"}</span>
+                      <span className="mt-0.5 block text-[10px] tabular-nums text-muted-foreground">{mounted ? ggAgo(row.time, clock) : "—"}</span>
                     </span>
                     <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
                   </span>
