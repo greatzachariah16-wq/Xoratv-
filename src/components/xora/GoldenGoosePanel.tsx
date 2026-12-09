@@ -65,7 +65,11 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
   });
   const offers = offersData?.offers || [];
   const activeOffers = offers.filter((x) => x.active);
-  const links = data?.links || [];
+  const links = [...(data?.links || [])].sort((a, b) => {
+    const aTime = Date.parse(a.created_at);
+    const bTime = Date.parse(b.created_at);
+    return Number.isFinite(bTime) && Number.isFinite(aTime) ? bTime - aTime : 0;
+  });
   async function createLink() {
     setBusy("create");
     setNotice("");
