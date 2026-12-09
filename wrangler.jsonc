@@ -16,6 +16,13 @@
     "XORATV_SUPPORT_STORE": "rtdb",
     "GG_AUTO_RELEASE_AFTER_HOURS": "168"
   },
+  "secrets_store_secrets": [
+    {
+      "binding": "Worker ",
+      "store_id": "7f28587aea6949d88770b9050ab3b871",
+      "secret_name": "Admine"
+    }
+  ],
   "observability": {
     "enabled": true
   },
