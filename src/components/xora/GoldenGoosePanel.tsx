@@ -52,6 +52,7 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
   const [notice, setNotice] = useState("");
   const [openLinkToken, setOpenLinkToken] = useState("");
   const [showAllOffers, setShowAllOffers] = useState(false);
+  const [manualCopyUrl, setManualCopyUrl] = useState("");
   const focusClickId = "";
   const { data: offersData, refetch: refetchOffers } = useQuery({
     queryKey: ["golden-goose", "offers"],
@@ -88,6 +89,18 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
   }
   async function revoke(id: string) {
     setRevokeTarget(id);
+  }
+  async function shareOfferLink(url: string) {
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ url });
+        return;
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+      }
+    }
+    if (await copyText(url)) toast.success("Link copied");
+    else setManualCopyUrl(url);
   }
   async function confirmRevoke() {
     const id = revokeTarget;
@@ -285,7 +298,7 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
                               <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#A65337]">Reusable offer link</p>
                               <code className="mt-2 block min-h-[42px] break-all rounded-[14px] border border-[#EEE2D8] bg-white px-3 py-3 font-mono text-[11px] leading-4 text-[#5E4D42]">{shareHref}</code>
                               <p className="mt-1.5 text-[11px] leading-4 text-[#7A685C]">Share the link exactly as shown, including the ending.</p><div className="mt-2 flex items-center gap-2">
-                                <CopyButton value={shareHref} label="Copy link" className="min-h-11 flex-1 justify-center rounded-[14px] bg-[#A65337] px-3 text-[13px] text-[#FFFDF9]" /><button type="button" onClick={async () => { if (typeof navigator !== "undefined" && navigator.share) { try { await navigator.share({ url: shareHref }); } catch (error) { if (error instanceof Error && error.name !== "AbortError" && await copyText(shareHref)) toast.success("Link copied"); } } else if (await copyText(shareHref)) toast.success("Link copied"); else toast.error("Could not share or copy this link."); }} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E8D9CD] bg-white px-3 text-[13px] font-semibold text-[#7E513D] focus-visible:ring-2 focus-visible:ring-[#BD8061] focus-visible:ring-offset-2"><Share2 className="size-4" />Share</button>
+                                <CopyButton value={shareHref} label="Copy link" className="min-h-11 flex-1 justify-center rounded-[14px] bg-[#A65337] px-3 text-[13px] text-[#FFFDF9]" /><button type="button" onClick={() => void shareOfferLink(shareHref)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E8D9CD] bg-white px-3 text-[13px] font-semibold text-[#7E513D] focus-visible:ring-2 focus-visible:ring-[#BD8061] focus-visible:ring-offset-2"><Share2 className="size-4" />Share</button>
                                 <a href={directHref} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#e4d3c5] bg-white px-3 text-[10px] font-semibold text-[#7e513d] transition hover:bg-[#f7eee7]">
                                   <ArrowUpRight className="size-4" />
                                 </a>
@@ -314,6 +327,16 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
               <ActionButton autoFocus onClick={() => setRevokeTarget("")}>Cancel</ActionButton>
               <ActionButton variant="danger" onClick={() => void confirmRevoke()}>Revoke link</ActionButton>
             </div>
+          </div>
+        </div>
+      ) : null}
+      {manualCopyUrl ? (
+        <div role="dialog" aria-modal="true" aria-labelledby="manual-copy-title" className="fixed inset-0 z-[1000] grid place-items-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-[24px] border border-[#E8D9CD] bg-[#FFFDF9] p-5 shadow-2xl">
+            <h3 id="manual-copy-title" className="text-sm font-semibold text-[#35271F]">Copy your offer link</h3>
+            <p className="mt-1 text-xs leading-5 text-[#7A685C]">Automatic copying is unavailable on this device. Press and hold the link below, then choose Copy.</p>
+            <textarea readOnly autoFocus value={manualCopyUrl} onFocus={(event) => event.currentTarget.select()} className="mt-3 min-h-24 w-full rounded-xl border border-[#E8D9CD] bg-white p-3 font-mono text-xs text-[#5E4D42]" />
+            <ActionButton type="button" onClick={() => setManualCopyUrl("")} className="mt-3 min-h-11 w-full justify-center rounded-xl bg-[#A65337] px-4 text-xs font-semibold text-white">Close</ActionButton>
           </div>
         </div>
       ) : null}
