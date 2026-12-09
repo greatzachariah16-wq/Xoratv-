@@ -455,7 +455,7 @@ export function GoldenGooseCallbackInspector({
   const olderRow = selectedIndex >= 0 && selectedIndex < rows.length - 1 ? rows[selectedIndex + 1] : null;
   const panel = (
     <div className="min-w-0 space-y-4">
-      <div className="flex flex-nowrap items-center justify-between gap-2">
+      <div className={"flex h-14 flex-nowrap items-center justify-between gap-2 " + (isCreator ? "gap-3" : "")}>
         <div>
           <div className="flex items-center gap-2">
             <span className="relative flex size-2">
@@ -487,7 +487,7 @@ export function GoldenGooseCallbackInspector({
           <ActionButton
             type="button"
             onClick={() => setPaused((x) => !x)}
-            className="inline-flex size-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-2 text-xs font-semibold text-muted-foreground"
+            aria-label={paused ? "Resume live updates" : "Pause live updates"} className={"inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-2 text-xs font-semibold text-muted-foreground " + (isCreator ? "size-11" : "size-10")}
           >
             {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? "Resume" : "Pause"}
           </ActionButton>
@@ -505,14 +505,14 @@ export function GoldenGooseCallbackInspector({
               try { await retry(); }
               catch { notify.error("Refresh failed.", { action: { label: "Retry", onClick: () => void retry() } }); }
             }}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground"
+            aria-label="Refresh activity" className={"inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground " + (isCreator ? "size-11 justify-center rounded-2xl px-2" : "h-11")}
           >
             <RefreshCw size={14} className={listQuery.isFetching ? "animate-spin" : ""} />
             {justUpdated ? "Updated just now" : "Refresh"}
           </ActionButton>
         </div>
       </div>
-      <div className="sticky top-0 z-30 -mx-1 flex gap-1 overflow-x-auto border-y border-border bg-surface/95 px-1 py-2 backdrop-blur">
+      <div className={"sticky top-0 z-30 -mx-1 flex gap-2 overflow-x-auto px-1 py-2 backdrop-blur " + (isCreator ? "bg-[#FFFDF9]/95" : "border-y border-border bg-surface/95")}>
         {tiles.map(([key, label]) => (
           <ActionButton
             key={key}
@@ -520,10 +520,10 @@ export function GoldenGooseCallbackInspector({
             aria-pressed={(key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)}
             onClick={() => { if (key === "clicks" || key === "callbacks") { setKind(key === "clicks" ? "click" : "callback"); setStatus("all"); } else { setKind("all"); setStatus(key); } }}
             className={
-              "min-w-[76px] shrink-0 rounded-xl border px-3 py-2 text-left transition " +
+              (isCreator ? "h-16 min-w-[98px] shrink-0 rounded-[18px] border px-3 py-2 text-left transition " : "min-w-[76px] shrink-0 rounded-xl border px-3 py-2 text-left transition ") +
               ((key === "clicks" || key === "callbacks" ? kind === (key === "clicks" ? "click" : "callback") : status === key)
-                ? "border-primary bg-primary/10"
-                : "border-border bg-surface")
+                ? (isCreator ? "border-2 border-[#A65337] bg-[#FFF4EA]" : "border-primary bg-primary/10")
+                : (isCreator ? "border border-[#E8D9CD] bg-[#FFFDF9]" : "border-border bg-surface"))
             }
           >
             <span className="block whitespace-nowrap text-[11px] text-stone-500">{label}</span>
@@ -551,7 +551,7 @@ export function GoldenGooseCallbackInspector({
               aria-pressed={status === value && kind === "all"}
               onClick={() => { setKind("all"); setStatus(value); }}
               className={
-                "min-h-11 rounded-full border px-3 text-xs font-semibold " +
+                (isCreator ? "h-11 shrink-0 rounded-full border px-4 text-[13px] font-semibold " : "min-h-11 rounded-full border px-3 text-xs font-semibold ") +
                 (status === value
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-surface text-muted-foreground")
@@ -613,7 +613,7 @@ export function GoldenGooseCallbackInspector({
           </div>
         </> : null}
       </div>
-      <div ref={streamRef} className="overflow-hidden rounded-2xl border border-border bg-surface">
+      <div ref={streamRef} className={"overflow-hidden rounded-2xl border border-border bg-surface " + (isCreator ? "mt-3 rounded-[28px] border-[#E8D9CD] bg-[#FFFDF9] shadow-[0_22px_44px_-34px_rgba(55,37,27,.5)]" : "")}>
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <p className="text-xs font-semibold text-foreground">
             Newest first{" "}
@@ -736,7 +736,7 @@ export function GoldenGooseCallbackInspector({
             if (e.target === e.currentTarget) setSelectedId("");
           }}
         >
-          <aside data-gg-detail-dialog role="dialog" aria-modal="true" aria-label="Activity detail" className="pointer-events-auto flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-border bg-surface shadow-2xl md:my-3 md:mr-3 md:h-[calc(100vh-24px)] md:max-h-none md:w-[48vw] md:max-w-[760px] md:rounded-3xl">
+          <aside data-gg-detail-dialog role="dialog" aria-modal="true" aria-label="Activity detail" className={"pointer-events-auto flex w-full max-w-2xl flex-col overflow-hidden border border-border bg-surface shadow-2xl " + (isCreator ? "max-h-[92vh] rounded-t-[28px] border-[#E8D9CD] bg-[#FFFDF9] md:my-3 md:mr-3 md:h-[calc(100vh-24px)] md:max-h-none md:w-[48vw] md:max-w-[760px] md:rounded-[28px]" : "max-h-[88vh] rounded-t-3xl md:my-3 md:mr-3 md:h-[calc(100vh-24px)] md:max-h-none md:w-[48vw] md:max-w-[760px] md:rounded-3xl")}>
             <div className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">
