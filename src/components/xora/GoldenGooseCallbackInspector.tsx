@@ -637,7 +637,7 @@ export function GoldenGooseCallbackInspector({
           </div>
         ) : filteredRows.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-semibold text-foreground">{isCreator ? (GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ")) : (No activity in this view)}</p>
+            <p className="text-sm font-semibold text-foreground">No activity in this view</p>
             <p className="mt-1 text-xs text-muted-foreground">Open your link to create the first click.</p>
             {directLink ? <ActionButton variant="primary" onClick={() => void copy(directLink, "Direct link")} className="mt-3">Copy direct link</ActionButton> : null}
           </div>
@@ -742,9 +742,7 @@ export function GoldenGooseCallbackInspector({
                 <p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">
                   Request detail
                 </p>
-                <h3 className="mt-1 text-lg font-semibold text-foreground">
-                  {detail ? (isCreator ? GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ") : statusLabel(detail.status)) : "Loading callback…"}
-                </h3>
+                <h3 className="mt-1 text-lg font-semibold text-foreground">{detail ? (isCreator ? GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ") : statusLabel(detail.status)) : "Loading callback…"}</h3>
                 {detail && (
                   <p className="mt-1 text-xs text-muted-foreground">{detail.diagnosticMessage}</p>
                 )}
