@@ -740,12 +740,12 @@ export function GoldenGooseCallbackInspector({
             <div className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[.16em] text-primary">
-                  Request detail
+                  {isCreator ? "CLICK DETAIL" : "Request detail"}
                 </p>
-                <h3 className="mt-1 text-lg font-semibold text-foreground">{detail ? (isCreator ? GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ") : statusLabel(detail.status)) : "Loading callback…"}</h3>
-                {detail && (
+                <h3 className="mt-1 text-lg font-semibold text-foreground">{detail ? (isCreator ? GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ") : statusLabel(detail.status)) : (isCreator ? "Loading…" : "Loading callback…")}</h3>
+                {detail && !isCreator ? (
                   <p className="mt-1 text-xs text-muted-foreground">{detail.diagnosticMessage}</p>
-                )}
+                ) : null}
               </div>
               <div className="flex items-center gap-2">
                 <ActionButton size="sm" disabled={!newerRow} onClick={() => newerRow && setSelectedId(newerRow.id)}>Previous</ActionButton>
