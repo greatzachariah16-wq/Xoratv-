@@ -704,41 +704,41 @@ export function GoldenGooseCallbackInspector({
         ) : filteredRows.length === 0 ? (
           <div className="p-10 text-center"><p className="text-sm font-semibold text-foreground">No activity in this view</p><p className="mt-1 text-xs text-[#5E4D42]">Open your link to create the first click.</p>{directLink ? <ActionButton variant="primary" onClick={() => void copy(directLink, "Direct link")} className="mt-3">Copy direct link</ActionButton> : null}</div>
         ) : isCreator ? (
-          <div className="space-y-3 p-3 sm:p-4">
-            <section className="overflow-hidden rounded-xl border border-[#E8D9CD] bg-[#FFFDF9]">
-              <button type="button" aria-expanded={newestClicksOpen} onClick={() => setNewestClicksOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 text-left text-sm font-semibold text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
-                <span>Newest clicks <span className="ml-1 text-xs font-medium text-[#705B4E]">({newestClickRows.length} · last 24 hours)</span></span><ChevronRight size={17} className={"shrink-0 transition-transform " + (newestClicksOpen ? "rotate-90" : "")} />
+          <div className="space-y-2 p-3 sm:p-4">
+            <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
+              <button type="button" aria-expanded={newestClicksOpen} onClick={() => setNewestClicksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                <span className="min-w-0">Newest clicks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({newestClickRows.length} · last 24 hours)</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (newestClicksOpen ? "rotate-90" : "")} />
               </button>
-              {newestClicksOpen ? (newestClickRows.length ? renderActivityRows(newestClickRows) : <p className="border-t border-[#E8D9CD] px-3 py-4 text-xs text-[#705B4E]">No clicks recorded in the last 24 hours.</p>) : null}
+              {newestClicksOpen ? (newestClickRows.length ? renderActivityRows(newestClickRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No clicks recorded in the last 24 hours.</p>) : null}
             </section>
-            <section className="overflow-hidden rounded-xl border border-[#E8D9CD] bg-[#FFFDF9]">
-              <button type="button" aria-expanded={olderClicksOpen} onClick={() => setOlderClicksOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 text-left text-sm font-semibold text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
-                <span>Older clicks <span className="ml-1 text-xs font-medium text-[#705B4E]">({olderClickRows.length} · older than 24 hours)</span></span><ChevronRight size={17} className={"shrink-0 transition-transform " + (olderClicksOpen ? "rotate-90" : "")} />
+            <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
+              <button type="button" aria-expanded={olderClicksOpen} onClick={() => setOlderClicksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                <span className="min-w-0">Older clicks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({olderClickRows.length} · older than 24 hours)</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (olderClicksOpen ? "rotate-90" : "")} />
               </button>
-              {olderClicksOpen ? (olderClickRows.length ? renderActivityRows(olderClickRows) : <p className="border-t border-[#E8D9CD] px-3 py-4 text-xs text-[#705B4E]">No older clicks in this date range. Choose 7d to include earlier clicks.</p>) : null}
+              {olderClicksOpen ? (olderClickRows.length ? renderActivityRows(olderClickRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No older clicks in this date range. Choose 7d to include earlier clicks.</p>) : null}
             </section>
-            <section className="overflow-hidden rounded-xl border border-[#E8D9CD] bg-[#FFFDF9]">
-              <button type="button" aria-expanded={callbacksOpen} onClick={() => setCallbacksOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-3 text-left text-sm font-semibold text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
-                <span>Partner callbacks <span className="ml-1 text-xs font-medium text-[#705B4E]">({callbackRows.length})</span></span><ChevronRight size={17} className={"shrink-0 transition-transform " + (callbacksOpen ? "rotate-90" : "")} />
+            <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
+              <button type="button" aria-expanded={callbacksOpen} onClick={() => setCallbacksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                <span className="min-w-0">Partner callbacks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({callbackRows.length})</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (callbacksOpen ? "rotate-90" : "")} />
               </button>
-              {callbacksOpen ? (callbackRows.length ? renderActivityRows(callbackRows) : <p className="border-t border-[#E8D9CD] px-3 py-4 text-xs text-[#705B4E]">No partner callbacks in this date range.</p>) : null}
+              {callbacksOpen ? (callbackRows.length ? renderActivityRows(callbackRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No partner callbacks in this date range.</p>) : null}
             </section>
           </div>
         ) : renderActivityRows(filteredRows)}
       </div>
       {isCreator ? (
-        <div className="flex min-h-[52px] items-center justify-between gap-3 rounded-2xl border border-[#E8D9CD] bg-[#FFFDF9] px-4 py-2">
-          <span className="text-[11px] text-[#7A685C]">
+        <div className="flex min-h-11 w-full items-center justify-between gap-2 rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9] px-3 py-2">
+          <span className="min-w-0 flex-1 text-[11px] leading-4 text-[#5E4D42]">
             {range === "7d" ? "Showing activity from the last 7 days" : "Looking for an earlier click or sale?"}
           </span>
-          <ActionButton
+          <button
             type="button"
             disabled={range === "7d"}
             onClick={() => setRange("7d")}
-            className="min-h-11 shrink-0 rounded-xl bg-[#A65337] px-4 text-xs font-semibold text-white disabled:opacity-60"
+            className="inline-flex min-h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-[#A65337] bg-[#A65337] px-3 py-2 text-[11px] font-semibold leading-4 text-white transition hover:bg-[#8F432D] disabled:border-[#E8D9CD] disabled:bg-[#F4ECE5] disabled:text-[#5E4D42] disabled:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A65337] focus-visible:ring-offset-2"
           >
             {range === "7d" ? "7-day view active" : "Show older events"}
-          </ActionButton>
+          </button>
         </div>
       ) : null}
       {mode === "admin" && listQuery.data?.creatorTotals?.length ? (
