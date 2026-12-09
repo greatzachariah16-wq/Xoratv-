@@ -637,7 +637,7 @@ export function GoldenGooseCallbackInspector({
           </div>
         ) : filteredRows.length === 0 ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-semibold text-foreground">No activity in this view</p>
+            <p className="text-sm font-semibold text-foreground">{isCreator ? (GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ")) : (No activity in this view)}</p>
             <p className="mt-1 text-xs text-muted-foreground">Open your link to create the first click.</p>
             {directLink ? <ActionButton variant="primary" onClick={() => void copy(directLink, "Direct link")} className="mt-3">Copy direct link</ActionButton> : null}
           </div>
@@ -769,7 +769,7 @@ export function GoldenGooseCallbackInspector({
                 <div className="h-40 animate-pulse rounded-xl bg-muted" />
               </div>
             ) : detailQuery.isError || !detail ? (
-              <div className="p-6 text-sm text-rose-700">Could not load this callback detail.</div>
+              <div className="p-6 text-sm text-rose-700">{isCreator ? "Could not load this event detail." : "Could not load this callback detail."}</div>
             ) : (
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+20px)] p-3 sm:p-5">
                 <div className="rounded-2xl border border-border bg-muted/30 p-4">
@@ -827,7 +827,7 @@ export function GoldenGooseCallbackInspector({
                   {detail.click?.outboundUrl ? <div className="mt-3 rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Golden Goose destination</p><code className="mt-2 block break-all text-xs">{detail.click.outboundUrl}</code><ActionButton type="button" onClick={() => void copy(detail.click?.outboundUrl || "", "Destination URL")} className="mt-2 min-h-11 rounded-xl border border-border px-3 text-xs font-semibold"><Copy size={13} className="mr-1 inline" />{copiedLabel === "Destination URL" ? "Copied" : "Copy URL"}</ActionButton></div> : null}
                 </div>
                 <div className="rounded-2xl border border-border bg-surface p-4">
-                  <h4 className="text-xs font-semibold text-foreground">Click timeline</h4>
+                  <h4 className="text-xs font-semibold text-foreground">{isCreator ? "What happened" : "Click timeline"}</h4>
                   <ol className="mt-3 space-y-3 border-l border-border pl-4">
                     {detail.click && (
                       <li className="relative text-xs">
@@ -850,7 +850,7 @@ export function GoldenGooseCallbackInspector({
                   </ol>
                 </div>
                 <div className="rounded-2xl border border-border bg-surface p-4">
-                  <h4 className="text-xs font-semibold text-foreground">Earnings</h4>
+                  <h4 className="text-xs font-semibold text-foreground">{isCreator ? "Earnings for this click" : "Earnings"}</h4>
                   <div className="mt-3 flex items-center justify-between text-xs">
                     <span className="text-stone-500">Partner profit</span>
                     <b>{money(detail.kind === "click" ? Number(detail.click?.payoutMinor || 0) / 100 : detail.profit)}</b>
