@@ -104,7 +104,7 @@ export default {
     }
 
     if (path.startsWith("/api/admin")) {
-      const response = await handleAdminRoute(request, url);
+      const response = await handleAdminRoute(request, url, env);
       if (response) return response;
     }
 
