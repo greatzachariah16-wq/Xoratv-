@@ -310,8 +310,7 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
         </div>
       ) : null}
       <p className="px-1 text-xs leading-5 text-muted-foreground">
-        Each visitor receives a unique P1 click ID. Golden Goose profit is recorded in USD and
-        matched to the corresponding click before creator commission is calculated.
+        Every visitor gets a unique click ID. Partner profit is recorded in US dollars and matched to the click before your commission is calculated.
       </p>
     </section>
   );
