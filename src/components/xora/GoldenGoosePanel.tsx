@@ -201,10 +201,18 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
               <div role="radiogroup" aria-label="Choose a campaign" className="grid gap-2 sm:grid-cols-2">
                 {activeOffers.slice(0, showAllOffers ? activeOffers.length : 6).map((offer) => (
                   <ActionButton key={offer.offerKey} type="button" role="radio" aria-checked={(offerKey || activeOffers[0]?.offerKey) === offer.offerKey} onClick={() => setOfferKey(offer.offerKey)} className={"min-h-11 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary " + ((offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "border-primary bg-primary/10 text-foreground" : "border-border bg-background text-muted-foreground")}>
-                    {offer.title}
+                    <span className="block truncate">{offer.title}</span>
+                    <span className={"mt-1 block text-[10px] font-medium " + ((offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "text-[#A65337]" : "text-[#9A887C]")}>
+                      {(offerKey || activeOffers[0]?.offerKey) === offer.offerKey ? "Selected campaign" : "Active campaign"}
+                    </span>
                   </ActionButton>
                 ))}
               </div>
+              {activeOffers.length > 6 ? (
+                <button type="button" onClick={() => setShowAllOffers((value) => !value)} className="min-h-11 rounded-xl px-3 text-xs font-semibold text-[#A65337] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BD8061]">
+                  {showAllOffers ? "Show fewer campaigns" : "Show all campaigns (" + activeOffers.length + ")"}
+                </button>
+              ) : null}
             </div>
             <ActionButton
               type="button"
