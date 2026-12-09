@@ -771,21 +771,7 @@ export function GoldenGooseCallbackInspector({
             ) : (
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+20px)] p-3 sm:p-5">
                 <div className="rounded-2xl border border-border bg-muted/30 p-4">
-                  <p className="text-sm font-semibold text-foreground">
-                    {detail.status === "clicked"
-                      ? "Clicked · No callback yet"
-                      : detail.status === "converted"
-                      ? "Sale recorded"
-                      : detail.status === "pending"
-                        ? "Lead pending"
-                        : detail.status === "unmatched"
-                          ? "Click not matched"
-                          : detail.status === "duplicate"
-                            ? "Duplicate callback"
-                            : detail.status === "needs_review"
-                              ? "Review required"
-                              : "Callback received"}
-                  </p>
+                  <p className="text-sm font-semibold text-foreground">{isCreator ? (GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ")) : (detail.status === "clicked" ? "Clicked · No callback yet" : detail.status === "converted" ? "Sale recorded" : detail.status === "pending" ? "Lead pending" : detail.status === "unmatched" ? "Click not matched" : detail.status === "duplicate" ? "Duplicate callback" : detail.status === "needs_review" ? "Review required" : "Callback received")}</p>
                   <p className="mt-1 text-xs leading-5 text-stone-600">
                     {isCreator ? GG_DESCRIPTION[detail.status] || "We are processing this event. No action is needed from you." : detail.diagnosticMessage}
                   </p>
