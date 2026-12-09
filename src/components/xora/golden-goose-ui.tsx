@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 export const GG_ACCENT = "#A65337";
 
 export const GG_STATUS = {
