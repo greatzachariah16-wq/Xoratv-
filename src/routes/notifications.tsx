@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, ShieldCheck, LifeBuoy, Trash2 } from "lucide-react";
@@ -39,6 +39,15 @@ function NotificationsPage() {
   const { data, isPending } = useQuery(notificationsQuery(user?.id));
 
   const swipeStartX = useRef<number | null>(null);
+  const [expandedNotificationIds, setExpandedNotificationIds] = useState<Set<string>>(() => new Set());
+  const toggleNotificationMessage = (id: string) => {
+    setExpandedNotificationIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!user?.id || !data?.length) return;
@@ -142,9 +151,18 @@ function NotificationsPage() {
                     </span>
                   </p>
                   {item.message ? (
-                    <p className="mt-1 text-xs text-foreground/90 font-medium line-clamp-2 bg-background/60 p-2.5 rounded-xl border border-border/40 shadow-[inset_0_1px_2px_rgba(42,31,26,0.035)]">
-                      {item.message}
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => toggleNotificationMessage(item.id)}
+                      aria-expanded={expandedNotificationIds.has(item.id)}
+                      className="mt-1 block w-full rounded-xl border border-border/40 bg-background/60 p-2.5 text-left text-xs font-medium text-foreground/90 shadow-[inset_0_1px_2px_rgba(42,31,26,0.035)] transition hover:bg-background"
+                    >
+                      {expandedNotificationIds.has(item.id) ? (
+                        <span className="whitespace-pre-wrap break-words">{item.message}</span>
+                      ) : (
+                        <span className="text-muted-foreground">Tap to read message</span>
+                      )}
+                    </button>
                   ) : null}
                   <span className="mt-1 block text-xs text-muted-foreground">
                     {timeAgo(item.created_at)}
