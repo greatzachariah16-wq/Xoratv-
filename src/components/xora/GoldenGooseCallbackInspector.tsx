@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, Check, ChevronRight, Copy, MousePointer2, Pause, Play, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, MousePointer2, Pause, Play, RefreshCw, Search, X } from "lucide-react";
 import { commerceFetch } from "@/lib/commerce";
 import { toast as notify } from "sonner";
 import { copyText } from "@/components/xora/ui/clipboard";
 import { ActionButton } from "@/components/xora/ui/ActionButton";
+import { Collapsible, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { GG_STATUS, GG_DESCRIPTION, GG_NEXT_STEP, ago as ggAgo } from "@/components/xora/golden-goose-ui";
 import { StatusChip } from "@/components/xora/golden-goose-status-chip";
 
@@ -153,6 +154,8 @@ export function GoldenGooseCallbackInspector({
   const [newestClicksOpen, setNewestClicksOpen] = useState(true);
   const [olderClicksOpen, setOlderClicksOpen] = useState(false);
   const [callbacksOpen, setCallbacksOpen] = useState(true);
+  const [activityRecordsOpen, setActivityRecordsOpen] = useState(false);
+  const activityRecordsContentId = useId();
   const detailCloseRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const streamRef = useRef<HTMLDivElement>(null);
@@ -691,40 +694,102 @@ export function GoldenGooseCallbackInspector({
           </div>
         </> : null}
       </div>
-      <div ref={streamRef} className={"overflow-hidden rounded-2xl border border-border bg-surface " + (isCreator ? "mt-3 rounded-[28px] border-[#E8D9CD] bg-[#FFFDF9] shadow-[0_22px_44px_-34px_rgba(55,37,27,.5)]" : "")}>
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <p className="text-xs font-semibold text-foreground">Activity records <span className="font-normal text-[#5E4D42]">· {filteredRows.length} events</span></p>
-          {listQuery.isFetching && <span className="text-xs text-[#5E4D42]">Refreshing…</span>}
-          {freshIds.size > 0 && scrolledDown ? <ActionButton type="button" onClick={() => streamRef.current?.scrollTo({ top: 0, behavior: "smooth" })} className="sticky top-14 z-20 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">{freshIds.size} new · Back to top</ActionButton> : null}
-        </div>
-        {listQuery.isLoading ? (
-          <div className="space-y-2 p-4">{[1, 2, 3, 4].map((n) => <div key={n} className="h-14 animate-pulse rounded-xl bg-muted" />)}</div>
-        ) : listQuery.isError ? (
-          <div className="p-8 text-center text-sm text-destructive">Activity could not be loaded. <ActionButton type="button" onClick={() => void listQuery.refetch()} className="min-h-11 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">Try again</ActionButton></div>
-        ) : filteredRows.length === 0 ? (
-          <div className="p-10 text-center"><p className="text-sm font-semibold text-foreground">No activity in this view</p><p className="mt-1 text-xs text-[#5E4D42]">Open your link to create the first click.</p>{directLink ? <ActionButton variant="primary" onClick={() => void copy(directLink, "Direct link")} className="mt-3">Copy direct link</ActionButton> : null}</div>
-        ) : isCreator ? (
-          <div className="space-y-2 p-3 sm:p-4">
-            <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
-              <button type="button" aria-expanded={newestClicksOpen} onClick={() => setNewestClicksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
-                <span className="min-w-0">Newest clicks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({newestClickRows.length} · last 24 hours)</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (newestClicksOpen ? "rotate-90" : "")} />
+      <div
+        ref={streamRef}
+        className={
+          isCreator
+            ? "mt-3 min-w-0 overflow-hidden " +
+              (activityRecordsOpen
+                ? "rounded-[28px] border border-[#E8D9CD] bg-[#FFFDF9] shadow-[0_22px_44px_-34px_rgba(55,37,27,.5)]"
+                : "min-h-11 rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]")
+            : "overflow-hidden rounded-2xl border border-border bg-surface"
+        }
+      >
+        {isCreator ? (
+          <Collapsible open={activityRecordsOpen} onOpenChange={setActivityRecordsOpen}>
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                aria-expanded={activityRecordsOpen}
+                aria-controls={activityRecordsContentId}
+                id={activityRecordsContentId + "-trigger"}
+                className={
+                  "flex min-h-11 w-full min-w-0 items-center justify-between gap-2 text-left text-xs font-semibold text-[#35271F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337] " +
+                  (activityRecordsOpen
+                    ? "border-b border-[#E8D9CD] px-4 py-3"
+                    : "rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9] px-3 py-2")
+                }
+              >
+                <span className="min-w-0 flex-1 truncate whitespace-nowrap">
+                  Activity records · {filteredRows.length.toLocaleString()} events
+                </span>
+                <ChevronDown
+                  size={16}
+                  aria-hidden="true"
+                  className={"shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none " + (activityRecordsOpen ? "rotate-180" : "")}
+                />
               </button>
-              {newestClicksOpen ? (newestClickRows.length ? renderActivityRows(newestClickRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No clicks recorded in the last 24 hours.</p>) : null}
-            </section>
-            <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
-              <button type="button" aria-expanded={olderClicksOpen} onClick={() => setOlderClicksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
-                <span className="min-w-0">Older clicks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({olderClickRows.length} · older than 24 hours)</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (olderClicksOpen ? "rotate-90" : "")} />
-              </button>
-              {olderClicksOpen ? (olderClickRows.length ? renderActivityRows(olderClickRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No older clicks in this date range. Choose 7d to include earlier clicks.</p>) : null}
-            </section>
-            <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
-              <button type="button" aria-expanded={callbacksOpen} onClick={() => setCallbacksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
-                <span className="min-w-0">Partner callbacks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({callbackRows.length})</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (callbacksOpen ? "rotate-90" : "")} />
-              </button>
-              {callbacksOpen ? (callbackRows.length ? renderActivityRows(callbackRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No partner callbacks in this date range.</p>) : null}
-            </section>
-          </div>
-        ) : renderActivityRows(filteredRows)}
+            </CollapsibleTrigger>
+            <div
+              id={activityRecordsContentId}
+              role="region"
+              aria-labelledby={activityRecordsContentId + "-trigger"}
+              inert={!activityRecordsOpen}
+              className="grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+              style={{ gridTemplateRows: activityRecordsOpen ? "1fr" : "0fr" }}
+            >
+              <div className="min-h-0 overflow-hidden">
+                <div className="flex items-center justify-end gap-2 px-4 pt-2">
+                  {listQuery.isFetching ? <span className="text-xs text-[#5E4D42]">Refreshing…</span> : null}
+                  {freshIds.size > 0 && scrolledDown ? <ActionButton type="button" onClick={() => streamRef.current?.scrollTo({ top: 0, behavior: "smooth" })} className="sticky top-14 z-20 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">{freshIds.size} new · Back to top</ActionButton> : null}
+                </div>
+                {listQuery.isLoading ? (
+                  <div className="space-y-2 p-4">{[1, 2, 3, 4].map((n) => <div key={n} className="h-14 animate-pulse rounded-xl bg-muted" />)}</div>
+                ) : listQuery.isError ? (
+                  <div className="p-8 text-center text-sm text-destructive">Activity could not be loaded. <ActionButton type="button" onClick={() => void listQuery.refetch()} className="min-h-11 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">Try again</ActionButton></div>
+                ) : filteredRows.length === 0 ? (
+                  <div className="p-10 text-center"><p className="text-sm font-semibold text-foreground">No activity in this view</p><p className="mt-1 text-xs text-[#5E4D42]">Open your link to create the first click.</p>{directLink ? <ActionButton variant="primary" onClick={() => void copy(directLink, "Direct link")} className="mt-3">Copy direct link</ActionButton> : null}</div>
+                ) : (
+                  <div className="space-y-2 p-3 sm:p-4">
+                    <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
+                      <button type="button" aria-expanded={newestClicksOpen} onClick={() => setNewestClicksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                        <span className="min-w-0">Newest clicks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({newestClickRows.length} · last 24 hours)</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (newestClicksOpen ? "rotate-90" : "")} />
+                      </button>
+                      {newestClicksOpen ? (newestClickRows.length ? renderActivityRows(newestClickRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No clicks recorded in the last 24 hours.</p>) : null}
+                    </section>
+                    <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
+                      <button type="button" aria-expanded={olderClicksOpen} onClick={() => setOlderClicksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                        <span className="min-w-0">Older clicks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({olderClickRows.length} · older than 24 hours)</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (olderClicksOpen ? "rotate-90" : "")} />
+                      </button>
+                      {olderClicksOpen ? (olderClickRows.length ? renderActivityRows(olderClickRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No older clicks in this date range. Choose 7d to include earlier clicks.</p>) : null}
+                    </section>
+                    <section className="overflow-hidden rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9]">
+                      <button type="button" aria-expanded={callbacksOpen} onClick={() => setCallbacksOpen((open) => !open)} className="flex min-h-10 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] font-semibold leading-5 text-[#49372D] hover:bg-[#FCF4ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A65337]">
+                        <span className="min-w-0">Partner callbacks <span className="ml-1 text-[11px] font-medium text-[#705B4E]">({callbackRows.length})</span></span><ChevronRight size={16} className={"shrink-0 transition-transform " + (callbacksOpen ? "rotate-90" : "")} />
+                      </button>
+                      {callbacksOpen ? (callbackRows.length ? renderActivityRows(callbackRows) : <p className="border-t border-[#E8D9CD] px-3.5 py-3 text-xs text-[#705B4E]">No partner callbacks in this date range.</p>) : null}
+                    </section>
+                  </div>
+                )}
+              </div>
+            </div>
+          </Collapsible>
+        ) : (
+          <>
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <p className="text-xs font-semibold text-foreground">Activity records <span className="font-normal text-[#5E4D42]">· {filteredRows.length} events</span></p>
+              {listQuery.isFetching && <span className="text-xs text-[#5E4D42]">Refreshing…</span>}
+              {freshIds.size > 0 && scrolledDown ? <ActionButton type="button" onClick={() => streamRef.current?.scrollTo({ top: 0, behavior: "smooth" })} className="sticky top-14 z-20 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground">{freshIds.size} new · Back to top</ActionButton> : null}
+            </div>
+            {listQuery.isLoading ? (
+              <div className="space-y-2 p-4">{[1, 2, 3, 4].map((n) => <div key={n} className="h-14 animate-pulse rounded-xl bg-muted" />)}</div>
+            ) : listQuery.isError ? (
+              <div className="p-8 text-center text-sm text-destructive">Activity could not be loaded. <ActionButton type="button" onClick={() => void listQuery.refetch()} className="min-h-11 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">Try again</ActionButton></div>
+            ) : filteredRows.length === 0 ? (
+              <div className="p-10 text-center"><p className="text-sm font-semibold text-foreground">No activity in this view</p><p className="mt-1 text-xs text-[#5E4D42]">Open your link to create the first click.</p>{directLink ? <ActionButton variant="primary" onClick={() => void copy(directLink, "Direct link")} className="mt-3">Copy direct link</ActionButton> : null}</div>
+            ) : renderActivityRows(filteredRows)}
+          </>
+        )}
       </div>
       {isCreator ? (
         <div className="flex min-h-11 w-full items-center justify-between gap-2 rounded-[18px] border border-[#E8D9CD] bg-[#FFFDF9] px-3 py-2">
