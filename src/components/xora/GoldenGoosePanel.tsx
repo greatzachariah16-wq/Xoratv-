@@ -107,61 +107,6 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
     }
   }
   return (
-      <article
-        className={
-          "relative min-w-0 rounded-[22px] border border-border bg-background " +
-          (compact ? "p-3" : "p-4")
-        }
-      >
-        <span className="absolute inset-y-0 left-0 w-1 bg-amber-500" />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <b className="text-xs uppercase tracking-wider text-amber-800">
-            {creatorStatusLabel(item.processingStatus)}
-          </b>
-          <span
-            className={"rounded-full border px-2 py-1 text-xs " + tone(item.processingStatus)}
-          >
-            {creatorStatusLabel(item.processingStatus)}
-          </span>
-        </div>
-        <p className="mt-3 text-[13px] leading-6">{item.diagnosticMessage}</p>
-        <div className="mt-3 rounded-xl border border-border bg-muted/25 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase text-muted-foreground">
-              Actual visitor click ID
-            </span>
-            {item.clickId ? <CopyButton value={item.clickId} label="Copy ID" /> : <ActionButton disabled>Copy ID</ActionButton>}
-          </div>
-          <code className="mt-2 block break-all font-mono text-xs">
-            {item.clickId || "No click ID received"}
-          </code>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
-          <span>
-            <Clock3 className="mr-1 inline size-3" />
-            {new Date(item.receivedAt).toLocaleString()}
-          </span>
-          {item.eventType ? <span>Event · {item.eventType}</span> : null}
-          {item.offerId ? <span>Offer · {item.offerId}</span> : null}
-          {item.partnerEventId ? <span>Ref · {item.partnerEventId}</span> : null}
-        </div>
-        <details className="mt-3 border-t border-border pt-3">
-          <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-muted-foreground">
-            Inspect payload <ChevronDown className="size-3.5" />
-          </summary>
-          <div className="mt-3 grid gap-3 xl:grid-cols-2">
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/40 p-2 text-xs">
-              {JSON.stringify(item.rawFields || {}, null, 2)}
-            </pre>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted/40 p-2 text-xs">
-              {JSON.stringify(item.normalizedFields || {}, null, 2)}
-            </pre>
-          </div>
-        </details>
-      </article>
-    );
-  }
-  return (
     <section className="space-y-5 sm:space-y-6">
       <header className="space-y-3">
         <div className="flex h-14 items-center gap-3">
