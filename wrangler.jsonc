@@ -9,6 +9,8 @@
   "workers_dev": true,
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
+    "SUPABASE_URL": "https://cuwrhiccbgococpfqvtr.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_4sg-VdbZsBJjzgvyL5v5ww_mUGCDeWr",
     "XORATV_SMOKE_TEST": "0",
     "XORATV_EARNINGS_STORE": "d1",
     "XORATV_SUPPORT_STORE": "rtdb",
