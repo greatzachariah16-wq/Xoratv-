@@ -479,13 +479,13 @@ export function GoldenGooseCallbackInspector({
                 >
                   <span className="flex shrink-0 items-center gap-1.5 pt-0">
                     <span className={"size-2 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
-                    <span className="text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={14} /> : <ArrowDown size={14} />}</span>
+                    <span className="text-[#5E4D42]">{row.kind === "click" ? <MousePointer2 size={14} /> : <ArrowDown size={14} />}</span>
                   </span>
                   <span className="min-w-0 flex-1 overflow-hidden">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-[11px] font-semibold text-foreground">{row.kind === "click" ? "Click" : isCreator ? row.status === "converted" ? "Sale" : row.status === "pending" ? "Lead" : "Callback" : "Callback" + (row.event ? " · " + row.event : "")}</span>
                       {isCreator ? <StatusChip status={row.status} /> : <span className="rounded-md bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-foreground">{statusLabel(row.status)}</span>}
-                      {mode === "admin" ? <span className="text-[9px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
+                      {mode === "admin" ? <span className="text-[9px] text-[#5E4D42]">{row.diagnosticCode || row.status}</span> : null}
                       {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">New</span> : null}
                     </span>
                     <span className="mt-0.5 flex min-w-0 items-center gap-2">
@@ -503,7 +503,7 @@ export function GoldenGooseCallbackInspector({
                       {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
                       <span className="mt-0.5 block text-[10px] tabular-nums text-[#705B4E]">{mounted ? ggAgo(row.time, clock) : "—"}</span>
                     </span>
-                    <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
+                    <ChevronRight size={14} className="shrink-0 text-[#5E4D42]" />
                   </span>
                 </ActionButton>
                 {row.clickId ? (
@@ -554,7 +554,7 @@ export function GoldenGooseCallbackInspector({
             <span className="text-xs font-semibold uppercase tracking-[.16em] text-primary">
               Live activity
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-[#5E4D42]">
               Updated {mounted ? ggAgo(new Date(lastUpdated).toISOString(), clock) : "just now"}
             </span>
           </div>
@@ -566,7 +566,7 @@ export function GoldenGooseCallbackInspector({
           <ActionButton
             type="button"
             onClick={() => setPaused((x) => !x)}
-            aria-label={paused ? "Resume live updates" : "Pause live updates"} className={"inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-2 text-xs font-semibold text-muted-foreground " + (isCreator ? "size-11" : "size-10")}
+            aria-label={paused ? "Resume live updates" : "Pause live updates"} className={"inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-2 text-xs font-semibold text-[#5E4D42] " + (isCreator ? "size-11" : "size-10")}
           >
             {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? "Resume" : "Pause"}
           </ActionButton>
@@ -584,7 +584,7 @@ export function GoldenGooseCallbackInspector({
               try { await retry(); }
               catch { notify.error("Refresh failed.", { action: { label: "Retry", onClick: () => void retry() } }); }
             }}
-            aria-label="Refresh activity" className={"inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground " + (isCreator ? "size-11 justify-center rounded-2xl px-2" : "h-11")}
+            aria-label="Refresh activity" className={"inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-[#5E4D42] " + (isCreator ? "size-11 justify-center rounded-2xl px-2" : "h-11")}
           >
             <RefreshCw size={14} className={listQuery.isFetching ? "animate-spin" : ""} />
             {justUpdated ? "Updated just now" : "Refresh"}
@@ -678,7 +678,7 @@ export function GoldenGooseCallbackInspector({
         ) : filteredRows.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-sm font-semibold text-foreground">No activity in this view</p>
-            <p className="mt-1 text-xs text-muted-foreground">Open your link to create the first click.</p>
+            <p className="mt-1 text-xs text-[#5E4D42]">Open your link to create the first click.</p>
             {directLink ? <ActionButton variant="primary" onClick={() => void copy(directLink, "Direct link")} className="mt-3">Copy direct link</ActionButton> : null}
           </div>
         ) : (
@@ -703,13 +703,13 @@ export function GoldenGooseCallbackInspector({
                 >
                   <span className="flex shrink-0 items-center gap-1.5 pt-0">
                     <span className={"size-2 rounded-full " + (row.status === "converted" ? "bg-emerald-500" : row.status === "needs_review" ? "bg-amber-500" : row.status === "unmatched" ? "bg-rose-500" : "bg-sky-500")} />
-                    <span className="text-muted-foreground">{row.kind === "click" ? <MousePointer2 size={14} /> : <ArrowDown size={14} />}</span>
+                    <span className="text-[#5E4D42]">{row.kind === "click" ? <MousePointer2 size={14} /> : <ArrowDown size={14} />}</span>
                   </span>
                   <span className="min-w-0 flex-1 overflow-hidden">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-[11px] font-semibold text-foreground">{row.kind === "click" ? "Click" : isCreator ? row.status === "converted" ? "Sale" : row.status === "pending" ? "Lead" : "Callback" : "Callback" + (row.event ? " · " + row.event : "")}</span>
                       {isCreator ? <StatusChip status={row.status} /> : <span className="rounded-md bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-foreground">{statusLabel(row.status)}</span>}
-                      {mode === "admin" ? <span className="text-[9px] text-muted-foreground">{row.diagnosticCode || row.status}</span> : null}
+                      {mode === "admin" ? <span className="text-[9px] text-[#5E4D42]">{row.diagnosticCode || row.status}</span> : null}
                       {freshIds.has(row.id) ? <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[9px] font-semibold text-primary">New</span> : null}
                     </span>
                     <span className="mt-0.5 flex min-w-0 items-center gap-2">
@@ -727,7 +727,7 @@ export function GoldenGooseCallbackInspector({
                       {row.kind === "callback" ? <span className="block text-xs font-semibold tabular-nums text-foreground">{money(row.profit)}</span> : null}
                       <span className="mt-0.5 block text-[10px] tabular-nums text-[#705B4E]">{mounted ? ggAgo(row.time, clock) : "—"}</span>
                     </span>
-                    <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
+                    <ChevronRight size={14} className="shrink-0 text-[#5E4D42]" />
                   </span>
                 </ActionButton>
                 {row.clickId ? (
@@ -768,10 +768,10 @@ export function GoldenGooseCallbackInspector({
             {listQuery.data.creatorTotals.map((c) => (
               <div key={c.creator_id} className="rounded-xl bg-muted/30 p-3">
                 <p className="truncate text-xs font-semibold text-foreground">{c.creator_name}</p>
-                <p className="mt-1 text-xs text-stone-500">
+                <p className="mt-1 text-xs text-[#705B4E]">
                   {c.received} clicks · {c.leads || 0} leads · {c.converted} sales · {c.reports || 0} reports
                 </p>
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-2 text-xs text-[#5E4D42]">
                   Released {money(Number(c.released_minor || 0) / 100)} · Pending {money(Number(c.pending_minor || 0) / 100)} · On hold {money(Number(c.on_hold_minor || 0) / 100)}
                 </p>
               </div>
@@ -799,7 +799,7 @@ export function GoldenGooseCallbackInspector({
                 </p>
                 <h3 className="mt-1 text-lg font-semibold text-foreground">{detail ? (isCreator ? GG_STATUS[detail.status as keyof typeof GG_STATUS]?.label || detail.status.replaceAll("_", " ") : statusLabel(detail.status)) : (isCreator ? "Loading…" : "Loading callback…")}</h3>
                 {detail && !isCreator ? (
-                  <p className="mt-1 text-xs text-muted-foreground">{detail.diagnosticMessage}</p>
+                  <p className="mt-1 text-xs text-[#5E4D42]">{detail.diagnosticMessage}</p>
                 ) : null}
               </div>
               <div className="flex items-center gap-2">
@@ -837,7 +837,7 @@ export function GoldenGooseCallbackInspector({
                 </div>
                 <div className="rounded-2xl border border-border bg-surface p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-[#5E4D42]">
                       Full click ID
                     </span>
                     <ActionButton
@@ -856,12 +856,12 @@ export function GoldenGooseCallbackInspector({
                 <div className="rounded-2xl border border-border bg-surface p-4">
                   <h4 className="text-xs font-semibold text-foreground">Click details</h4>
                   <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
-                    <dt className="text-muted-foreground">Created</dt><dd className="text-right">{detail.click?.createdAt ? new Date(detail.click.createdAt).toLocaleString() : "—"}</dd>
-                    <dt className="text-muted-foreground">UTC</dt><dd className="text-right">{detail.click?.createdAt || "—"}</dd>
-                    <dt className="text-muted-foreground">Offer</dt><dd className="text-right">{detail.click?.offer || detail.offer || "—"}</dd>
-                    <dt className="text-muted-foreground">Entry</dt><dd className="text-right">{detail.click?.entryType === "direct" ? "Direct link" : detail.click?.entryType === "share_page" ? "Share page" : "—"}</dd>
-                    {mode === "admin" ? <><dt className="text-muted-foreground">Creator</dt><dd className="text-right">{detail.click?.creatorName || "—"}</dd><dt className="text-muted-foreground">User agent</dt><dd className="break-all text-right">{detail.click?.userAgent || "—"}</dd><dt className="text-muted-foreground">Country</dt><dd className="text-right">{detail.click?.country || "—"}</dd></> : null}
-                    <dt className="text-muted-foreground">Referrer</dt><dd className="break-all text-right">{detail.click?.referrer || "—"}</dd>
+                    <dt className="text-[#5E4D42]">Created</dt><dd className="text-right">{detail.click?.createdAt ? new Date(detail.click.createdAt).toLocaleString() : "—"}</dd>
+                    <dt className="text-[#5E4D42]">UTC</dt><dd className="text-right">{detail.click?.createdAt || "—"}</dd>
+                    <dt className="text-[#5E4D42]">Offer</dt><dd className="text-right">{detail.click?.offer || detail.offer || "—"}</dd>
+                    <dt className="text-[#5E4D42]">Entry</dt><dd className="text-right">{detail.click?.entryType === "direct" ? "Direct link" : detail.click?.entryType === "share_page" ? "Share page" : "—"}</dd>
+                    {mode === "admin" ? <><dt className="text-[#5E4D42]">Creator</dt><dd className="text-right">{detail.click?.creatorName || "—"}</dd><dt className="text-[#5E4D42]">User agent</dt><dd className="break-all text-right">{detail.click?.userAgent || "—"}</dd><dt className="text-[#5E4D42]">Country</dt><dd className="text-right">{detail.click?.country || "—"}</dd></> : null}
+                    <dt className="text-[#5E4D42]">Referrer</dt><dd className="break-all text-right">{detail.click?.referrer || "—"}</dd>
                   </dl>
                   {detail.click?.outboundUrl ? <div className="mt-3 rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold">Golden Goose destination</p><code className="mt-2 block break-all text-xs">{detail.click.outboundUrl}</code><ActionButton type="button" onClick={() => void copy(detail.click?.outboundUrl || "", "Destination URL")} className="mt-2 min-h-11 rounded-xl border border-border px-3 text-xs font-semibold"><Copy size={13} className="mr-1 inline" />{copiedLabel === "Destination URL" ? "Copied" : "Copy URL"}</ActionButton></div> : null}
                 </div>
@@ -872,7 +872,7 @@ export function GoldenGooseCallbackInspector({
                       <li className="relative text-xs">
                         <span className="absolute -left-[21px] top-1 size-2 rounded-full bg-primary" />
                         <p className="font-semibold text-foreground">Click created</p>
-                        <p className="mt-0.5 text-stone-500">{detail.click.createdAt}</p>
+                        <p className="mt-0.5 text-[#705B4E]">{detail.click.createdAt}</p>
                       </li>
                     )}
                     {detail.timeline.map((t) => (
@@ -881,7 +881,7 @@ export function GoldenGooseCallbackInspector({
                         <p className="font-semibold text-foreground">
                           {t.event || "Sale"} · {statusLabel(t.status)}
                         </p>
-                        <p className="mt-0.5 text-stone-500">
+                        <p className="mt-0.5 text-[#705B4E]">
                           {isCreator ? `${t.time} · ${GG_STATUS[t.status as keyof typeof GG_STATUS]?.label || t.status}` : `${t.time} · HTTP ${t.responseStatus} ${t.responseText}`}
                         </p>
                       </li>
@@ -891,35 +891,35 @@ export function GoldenGooseCallbackInspector({
                 <div className="rounded-2xl border border-border bg-surface p-4">
                   <h4 className="text-xs font-semibold text-foreground">{isCreator ? "Earnings for this click" : "Earnings"}</h4>
                   <div className="mt-3 flex items-center justify-between text-xs">
-                    <span className="text-stone-500">Partner profit</span>
+                    <span className="text-[#705B4E]">Partner profit</span>
                     <b>{money(detail.kind === "click" ? Number(detail.click?.payoutMinor || 0) / 100 : detail.profit)}</b>
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs">
-                    <span className="text-stone-500">{commissionPercent}% commission total</span>
+                    <span className="text-[#705B4E]">{commissionPercent}% commission total</span>
                     <b>{money(Number(detail.click?.creatorCommissionMinor || 0) / 100)}</b>
                   </div>
                   {detail.kind === "click" ? <>
                     <div className="mt-2 flex items-center justify-between text-xs">
-                      <span className="text-stone-500">Released · available</span>
+                      <span className="text-[#705B4E]">Released · available</span>
                       <b className="text-emerald-700">{money(Number(detail.click?.releasedMinor || 0) / 100)}</b>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-xs">
-                      <span className="text-stone-500">Pending</span>
+                      <span className="text-[#705B4E]">Pending</span>
                       <b>{money(Number(detail.click?.pendingMinor || 0) / 100)}</b>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-xs">
-                      <span className="text-stone-500">On hold</span>
+                      <span className="text-[#705B4E]">On hold</span>
                       <b>{money(Number(detail.click?.onHoldMinor || 0) / 100)}</b>
                     </div>
                   </> : null}
-                  <p className="mt-2 text-xs text-muted-foreground">
+                  <p className="mt-2 text-xs text-[#5E4D42]">
                     State: {statusLabel(detail.status)} · USD
                   </p>
                 </div>
                 {mode === "admin" && detail.click?.clickId ? (
                   <div className="rounded-2xl border border-border bg-surface p-4">
                     <h4 className="text-xs font-semibold text-foreground">Admin earnings actions</h4>
-                    <label className="mt-3 block text-xs text-muted-foreground" htmlFor="gg-admin-reason">Reason / note</label>
+                    <label className="mt-3 block text-xs text-[#5E4D42]" htmlFor="gg-admin-reason">Reason / note</label>
                     <textarea id="gg-admin-reason" value={adminReason} onChange={(event) => setAdminReason(event.target.value)} rows={2} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background p-3 text-xs" placeholder="Required for holds, forfeits, reversals and notes" />
                     <div className="mt-3 flex flex-wrap gap-2">
                       <ActionButton disabled={adminBusy} onClick={() => void runEarningsAction("release")} className="min-h-11 rounded-xl px-3 text-xs">Release eligible</ActionButton>
@@ -931,7 +931,7 @@ export function GoldenGooseCallbackInspector({
                     {detail.kind === "callback" && detail.status === "needs_review" ? (
                       <ActionButton disabled={adminBusy || !adminReason.trim() || !(Number(manualProfit) > 0)} onClick={() => void reprocessStoredCallback()} className="mt-3 min-h-11 w-full rounded-xl px-3 text-xs">Reprocess stored callback</ActionButton>
                     ) : null}
-                    <label className="mt-3 block text-xs text-muted-foreground" htmlFor="gg-manual-profit">Manual USD profit</label>
+                    <label className="mt-3 block text-xs text-[#5E4D42]" htmlFor="gg-manual-profit">Manual USD profit</label>
                     <div className="mt-1 flex flex-wrap gap-2">
                       <input id="gg-manual-profit" type="number" min="0.01" step="0.01" value={manualProfit} onChange={(event) => setManualProfit(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-xs" placeholder="0.00" />
                       <ActionButton disabled={adminBusy || !adminReason.trim() || !(Number(manualProfit) > 0)} onClick={() => void runEarningsAction("credit")} className="min-h-11 rounded-xl px-3 text-xs">Manual credit</ActionButton>
@@ -954,7 +954,7 @@ export function GoldenGooseCallbackInspector({
                         "min-h-10 rounded-full px-4 text-xs font-semibold capitalize " +
                         (activeTab === t
                           ? "bg-primary text-primary-foreground"
-                          : "bg-muted text-muted-foreground")
+                          : "bg-muted text-[#5E4D42]")
                       }
                     >
                       {t}
@@ -1067,7 +1067,7 @@ export function GoldenGooseCallbackInspector({
                   <ActionButton
                     type="button"
                     onClick={() => void copy(curlFor(detail), "cURL")}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-muted-foreground"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 text-xs font-semibold text-[#5E4D42]"
                   >
                     <Copy size={14} />
                     {copiedLabel === "cURL" ? "Copied" : "Copy as cURL"}
