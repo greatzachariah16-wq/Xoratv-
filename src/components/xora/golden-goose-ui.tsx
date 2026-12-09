@@ -23,13 +23,6 @@ export const GG_TONE = {
   neutral: "bg-[#EFE8E1] text-[#5E4D42]",
 } as const;
 
-export function StatusChip({ status, label }: { status: string; label?: string }) {
-  const config = GG_STATUS[status as keyof typeof GG_STATUS];
-  const tone = config?.tone || "neutral";
-  const text = label || config?.label || status.replaceAll("_", " ");
-  return <span className={`inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-[10px] px-2 text-[11px] font-semibold leading-5 ${GG_TONE[tone]}`}>{text}</span>;
-}
-
 export const usd = (minor: number | null | undefined) =>
   "$" + (Math.max(0, Number(minor || 0)) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
