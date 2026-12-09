@@ -480,7 +480,7 @@ export function GoldenGooseCallbackInspector({
             </span>
           </div>
           <h2 className="mt-1 truncate text-base font-semibold tracking-tight text-foreground sm:text-xl">
-            Golden Goose event stream
+            {isCreator ? "Event stream" : "Golden Goose event stream"}
           </h2>
         </div>
         <div className="flex items-center gap-2">
@@ -544,7 +544,7 @@ export function GoldenGooseCallbackInspector({
           />
         </label>
         <div className="flex flex-wrap gap-2">
-          {statuses.filter(([value]) => value !== "all" && (mode === "admin" || value !== "unmatched")).map(([value, label]) => (
+          {(isCreator ? [["clicked", "Opened"], ["pending", "Lead received"], ["converted", "Sale confirmed"], ["needs_review", "Under review"], ["duplicate", "Duplicate"]] as const : statuses.filter(([value]) => value !== "all")).map(([value, label]) => (
             <ActionButton
               key={value}
               type="button"
