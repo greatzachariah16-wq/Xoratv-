@@ -300,13 +300,24 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
                             <p className="text-xs leading-5 text-[#9a887c]">This link has been revoked and can no longer be opened or shared.</p>
                           ) : (
                             <>
-                              <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#A65337]">Reusable offer link</p>
-                              <code className="mt-2 block min-h-[42px] break-all rounded-[14px] border border-[#EEE2D8] bg-white px-3 py-3 font-mono text-[11px] leading-4 text-[#5E4D42]">{shareHref}</code>
-                              <p className="mt-1.5 text-[11px] leading-4 text-[#7A685C]">Share the link exactly as shown, including the ending.</p><div className="mt-2 flex items-center gap-2">
-                                <CopyButton value={shareHref} label="Copy link" className="min-h-11 flex-1 justify-center rounded-[14px] bg-[#A65337] px-3 text-[13px] text-[#FFFDF9]" /><button type="button" onClick={() => void shareOfferLink(shareHref)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E8D9CD] bg-white px-3 text-[13px] font-semibold text-[#7E513D] focus-visible:ring-2 focus-visible:ring-[#BD8061] focus-visible:ring-offset-2"><Share2 className="size-4" />Share</button>
-                                <a href={directHref} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#e4d3c5] bg-white px-3 text-[10px] font-semibold text-[#7e513d] transition hover:bg-[#f7eee7]">
-                                  <ArrowUpRight className="size-4" />
-                                </a>
+                              <div className="space-y-2">
+                                <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#A65337]">Direct affiliate link</p>
+                                <code className="block min-h-[42px] break-all rounded-[14px] border border-[#EEE2D8] bg-white px-3 py-3 font-mono text-[11px] leading-4 text-[#5E4D42]">{directHref}</code>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <CopyButton value={directHref} label="Copy direct link" className="min-h-11 flex-1 justify-center rounded-[14px] bg-[#A65337] px-3 text-[13px] text-[#FFFDF9]" />
+                                  <a href={directHref} target="_blank" rel="noreferrer" className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E8D9CD] bg-white px-3 text-[13px] font-semibold text-[#7E513D] transition hover:bg-[#F7EEE7]">
+                                    <ArrowUpRight className="size-4" />Open direct link
+                                  </a>
+                                </div>
+                              </div>
+                              <div className="mt-4 space-y-2 border-t border-[#EEE2D8] pt-4">
+                                <p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#A65337]">Share-page link</p>
+                                <code className="block min-h-[42px] break-all rounded-[14px] border border-[#EEE2D8] bg-white px-3 py-3 font-mono text-[11px] leading-4 text-[#5E4D42]">{shareHref}</code>
+                                <p className="text-[11px] leading-4 text-[#7A685C]">Share the link exactly as shown, including the ending.</p>
+                                <div className="flex items-center gap-2">
+                                  <CopyButton value={shareHref} label="Copy share-page link" className="min-h-11 flex-1 justify-center rounded-[14px] bg-[#A65337] px-3 text-[13px] text-[#FFFDF9]" />
+                                  <button type="button" onClick={() => void shareOfferLink(shareHref)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[14px] border border-[#E8D9CD] bg-white px-3 text-[13px] font-semibold text-[#7E513D] focus-visible:ring-2 focus-visible:ring-[#BD8061] focus-visible:ring-offset-2"><Share2 className="size-4" />Share</button>
+                                </div>
                               </div>
                             </>
                           )}
