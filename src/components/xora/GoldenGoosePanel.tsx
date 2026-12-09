@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Share2,
   ChevronDown,
-  Clock3,
   Link2,
   Loader2,
   Plus,
@@ -30,21 +29,6 @@ type Click = {
   offer_title?: string | null;
   is_share_seed?: number;
 };
-type Diagnostic = {
-  requestId: string;
-  receivedAt: string;
-  diagnosticCode: string;
-  diagnosticMessage: string;
-  processingStatus: string;
-  clickId: string;
-  eventType: string | null;
-  offerId: string | null;
-  partnerEventId: string | null;
-  unknownParameters: string[];
-  rawFields: Record<string, string>;
-  normalizedFields: Record<string, unknown>;
-  rawBodyTruncated?: boolean;
-};
 type Dashboard = {
   ok: true;
   stats: {
@@ -62,18 +46,6 @@ type Dashboard = {
   postbackDiagnostics?: Diagnostic[];
   callbackInboxSummary?: { received: number; needsReview: number };
 };
-const issueStatuses = new Set(["needs_review", "unmatched", "pending_payout"]);
-const creatorStatusLabel = (status: string) => ({
-  clicked: "Opened",
-  pending: "Lead received · waiting for confirmation",
-  converted: "Sale confirmed · awaiting release",
-  held: "On hold",
-  cancelled: "Cancelled",
-  needs_review: "Under review",
-  forfeited: "Not eligible",
-  duplicate: "Duplicate (ignored)",
-  unmatched: "Unmatched",
-} as Record<string, string>)[status] || status.replaceAll("_", " ");
 export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
   const [offerKey, setOfferKey] = useState("");
   const [directUrl, setDirectUrl] = useState("");
@@ -94,11 +66,6 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
   });
   const offers = offersData?.offers || [];
   const activeOffers = offers.filter((x) => x.active);
-  const diagnostics = data?.postbackDiagnostics || [];
-  const issues = diagnostics.filter((x) => issueStatuses.has(x.processingStatus));
-  const fresh = issues.slice(0, 3);
-  const older = issues.slice(3);
-  const accepted = diagnostics.filter((x) => !issueStatuses.has(x.processingStatus));
   const links = data?.links || [];
   async function createLink() {
     setBusy("create");
@@ -139,14 +106,7 @@ export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
       setBusy("");
     }
   }
-  const tone = (s: string) =>
-    issueStatuses.has(s)
-      ? "border-amber-500/30 bg-amber-500/10 text-amber-800"
-      : s === "converted"
-        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700"
-        : "border-border bg-muted/40 text-muted-foreground";
-  function DiagnosticCard({ item, compact = false }: { item: Diagnostic; compact?: boolean }) {
-    return (
+  return (
       <article
         className={
           "relative min-w-0 rounded-[22px] border border-border bg-background " +
