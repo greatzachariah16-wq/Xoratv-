@@ -17,7 +17,7 @@ import {
 import { commerceFetch } from "@/lib/commerce";
 import { GoldenGooseCallbackInspector } from "@/components/xora/GoldenGooseCallbackInspector";
 import { copyText } from "@/components/xora/ui/clipboard";
-import { GG_ACCENT, StatusChip, shortDateTime, usd } from "@/components/xora/golden-goose-ui";
+import { StatusChip, shortDateTime, usd } from "@/components/xora/golden-goose-ui";
 type Offer = { offerKey: string; title: string; campaignCode: string; active: boolean };
 type Click = {
   click_id: string;
@@ -34,7 +34,7 @@ type Dashboard = {
   stats: {
     clicks: number;
     verifiedConversions: number;
-    creatorCommissionPercent: number;
+    creatorCommissionPercent?: number;
     daily?: number[];
     payableCommissionMinor: number;
     creatorCommissionMinor?: number;
@@ -43,8 +43,6 @@ type Dashboard = {
   };
   recent: Click[];
   links?: Array<{ token: string; offer_key: string; offer_title: string | null; created_at: string; link_revoked_at: string | null; click_count: number; conversion_count: number }>;
-  postbackDiagnostics?: Diagnostic[];
-  callbackInboxSummary?: { received: number; needsReview: number };
 };
 export function GoldenGoosePanel({ onBack }: { onBack?: () => void }) {
   const [offerKey, setOfferKey] = useState("");
