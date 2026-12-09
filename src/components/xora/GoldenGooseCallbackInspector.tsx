@@ -789,17 +789,11 @@ export function GoldenGooseCallbackInspector({
                               : "Callback received"}
                   </p>
                   <p className="mt-1 text-xs leading-5 text-stone-600">
-                    {detail.diagnosticMessage}
+                    {isCreator ? GG_DESCRIPTION[detail.status] || "We are processing this event. No action is needed from you." : detail.diagnosticMessage}
                   </p>
                   <p className="mt-2 text-xs font-semibold text-primary">
                     Next step:{" "}
-                    {detail.status === "unmatched"
-                      ? "Compare this exact P1 with Golden Goose P1 statistics."
-                      : detail.status === "needs_review"
-                        ? "Review the original request values before reconciling."
-                        : detail.status === "pending"
-                          ? "Wait for the confirmed sale callback."
-                          : "Reconcile this event against the partner report."}
+                    {isCreator ? GG_NEXT_STEP[detail.status] || "No action needed." : detail.status === "unmatched" ? "Compare this exact P1 with Golden Goose P1 statistics." : detail.status === "needs_review" ? "Review the original request values before reconciling." : detail.status === "pending" ? "Wait for the confirmed sale callback." : "Reconcile this event against the partner report."}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-border bg-surface p-4">
