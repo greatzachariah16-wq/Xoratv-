@@ -15,6 +15,9 @@ export interface AdminSession {
 }
 type Env = Record<string, unknown>;
 const AUDIT_LOGS: SecurityAuditEvent[] = [];
+// The existing Supabase Auth user is the sole XoraTV administrator.
+// Supabase verifies the password; this server-side allowlist grants the admin role.
+const ADMIN_EMAIL = "greatzachariah16@gmail.com";
 function clientIp(request: Request): string {
   return (request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
 }
@@ -49,8 +52,8 @@ export async function validateSupabaseAdminToken(request: Request, env: Env): Pr
   try {
     const response = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) return false;
-    const user = await response.json() as { app_metadata?: Record<string, unknown> };
-    return user.app_metadata?.role === "admin";
+    const user = await response.json() as { email?: string };
+    return typeof user.email === "string" && user.email.toLowerCase() === ADMIN_EMAIL;
   } catch { return false; }
 }
 export async function handleAdminRoute(request: Request, url: URL, env: Env = {}): Promise<Response | null> {
@@ -70,13 +73,13 @@ export async function handleAdminRoute(request: Request, url: URL, env: Env = {}
         method: "POST", headers: { "Content-Type": "application/json", apikey: key },
         body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(10000),
       });
-      const authData = await signIn.json() as { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string; app_metadata?: Record<string, unknown> } };
+      const authData = await signIn.json() as { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string } };
       if (!signIn.ok || !authData.access_token) {
         audit(request, "LOGIN_FAILED", "Supabase rejected an administrator sign-in attempt.");
         return json({ ok: false, error: "Invalid email or password." }, 401);
       }
       const user = authData.user;
-      if (user?.app_metadata?.role !== "admin") {
+      if (typeof user?.email !== "string" || user.email.toLowerCase() !== ADMIN_EMAIL) {
         audit(request, "LOGIN_FAILED", "Authenticated Supabase user is not authorised for administrator access.");
         return json({ ok: false, error: "This account is valid but does not have administrator access." }, 403);
       }
