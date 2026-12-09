@@ -1,5 +1,5 @@
 import handler from "@tanstack/react-start/server-entry";
-import { handleAdminRoute } from "./server/admin-auth";
+import { handleAdminRoute, validateSupabaseAdminToken } from "./server/admin-auth";
 import { handleCampaignsRoute } from "./server/campaigns-controller";
 import { handleCommerceRoute } from "./server/commerce-controller";
 import { handleCpxRewardsRoute } from "./server/cpx-rewards-controller";
@@ -25,6 +25,27 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
+    let routedRequest = request;
+    if (path.startsWith("/api/admin/")) {
+      // Never trust a client-supplied internal marker. Validate the Supabase JWT
+      // at the Worker boundary, then mark only the cloned request passed to
+      // trusted in-process admin controllers.
+      const headers = new Headers(request.headers);
+      headers.delete("x-xora-admin-verified");
+      routedRequest = new Request(request, { headers });
+      if (!["/api/admin/auth/login", "/api/admin/session", "/api/admin/logout"].includes(path)) {
+        if (!(await validateSupabaseAdminToken(routedRequest, env))) {
+          return Response.json({ ok: false, error: "Administrator session required." }, {
+            status: 401, headers: { "Cache-Control": "no-store" },
+          });
+        }
+        const verifiedHeaders = new Headers(routedRequest.headers);
+        verifiedHeaders.set("x-xora-admin-verified", "1");
+        routedRequest = new Request(routedRequest, { headers: verifiedHeaders });
+      }
+    }
+    const adminResponse = await handleAdminRoute(routedRequest, url, env);
+    if (adminResponse) return adminResponse;
 
     // The legacy Node entrypoint exposed this provider proxy inline. The
     // Cloudflare entrypoint must expose it too, otherwise global search gets 404.
@@ -65,18 +86,18 @@ export default {
     }
 
     // Creator Studio channel data and workflows use Cloudflare D1; authentication remains unchanged.
-    const creatorStudioResponse = await handleCreatorStudioRoute(request, url, env);
+    const creatorStudioResponse = await handleCreatorStudioRoute(routedRequest, url, env);
     if (creatorStudioResponse) return creatorStudioResponse;
 
     // Golden Goose creator promotion tracking uses the existing Xora D1 binding.
-    const goldenGooseResponse = await handleGoldenGooseRoute(request, url, env);
+    const goldenGooseResponse = await handleGoldenGooseRoute(routedRequest, url, env);
     if (goldenGooseResponse) return goldenGooseResponse;
 
     // X-Series catalogue, TMDB movie search, selection, and playback share the D1 controller.
-    const xSeriesResponse = await handleXtvSeriesRoute(request, url, env);
+    const xSeriesResponse = await handleXtvSeriesRoute(routedRequest, url, env);
     if (xSeriesResponse) return xSeriesResponse;
 
-    const tvResponse = await handleTvCatalogueRoute(request, url);
+    const tvResponse = await handleTvCatalogueRoute(routedRequest, url);
     if (tvResponse) return tvResponse;
 
     // Essential application APIs. Firebase RTDB and Supabase remain the data stores;
@@ -84,27 +105,27 @@ export default {
     if (path.startsWith("/api/commerce") || path.startsWith("/s/") ||
         path === "/api/webhooks/mele" || path === "/api/webhooks/vas" ||
         path === "/api/webhooks/discount-cpa") {
-      const response = await handleCommerceRoute(request, url);
+      const response = await handleCommerceRoute(routedRequest, url);
       if (response) return response;
     }
 
     if (path.startsWith("/api/survey-wallet") || path.startsWith("/api/admin/survey-wallet")) {
-      const response = await handleSurveyWalletRoute(request, url);
+      const response = await handleSurveyWalletRoute(routedRequest, url);
       if (response) return response;
     }
 
     if (path.startsWith("/api/cpx/rewards")) {
-      const response = await handleCpxRewardsRoute(request, url);
+      const response = await handleCpxRewardsRoute(routedRequest, url);
       if (response) return response;
     }
 
     if (path.startsWith("/api/campaigns") || path.startsWith("/api/admin/campaigns")) {
-      const response = await handleCampaignsRoute(request, url);
+      const response = await handleCampaignsRoute(routedRequest, url);
       if (response) return response;
     }
 
     if (path.startsWith("/api/admin")) {
-      const response = await handleAdminRoute(request, url, env);
+      const response = await handleAdminRoute(routedRequest, url, env);
       if (response) return response;
     }
 
@@ -112,7 +133,7 @@ export default {
     // subscriptions, profiles, feed, chat and other file-based API routes.
     // Node server startup jobs, Python crawlers, HLS relay/proxy, and local
     // filesystem media routes are intentionally not imported into this Worker.
-    return handler.fetch(request, { context: env } as never);
+    return handler.fetch(routedRequest, { context: env } as never);
   },
 };
 
