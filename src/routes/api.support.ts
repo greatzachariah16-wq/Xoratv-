@@ -105,7 +105,7 @@ export const Route = createFileRoute("/api/support")({
               id: `notif_sup_${crypto.randomUUID().replace(/-/g,"")}`,
               user_id: ticket.user_id, actor_id: "xora_support_admin", kind: "support_reply",
               post_id: null, read: false, created_at: now,
-              message: `Xora Support replied to "${ticket.subject}": ${message.slice(0,90)}`,
+              message: `Xora Support replied to "${ticket.subject}":\n\n${message}`,
             };
             await queryRtdb("notifications/" + encodeURIComponent(ticket.user_id) + "/" + notification.id, {
               method: "PUT", headers: { "Content-Type": "application/json" },
