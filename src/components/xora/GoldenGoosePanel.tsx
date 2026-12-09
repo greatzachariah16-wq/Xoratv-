@@ -17,7 +17,8 @@ import {
 import { commerceFetch } from "@/lib/commerce";
 import { GoldenGooseCallbackInspector } from "@/components/xora/GoldenGooseCallbackInspector";
 import { copyText } from "@/components/xora/ui/clipboard";
-import { StatusChip, shortDateTime, usd } from "@/components/xora/golden-goose-ui";
+import { shortDateTime, usd } from "@/components/xora/golden-goose-ui";
+import { StatusChip } from "@/components/xora/golden-goose-status-chip";
 type Offer = { offerKey: string; title: string; campaignCode: string; active: boolean };
 type Click = {
   click_id: string;
