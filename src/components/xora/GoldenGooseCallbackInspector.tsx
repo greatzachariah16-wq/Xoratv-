@@ -459,7 +459,7 @@ export function GoldenGooseCallbackInspector({
   const olderRow = selectedIndex >= 0 && selectedIndex < rows.length - 1 ? rows[selectedIndex + 1] : null;
   const renderActivityRows = (activityRows: CallbackRow[]) => (
     <div aria-live="polite" className="divide-y divide-border">
-            {filteredRows.map((row) => (
+            {activityRows.map((row) => (
               <div
                 key={row.id}
                 className={
