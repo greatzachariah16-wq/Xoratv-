@@ -5,7 +5,6 @@ import { Users, Compass, Loader2 } from "lucide-react";
 import { feedInfiniteQuery, type FeedType } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { PostCard } from "./PostCard";
-import { AdsterraBanner } from "@/components/ads/AdsterraBanner";
 import { FeedSkeleton } from "./Skeletons";
 import { EmptyState, ErrorState } from "./EmptyState";
 import { Pill } from "@/components/xora/Pill";
@@ -199,10 +198,6 @@ export function FeedList({
                 >
                   <PostCard post={post} vertical={vertical} autoPlay={isAutoPlay} />
                 </div>
-                {(feed === "home" ? index === 2 : (index + 1) % 2 === 0) &&
-                (feed === "home" || feed === "shorts" || feed === "learn") ? (
-                  <AdsterraBanner className="my-3" />
-                ) : null}
                 {feed === "home" && index === 2 && afterPostContent ? (
                   <div className="mt-5">{afterPostContent}</div>
                 ) : null}
