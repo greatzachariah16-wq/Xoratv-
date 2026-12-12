@@ -76,6 +76,30 @@ function normalizeSportsChannel(value: unknown): SportsChannel | null {
   };
 }
 
+/**
+ * Browser XSports deliberately accepts only secure, browser-native HLS/DASH
+ * manifests. LibVLC on Android supports a wider set of transports, so this
+ * guard must never be applied to the native catalogue.
+ */
+function isBrowserCompatibleSportsChannel(channel: SportsChannel): boolean {
+  try {
+    const url = new URL(channel.streamUrl);
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+
+    const path = url.pathname.toLowerCase();
+    const isHls = path.endsWith(".m3u8");
+    const isDash = path.endsWith(".mpd");
+    if (!isHls && !isDash) return false;
+
+    // Browsers cannot attach arbitrary per-stream User-Agent or Referer
+    // headers to media requests. Such feeds remain available to native VLC.
+    if (channel.userAgent?.trim() || channel.referrer?.trim()) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function loadSportsChannels(): Promise<SportsChannel[]> {
   const response = await fetch("/api/tv/channels?category=sports&limit=10000&platform=" + (isNativeVlcPlatform() ? "native" : "web"));
   if (!response.ok) throw new Error("Unable to load sports channels right now.");
@@ -84,9 +108,15 @@ async function loadSportsChannels(): Promise<SportsChannel[]> {
   const rawChannels = data && typeof data === "object" && !Array.isArray(data)
     ? (data as { channels?: unknown }).channels
     : [];
+  const nativePlatform = isNativeVlcPlatform();
   const normalizedChannels = Array.isArray(rawChannels)
     ? rawChannels.map(normalizeSportsChannel).filter((channel): channel is SportsChannel => channel !== null)
     : [];
+  // Browser compatibility filtering is intentionally web-only. Android keeps
+  // every normalized catalogue entry and its existing native VLC behaviour.
+  const platformChannels = nativePlatform
+    ? normalizedChannels
+    : normalizedChannels.filter(isBrowserCompatibleSportsChannel);
 
   // Free Samsung TV Plus WWE archive channel candidate, added for in-app playback testing.
   const wweCandidate: SportsChannel = {
@@ -102,9 +132,10 @@ async function loadSportsChannels(): Promise<SportsChannel[]> {
 
   // Ignore malformed entries and duplicate IDs so a single bad catalogue record
   // cannot break React rendering or create unstable card keys.
-  const result: SportsChannel[] = [wweCandidate];
-  const seenIds = new Set<string>([wweCandidate.id]);
-  for (const channel of normalizedChannels) {
+  const includeWweCandidate = nativePlatform || isBrowserCompatibleSportsChannel(wweCandidate);
+  const result: SportsChannel[] = includeWweCandidate ? [wweCandidate] : [];
+  const seenIds = new Set<string>(includeWweCandidate ? [wweCandidate.id] : []);
+  for (const channel of platformChannels) {
     if (seenIds.has(channel.id)) continue;
     seenIds.add(channel.id);
     result.push(channel);
