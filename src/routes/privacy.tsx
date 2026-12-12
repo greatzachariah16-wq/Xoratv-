@@ -247,7 +247,7 @@ function PrivacyPage() {
                 <li>Respond to support requests</li>
                 <li>Measure platform performance and engagement</li>
                 <li>Understand general trends among our users</li>
-                <li>Display advertising and measure advertising performance where applicable</li>
+                <li>Display Xora-managed promotions and measure their performance where applicable</li>
                 <li>Comply with applicable laws and legal obligations</li>
               </ul>
             </div>
@@ -289,7 +289,7 @@ function PrivacyPage() {
                 <li>Understand how users use XoraTV</li>
                 <li>Improve performance</li>
                 <li>Detect security issues</li>
-                <li>Measure advertising and promotional performance</li>
+                <li>Measure the performance of Xora-managed promotions</li>
               </ul>
               <p>
                 Some third-party services used by XoraTV may also use their own cookies or similar
@@ -304,17 +304,16 @@ function PrivacyPage() {
             {/* Section 5 */}
             <div className="space-y-3 pt-2">
               <h3 className="font-display text-base font-semibold text-foreground">
-                5. Advertising
+                5. Xora-Managed Promotions
               </h3>
-              <p>XoraTV may display advertisements from third-party advertising partners.</p>
               <p>
-                Advertising partners may collect certain information through cookies, pixels, or
-                similar technologies to provide, personalize, measure, or improve advertising,
-                subject to their own policies and applicable laws.
+                XoraTV may display promotional campaigns managed through its own platform systems.
+                The current website does not load third-party advertising-network scripts or
+                third-party ad-network SDKs.
               </p>
               <p>
-                XoraTV does not guarantee or control the privacy practices of third-party
-                advertisers or websites that users may access through advertisements.
+                If a user follows a promotional link, the destination website may have its own
+                privacy practices and terms.
               </p>
             </div>
 
@@ -333,7 +332,7 @@ function PrivacyPage() {
                 <li>Authentication</li>
                 <li>Analytics</li>
                 <li>Content delivery</li>
-                <li>Advertising</li>
+                
                 <li>Security</li>
                 <li>Email and communications</li>
                 <li>Video and media delivery</li>
@@ -944,17 +943,16 @@ function PrivacyPage() {
             {/* Section 15 */}
             <div className="space-y-3 pt-2">
               <h3 className="font-display text-base font-semibold text-foreground">
-                15. Advertising
+                15. Xora-Managed Promotions
               </h3>
-              <p>XoraTV may display advertisements from third-party advertising providers.</p>
-              <p>Advertisements may appear within or around certain areas of the platform.</p>
               <p>
-                XoraTV does not necessarily endorse products or services displayed through
-                third-party advertisements.
+                XoraTV may operate promotional campaigns through its own platform systems.
+                Third-party advertising-network scripts and SDKs are not integrated into the
+                current website experience.
               </p>
               <p>
-                Interactions with third-party advertisers may be subject to those companies' own
-                terms and privacy policies.
+                Any external destination linked from a promotion is operated independently and may
+                have its own terms and privacy practices.
               </p>
             </div>
 
@@ -968,7 +966,6 @@ function PrivacyPage() {
                 <li>Hosting</li>
                 <li>Authentication</li>
                 <li>Databases</li>
-                <li>Advertising</li>
                 <li>Analytics</li>
                 <li>Content delivery</li>
                 <li>Payments or rewards</li>

@@ -15,9 +15,6 @@ import { notifyNativeShellReady } from "../lib/native-startup";
 import { AuthProvider } from "@/hooks/useAuth";
 import { Toaster } from "@/components/ui/sonner";
 import { LargeBannerPopupAd } from "@/components/ads/LargeBannerPopupAd";
-import { HilltopInPagePushAd } from "@/components/ads/HilltopInPagePushAd";
-
-const PREVIEW_NO_ADS = import.meta.env.VITE_PREVIEW_NO_ADS === "true";
 
 function NotFoundComponent() {
   return (
@@ -126,18 +123,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "Xora" },
       { name: "twitter:card", content: "summary_large_image" },
-      ...(PREVIEW_NO_ADS
-        ? []
-        : [
-            {
-              name: "4b48232c4ffdb43fa729a37bf8008b73b97009f5",
-              content: "4b48232c4ffdb43fa729a37bf8008b73b97009f5",
-            },
-            {
-              name: "hilltopads-site-verification",
-              content: "4b48232c4ffdb43fa729a37bf8008b73b97009f5",
-            },
-          ]),
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -151,16 +136,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "apple-touch-icon", href: "/icons/icon-192.png" },
       { rel: "icon", href: "/favicon.png", type: "image/png" },
     ],
-    scripts: PREVIEW_NO_ADS
-      ? []
-      : [
-          {
-            id: "hilltop-inpage-push-script",
-            src: "//untimely-hello.com/bIXqV.std/G/lf0qYuWKcK/-exmD9lupZ/UolXkrPmTzcv0/NQTHQ/0VMyTYMGtUN/z/Qy1uNaDCQ_xMNawR",
-            async: true,
-            referrerPolicy: "no-referrer-when-downgrade",
-          },
-        ],
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -190,24 +165,6 @@ function RootComponent() {
     notifyNativeShellReady();
   }, []);
 
-  useEffect(() => {
-    const handleGlobalError = (event: ErrorEvent) => {
-      if (
-        event.message === "Script error." ||
-        event.message?.includes("Script error") ||
-        event.filename?.includes("highrevenueformat")
-      ) {
-        event.preventDefault();
-        return true;
-      }
-    };
-
-    window.addEventListener("error", handleGlobalError);
-    return () => {
-      window.removeEventListener("error", handleGlobalError);
-    };
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -215,7 +172,6 @@ function RootComponent() {
         <Outlet />
         <Toaster />
         {!PREVIEW_NO_ADS && <LargeBannerPopupAd />}
-        {!PREVIEW_NO_ADS && <HilltopInPagePushAd />}
       </AuthProvider>
     </QueryClientProvider>
   );
