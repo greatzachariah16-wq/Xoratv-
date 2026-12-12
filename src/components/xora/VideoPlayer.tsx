@@ -479,19 +479,21 @@ function NativeVideoPlayerCore({
     };
   }, [playing, user, postId]);
 
-  // Xora Sparkle Hub's Shorts method: assign the resolved playable URL
-  // directly to the native video element. No HLS.js, no provider embed, and
-  // no Cloudinary URL rewriting for Shorts.
+  // Live TV and XSports use Shaka Player on the web for HLS and MPEG-DASH.
+  // Android live TV remains on the native LibVLC surface; other video feeds
+  // retain their existing direct/HLS.js playback path.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
-    if (!activeSrc) return;
-    // Native Android live TV is rendered only by LibVLC, never the WebView media element.
+    if (!video || !activeSrc) return;
     if (liveTv && isNativeVlcPlatform()) return;
 
     let hlsInstance: import("hls.js").default | null = null;
+    let shakaPlayer: import("shaka-player").Player | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+    let shakaFallbackStarted = false;
     const cinemaDeadline = cinemaMode ? Date.now() + CINEMA_STARTUP_CONFIRMATION_MS : 0;
+
     if (cinemaMode) {
       cinemaStartupDeadlineRef.current = cinemaDeadline;
       if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
@@ -503,16 +505,99 @@ function NativeVideoPlayerCore({
         onPlaybackErrorRef.current?.();
       }, CINEMA_STARTUP_CONFIRMATION_MS);
     }
+
+    const startHlsFallback = async () => {
+      if (disposed) return;
+      if (!/\\.m3u8(?:[?#]|$)/i.test(activeSrc)) {
+        video.src = activeSrc;
+        video.load();
+        return;
+      }
+      try {
+        const { default: Hls } = await import("hls.js");
+        if (disposed) return;
+        if (!Hls.isSupported()) {
+          video.src = activeSrc;
+          video.load();
+          return;
+        }
+        let recovered = false;
+        hlsInstance = new Hls({
+          enableWorker: true,
+          lowLatencyMode: liveTv,
+          backBufferLength: liveTv ? 30 : 4,
+          maxBufferLength: liveTv ? 30 : Math.max(dataSaver.maxBufferLengthSeconds, 12),
+          maxMaxBufferLength: liveTv ? 60 : Math.max(dataSaver.maxBufferLengthSeconds * 2, 24),
+          maxBufferSize: liveTv ? 16 * 1024 * 1024 : dataSaver.maxBufferSizeMb * 1024 * 1024,
+          liveSyncDurationCount: liveTv ? 4 : undefined,
+          liveMaxLatencyDurationCount: liveTv ? 12 : undefined,
+          capLevelToPlayerSize: true,
+          fragLoadingMaxRetry: 4,
+          manifestLoadingMaxRetry: 4,
+          levelLoadingMaxRetry: 4,
+        });
+        hlsInstance.on(Hls.Events.ERROR, (_event, data) => {
+          if (!data.fatal || disposed) return;
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered && hlsInstance) {
+            recovered = true;
+            setFailed(false);
+            hlsInstance.recoverMediaError();
+            return;
+          }
+          if (cinemaMode && Date.now() < cinemaDeadline && hlsInstance) {
+            setWaiting(true);
+            setFailed(false);
+            if (!retryTimer) {
+              retryTimer = setTimeout(() => {
+                retryTimer = null;
+                hlsInstance?.startLoad();
+              }, CINEMA_RECOVERY_INTERVAL_MS);
+            }
+            return;
+          }
+          if (cinemaConfirmationTimerRef.current)
+            clearTimeout(cinemaConfirmationTimerRef.current);
+          if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
+          cinemaConfirmationTimerRef.current = null;
+          cinemaRecoveryTimerRef.current = null;
+          setWaiting(false);
+          setFailed(true);
+          if (cinemaMode) onPlaybackErrorRef.current?.();
+        });
+        hlsInstance.attachMedia(video);
+        hlsInstance.loadSource(activeSrc);
+      } catch (error) {
+        console.warn("[Xora player] HLS.js fallback could not start:", error);
+        if (!disposed) {
+          video.src = activeSrc;
+          video.load();
+        }
+      }
+    };
+
+    const fallbackFromShaka = async (reason: unknown) => {
+      if (disposed || shakaFallbackStarted) return;
+      shakaFallbackStarted = true;
+      console.warn("[Xora player] Shaka playback failed; trying compatibility fallback:", reason);
+      const player = shakaPlayer;
+      shakaPlayer = null;
+      if (player) await player.destroy().catch(() => {});
+      if (!disposed) await startHlsFallback();
+    };
+
     const onNetworkOnline = () => {
       if (!liveTv) return;
       setFailed(false);
-      if (hlsInstance) {
+      if (shakaPlayer) {
+        void shakaPlayer.load(activeSrc).catch((error) => fallbackFromShaka(error));
+      } else if (hlsInstance) {
         hlsInstance.startLoad();
-      } else if (video.currentSrc || video.src) {
+      } else {
         video.load();
         void video.play().catch(() => {});
       }
     };
+
     if (liveTv) {
       window.addEventListener("online", onNetworkOnline);
       window.addEventListener("xora:network-online", onNetworkOnline);
@@ -521,99 +606,58 @@ function NativeVideoPlayerCore({
     const telemetryId = postId || `${title}-${src}`;
     startPlaybackTelemetry(telemetryId, activeSrc);
 
-    // Only Shorts use this direct native path. Homepage keeps the existing
-    // provider/HLS handling below.
     if (feed === "shorts") {
       video.src = activeSrc;
       video.load();
-    } else if (/\.m3u8(?:[?#]|$)/i.test(activeSrc)) {
+    } else if (liveTv) {
+      // Shaka handles both HLS (.m3u8) and MPEG-DASH (.mpd) manifests.
+      void (async () => {
+        try {
+          const shakaModule = await import("shaka-player");
+          if (disposed) return;
+          const Shaka = shakaModule.default;
+          Shaka.polyfill.installAll();
+          if (!Shaka.Player.isBrowserSupported()) {
+            await startHlsFallback();
+            return;
+          }
+          shakaPlayer = new Shaka.Player(video);
+          shakaPlayer.configure({
+            streaming: {
+              lowLatencyMode: true,
+              bufferingGoal: 15,
+              rebufferingGoal: 2,
+              bufferBehind: 20,
+              retryParameters: {
+                maxAttempts: 4,
+                baseDelay: 500,
+                backoffFactor: 2,
+                fuzzFactor: 0.5,
+              },
+            },
+            abr: { enabled: true },
+          });
+          shakaPlayer.addEventListener("error", (event) => {
+            const detail = (event as CustomEvent).detail;
+            void fallbackFromShaka(detail?.message || detail || "Shaka streaming error");
+          });
+          await shakaPlayer.load(activeSrc);
+        } catch (error) {
+          await fallbackFromShaka(error);
+        }
+      })();
+    } else if (/\\.m3u8(?:[?#]|$)/i.test(activeSrc)) {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = activeSrc;
       } else {
-        let recovered = false;
-
-        import("hls.js")
-          .then(({ default: Hls }) => {
-            if (!videoRef.current) return;
-            if (Hls.isSupported()) {
-              hlsInstance = new Hls({
-                enableWorker: true,
-                lowLatencyMode: liveTv ? true : false,
-                backBufferLength: liveTv ? 30 : 4,
-                maxBufferLength: liveTv ? 30 : Math.max(dataSaver.maxBufferLengthSeconds, 12),
-                maxMaxBufferLength: liveTv
-                  ? 60
-                  : Math.max(dataSaver.maxBufferLengthSeconds * 2, 24),
-                maxBufferSize: liveTv ? 16 * 1024 * 1024 : dataSaver.maxBufferSizeMb * 1024 * 1024,
-                liveSyncDurationCount: liveTv ? 4 : undefined,
-                liveMaxLatencyDurationCount: liveTv ? 12 : undefined,
-                capLevelToPlayerSize: true,
-                fragLoadingMaxRetry: 4,
-                manifestLoadingMaxRetry: 4,
-                levelLoadingMaxRetry: 4,
-              });
-              hlsInstance.on(Hls.Events.ERROR, (_event, data) => {
-                if (!data.fatal) return;
-
-                if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered && hlsInstance) {
-                  recovered = true;
-                  setFailed(false);
-                  hlsInstance.recoverMediaError();
-                  return;
-                }
-
-                if (cinemaMode && Date.now() < cinemaDeadline && hlsInstance) {
-                  // A cold or slow source is not a confirmed failure. Keep the
-                  // selected stream alive and retry its manifest/network load
-                  // until the startup confirmation window expires.
-                  setWaiting(true);
-                  setFailed(false);
-                  if (!retryTimer) {
-                    retryTimer = setTimeout(() => {
-                      retryTimer = null;
-                      hlsInstance?.startLoad();
-                    }, CINEMA_RECOVERY_INTERVAL_MS);
-                  }
-                  return;
-                }
-
-                if (cinemaConfirmationTimerRef.current)
-                  clearTimeout(cinemaConfirmationTimerRef.current);
-                if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
-                cinemaConfirmationTimerRef.current = null;
-                cinemaRecoveryTimerRef.current = null;
-                setWaiting(false);
-                setFailed(true);
-                if (cinemaMode) onPlaybackErrorRef.current?.();
-              });
-              hlsInstance.attachMedia(videoRef.current);
-              hlsInstance.loadSource(activeSrc);
-              return;
-            }
-            videoRef.current.src = activeSrc;
-          })
-          .catch(() => {
-            if (videoRef.current) videoRef.current.src = activeSrc;
-          });
-
-        return () => {
-          window.removeEventListener("online", onNetworkOnline);
-          window.removeEventListener("xora:network-online", onNetworkOnline);
-          if (retryTimer) clearTimeout(retryTimer);
-          if (cinemaConfirmationTimerRef.current) clearTimeout(cinemaConfirmationTimerRef.current);
-          if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
-          hlsInstance?.destroy();
-          if (timer3sRef.current) clearTimeout(timer3sRef.current);
-          video.pause();
-          video.removeAttribute("src");
-          video.load();
-        };
+        void startHlsFallback();
       }
     } else {
       video.src = activeSrc;
     }
 
     return () => {
+      disposed = true;
       window.removeEventListener("online", onNetworkOnline);
       window.removeEventListener("xora:network-online", onNetworkOnline);
       if (retryTimer) clearTimeout(retryTimer);
@@ -621,6 +665,8 @@ function NativeVideoPlayerCore({
       if (cinemaRecoveryTimerRef.current) clearTimeout(cinemaRecoveryTimerRef.current);
       if (timer3sRef.current) clearTimeout(timer3sRef.current);
       if (shortsRecoveryTimerRef.current) clearTimeout(shortsRecoveryTimerRef.current);
+      hlsInstance?.destroy();
+      if (shakaPlayer) void shakaPlayer.destroy();
       video.pause();
       video.removeAttribute("src");
       video.load();
