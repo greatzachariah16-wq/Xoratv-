@@ -508,7 +508,7 @@ function NativeVideoPlayerCore({
 
     const startHlsFallback = async () => {
       if (disposed) return;
-      if (!/\\.m3u8(?:[?#]|$)/i.test(activeSrc)) {
+      if (!/\.m3u8(?:[?#]|$)/i.test(activeSrc)) {
         video.src = activeSrc;
         video.load();
         return;
@@ -648,7 +648,7 @@ function NativeVideoPlayerCore({
           await fallbackFromShaka(error);
         }
       })();
-    } else if (/\\.m3u8(?:[?#]|$)/i.test(activeSrc)) {
+    } else if (/\.m3u8(?:[?#]|$)/i.test(activeSrc)) {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = activeSrc;
       } else {
