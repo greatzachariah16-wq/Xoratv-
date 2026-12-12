@@ -617,7 +617,7 @@ public class XoraVlcPlugin extends Plugin {
                 currentStreamIndex = 0;
                 autoRetryCount = 0;
                 userPaused = false;
-                isMuted = false;
+                // Preserve mute state when changing the active channel.
                 decoderFallbackAttempted = false;
                 bufferingStallRestarted = false;
                 playingBeforeAppPause = false;
