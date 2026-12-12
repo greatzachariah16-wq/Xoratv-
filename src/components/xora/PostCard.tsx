@@ -305,10 +305,10 @@ function PostCardComponent({ post, vertical = false, autoPlay = false }: Props) 
               onClick={() => subscriptions.toggle(author.id)}
               disabled={subscriptions.pending}
               className={cn(
-                "press ml-auto shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold disabled:opacity-60",
+                "press ml-auto inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-[11px] font-medium tracking-tight shadow-sm transition-colors disabled:opacity-60",
                 subscriptions.isSubscribed(author.id)
-                  ? "bg-secondary text-secondary-foreground"
-                  : "bg-primary text-primary-foreground",
+                  ? "border-border/70 bg-secondary/80 text-secondary-foreground"
+                  : "border-primary/20 bg-primary text-primary-foreground hover:bg-primary/90",
               )}
             >
               {subscriptions.isSubscribed(author.id) ? "Subscribed" : "Subscribe"}
