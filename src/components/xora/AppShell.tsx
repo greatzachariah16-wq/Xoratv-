@@ -35,7 +35,6 @@ import { walletQuery } from "@/lib/commerce";
 import { Logo } from "./Logo";
 import { UserAvatar } from "./UserAvatar";
 import { cn } from "@/lib/utils";
-import { AdsterraBannerAd } from "@/components/ads/AdsterraBannerAd";
 
 const GROUPS = [
   {
@@ -155,7 +154,6 @@ export function AppShell({
   wide = false,
   extraWide = false,
   immersive = false,
-  hideTopBanner = false,
   onSearchClick,
 }: {
   children: ReactNode;
@@ -163,7 +161,6 @@ export function AppShell({
   wide?: boolean;
   extraWide?: boolean;
   immersive?: boolean;
-  hideTopBanner?: boolean;
   onSearchClick?: () => void;
 }) {
   usePresenceTracker();
@@ -549,16 +546,6 @@ export function AppShell({
             !immersive && (extraWide ? "max-w-[1600px]" : wide ? "max-w-6xl" : "max-w-[620px]"),
           )}
         >
-          {!hideTopBanner && !pathname.startsWith("/profile/") ? (
-            <div className="ad-slot mb-5 flex items-center justify-center">
-              <AdsterraBannerAd
-                adKey="075ef17698a6be8914c3d3aaaf74c814"
-                width={320}
-                height={50}
-                className="my-0 shadow-xs"
-              />
-            </div>
-          ) : null}
           {children}
         </div>
       </main>
