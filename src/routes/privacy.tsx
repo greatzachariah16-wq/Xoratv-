@@ -966,7 +966,6 @@ function PrivacyPage() {
                 <li>Hosting</li>
                 <li>Authentication</li>
                 <li>Databases</li>
-                <li>Advertising</li>
                 <li>Analytics</li>
                 <li>Content delivery</li>
                 <li>Payments or rewards</li>
