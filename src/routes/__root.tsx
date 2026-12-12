@@ -172,7 +172,6 @@ function RootComponent() {
         <Outlet />
         <Toaster />
         {!PREVIEW_NO_ADS && <LargeBannerPopupAd />}
-        {!PREVIEW_NO_ADS && <HilltopInPagePushAd />}
       </AuthProvider>
     </QueryClientProvider>
   );
