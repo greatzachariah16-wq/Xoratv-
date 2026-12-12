@@ -34,7 +34,6 @@ function Home() {
   return (
     <AppShell
       wide
-      hideTopBanner
       rail={
         <div className="space-y-8">
           <LiveTvShelf />
