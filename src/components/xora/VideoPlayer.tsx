@@ -589,7 +589,7 @@ function NativeVideoPlayerCore({
       if (!liveTv) return;
       setFailed(false);
       if (shakaPlayer) {
-        void shakaPlayer.load(activeSrc).catch((error) => fallbackFromShaka(error));
+        shakaPlayer.retryStreaming();
       } else if (hlsInstance) {
         hlsInstance.startLoad();
       } else {
@@ -639,7 +639,9 @@ function NativeVideoPlayerCore({
           });
           shakaPlayer.addEventListener("error", (event) => {
             const detail = (event as CustomEvent).detail;
-            void fallbackFromShaka(detail?.message || detail || "Shaka streaming error");
+            if (detail?.severity === Shaka.util.Error.Severity.CRITICAL) {
+              void fallbackFromShaka(detail?.message || detail || "Critical Shaka streaming error");
+            }
           });
           await shakaPlayer.load(activeSrc);
         } catch (error) {
