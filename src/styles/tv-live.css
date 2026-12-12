@@ -1,8 +1,4 @@
 .skeleton:empty,
-.ad-slot:empty,
-.adsterra-banner-ad:empty { display: none; }
-
-
 .xora-tv-page {
   --nav-h: 64px;
   min-width: 0;
