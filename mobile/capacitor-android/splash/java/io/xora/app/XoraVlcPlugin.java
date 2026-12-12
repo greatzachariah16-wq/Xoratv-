@@ -528,7 +528,11 @@ public class XoraVlcPlugin extends Plugin {
 
         getActivity().runOnUiThread(() -> {
             try {
+                // Preserve the viewer's audio preference when the native player
+                // is reopened for another channel or its surface is recreated.
+                boolean mutePreference = isMuted;
                 closePlayerInternal(false);
+                isMuted = mutePreference;
                 configureStreamCandidates(call, url, fallbackUrl1, fallbackUrl2);
 
                 currentChannelId = requestedChannelId == null
@@ -541,7 +545,7 @@ public class XoraVlcPlugin extends Plugin {
                 currentStreamIndex = 0;
                 autoRetryCount = 0;
                 userPaused = false;
-                isMuted = false;
+                // Keep the current mute preference while switching channels.
                 decoderFallbackAttempted = false;
                 bufferingStallRestarted = false;
                 playingBeforeAppPause = false;
